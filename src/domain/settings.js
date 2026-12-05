@@ -29,6 +29,10 @@
  *       provider, model, effort,   <- AI 字段 › 模型与强度 (empty = let the host pick)
  *       fields: { title, description, tags },  <- 生成哪几项
  *     },
+ *     keys: {
+ *       bindings,       <- 快捷键: only the shortcuts the user moved (see
+ *                          domain/keymap.js — the catalog lives there)
+ *     },
  *     ui:        { lang },               <- 界面语言: "auto" follows DSH, else a code
  *     dataDir:   { current },
  *     wallpaper: {
@@ -52,6 +56,7 @@
  */
 
 import { LANGS } from "../lang.js";
+import { normalizeKeyBindings } from "./keymap.js";
 import { isUsableDataDir } from "../paths.js";
 
 /**
@@ -113,11 +118,24 @@ export const OPEN_MODES = Object.freeze(["panel", "detached"]);
  *          header gets narrow (the responsive rule the strip always had).
  *   icon — icon alone at every width, for users who know the glyphs and want
  *          the strip to take as little of the title bar as possible.
+ *   off  — no strip at all: DSH keeps its own header actions, for someone who
+ *          works from the panel and its keyboard shortcuts.
  *
- * Both keep the label as `title`/`aria-label`, so a bare glyph is never the
- * only name a screen reader or a hover tooltip can give the button.
+ * Every style but off keeps the label as `title`/`aria-label`, so a bare glyph
+ * is never the only name a screen reader or a hover tooltip can give the
+ * button. A single button is turned off through `hidden` (HEADER_ACTION_KEYS),
+ * which trims the strip without taking it away.
  */
-export const HEADER_STYLES = Object.freeze(["auto", "icon"]);
+export const HEADER_STYLES = Object.freeze(["auto", "icon", "off"]);
+
+/**
+ * The buttons the conversation strip may draw, in the order it draws them.
+ *
+ * `shell.header.hidden` is a list of these keys and only these: a build that
+ * adds a sixth button shows it even though an older document never named it,
+ * because the list is an opt-out and not an opt-in.
+ */
+export const HEADER_ACTION_KEYS = Object.freeze(["archive", "favorite", "todo", "reveal", "delete"]);
 
 /**
  * Where the launcher lives.
@@ -129,13 +147,16 @@ export const HEADER_STYLES = Object.freeze(["auto", "icon"]);
  *             and thrown; the landing spot belongs to this browser.
  *   both    — 全部: both shapes at once, so the entry is wherever the user
  *             reaches first.
+ *   off     — 全部关闭: no entry at all. The panel is then reachable through
+ *             打开面板 (快捷键 panel.open) or DSH's own settings page, which is
+ *             exactly what someone who wants the chrome gone is asking for.
  *
  * 左下角 is the default because it is the shipped behaviour: a settings
  * file written before this key existed must not sprout a button nobody
  * asked for. The ball stays on top while the panel is open, so the same
  * control can also close what it opened.
  */
-export const ENTRY_MODES = Object.freeze(["sidebar", "ball", "both"]);
+export const ENTRY_MODES = Object.freeze(["sidebar", "ball", "both", "off"]);
 
 /**
  * What the floating ball is made of.
@@ -150,6 +171,16 @@ export const ENTRY_MODES = Object.freeze(["sidebar", "ball", "both"]);
  * one fixed file per stem, so an unknown value can only fall back to folder.
  */
 export const BALL_STYLES = Object.freeze(["folder", "deepseek", "chatgpt", "claude", "grok"]);
+
+/**
+ * The rows this plugin adds to DSH's own session menu.
+ *
+ * `shell.menu.hidden` names the ones the user turned off. Like the header
+ * strip the list is an opt-out: a row is shown unless a document names it,
+ * so a later build's row is not born invisible in an old settings file. Only
+ * this plugin's rows are managed here — the host draws the rest of the menu.
+ */
+export const MENU_ACTION_KEYS = Object.freeze(["reveal", "delete"]);
 
 /**
  * How a row spells its timestamp.
@@ -206,13 +237,18 @@ export function defaultSettings() {
       // 默认打开方式 — 浮窗 out of the box (see OPEN_MODES).
       open: { mode: "panel" },
       // 会话界面按钮样式 — words until the strip runs out of room (see
-      // HEADER_STYLES); the old responsive behaviour is the default.
-      header: { style: "auto" },
+      // HEADER_STYLES); the old responsive behaviour is the default. `hidden`
+      // names the buttons turned off one by one (see HEADER_ACTION_KEYS).
+      header: { style: "auto", hidden: [] },
       // 入口位置 — the sidebar footer, where the entry has always been (see
       // ENTRY_MODES). 物理效果 is on by default: a thrown ball falls, bounces
       // and settles, which is what a ball is expected to do. The ball wears the
       // folder until the user picks another face (see BALL_STYLES).
       entry: { mode: "sidebar", physics: true, style: "folder" },
+      // 会话右键菜单 — the rows this plugin adds to DSH's own session menu.
+      // `hidden` is the opt-out list (see MENU_ACTION_KEYS): a row is shown
+      // unless the user turns it off, so a later build's row is visible.
+      menu: { hidden: [] },
       modal: {
         sizing: "fixed",
         size: "md",
@@ -281,6 +317,11 @@ export function defaultSettings() {
       // those off leaves 一键补齐 with nothing to do.
       fields: { title: true, description: true, tags: true },
     },
+    // 快捷键 — overrides only, never the catalog: an empty map means "every
+    // shortcut is where this build put it", so a later build can move a default
+    // without rewriting anybody's document, and a command this build does not
+    // know is dropped instead of lingering as a dead binding.
+    keys: { bindings: {} },
     // 界面语言 — "auto" follows DSH (see UI_LANGS).
     ui: { lang: "auto" },
     dataDir: { current: null },
@@ -344,6 +385,12 @@ export function mergeSettings(current, patch) {
         ...incoming.shell.entry,
       };
     }
+    // 会话右键菜单 — a row list replaced whole, like the keymap: the client
+    // always sends the full opt-out list, and a row-by-row merge would make a
+    // row it once hid impossible to show again.
+    if (incoming.shell.menu && typeof incoming.shell.menu === "object") {
+      shell.menu = { hidden: incoming.shell.menu.hidden ?? [] };
+    }
     if (incoming.shell.modal && typeof incoming.shell.modal === "object") {
       shell.modal = {
         ...(shell.modal && typeof shell.modal === "object" ? shell.modal : {}),
@@ -371,6 +418,14 @@ export function mergeSettings(current, patch) {
       ...(base.search && typeof base.search === "object" ? base.search : {}),
       ...incoming.search,
     };
+  }
+
+  // 快捷键 — the override map is replaced whole, never merged key by key. The
+  // client always sends every override it has, and JSON has no way to say
+  // "delete this entry", so a per-key merge could unbind a shortcut but could
+  // never put its default back.
+  if (incoming.keys && typeof incoming.keys === "object" && incoming.keys.bindings && typeof incoming.keys.bindings === "object") {
+    merged.keys = { bindings: incoming.keys.bindings };
   }
 
   if (incoming.summary && typeof incoming.summary === "object") {
@@ -414,6 +469,24 @@ export function mergeSettings(current, patch) {
 }
 
 /**
+ * The entries of `value` that appear in `known`, in `known` order.
+ *
+ * Used for every opt-out list in the document: an unknown name is dropped (a
+ * hand-edited file cannot hide a button that does not exist) and the result is
+ * a fresh array, so a normalised document never shares storage with the raw
+ * one it was read from.
+ *
+ * @param {any} value
+ * @param {readonly string[]} known
+ * @returns {string[]}
+ */
+function onlyKnownKeys(value, known) {
+  if (!Array.isArray(value)) return [];
+  const set = new Set(value);
+  return known.filter((key) => set.has(key));
+}
+
+/**
  * Coerce a stored document into the exact shape the client may rely on.
  *
  * Out-of-range values fall back to the default instead of being echoed back and
@@ -433,6 +506,7 @@ export function normalizeSettings(raw) {
 
   const header = shell.header && typeof shell.header === "object" ? shell.header : {};
   if (HEADER_STYLES.includes(header.style)) out.shell.header.style = header.style;
+  out.shell.header.hidden = onlyKnownKeys(header.hidden, HEADER_ACTION_KEYS);
 
   const entry = shell.entry && typeof shell.entry === "object" ? shell.entry : {};
   if (ENTRY_MODES.includes(entry.mode)) out.shell.entry.mode = entry.mode;
@@ -442,6 +516,9 @@ export function normalizeSettings(raw) {
   // 悬浮球样式 — the stems are a closed set; a hand-edited value falls back to
   // the folder rather than asking the route for an image that does not exist.
   if (BALL_STYLES.includes(entry.style)) out.shell.entry.style = entry.style;
+
+  const menu = shell.menu && typeof shell.menu === "object" ? shell.menu : {};
+  out.shell.menu.hidden = onlyKnownKeys(menu.hidden, MENU_ACTION_KEYS);
 
   const modal = shell.modal && typeof shell.modal === "object" ? shell.modal : {};
   if (MODAL_SIZING.includes(modal.sizing)) out.shell.modal.sizing = modal.sizing;
@@ -475,6 +552,11 @@ export function normalizeSettings(raw) {
   // silently reset to folded, and a document carrying both prefers the switch.
   if (SUBAGENT_MODES.includes(list.subagents)) out.list.collapseSubagents = list.subagents !== "expanded";
   if (typeof list.collapseSubagents === "boolean") out.list.collapseSubagents = list.collapseSubagents;
+
+  // 快捷键 — see domain/keymap.js: only known commands, only keys the panel can
+  // actually see, and an override that repeats the shipped chord is dropped.
+  const keys = raw.keys && typeof raw.keys === "object" ? raw.keys : {};
+  out.keys.bindings = normalizeKeyBindings(keys.bindings);
 
   const search = raw.search && typeof raw.search === "object" ? raw.search : {};
   // `search.indexCache` is not part of the document. An earlier build's document

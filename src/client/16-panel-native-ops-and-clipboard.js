@@ -167,6 +167,7 @@
         mutate,
         moveFailureHint,
         dialogOpenRef,
+        keymap,
       });
 
       /**

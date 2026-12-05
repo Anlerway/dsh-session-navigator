@@ -15,7 +15,9 @@ import {
   BALL_STYLES,
   DATE_FORMATS,
   ENTRY_MODES,
+  HEADER_ACTION_KEYS,
   HEADER_STYLES,
+  MENU_ACTION_KEYS,
   MAX_DIM,
   MAX_WALLPAPER_PERCENT,
   MODAL_FIXED_SIZES,
@@ -87,7 +89,7 @@ test("会话界面按钮样式 is a closed vocabulary, defaulting to 自动", ()
   // the strip always had, not a surprise icon-only bar.
   assert.equal(defaultSettings().shell.header.style, "auto");
   assert.equal(normalizeSettings({}).shell.header.style, "auto");
-  assert.deepEqual([...HEADER_STYLES], ["auto", "icon"]);
+  assert.deepEqual([...HEADER_STYLES], ["auto", "icon", "off"]);
   for (const style of HEADER_STYLES) {
     assert.equal(normalizeSettings({ shell: { header: { style } } }).shell.header.style, style);
   }
@@ -106,8 +108,10 @@ test("a header-style patch merges without disturbing its siblings", () => {  con
   assert.equal(again.shell.header.style, "icon");
 });
 
-test("入口位置 is a closed vocabulary of three, defaulting to the sidebar footer", () => {
-  assert.deepEqual([...ENTRY_MODES], ["sidebar", "ball", "both"]);
+test("入口位置 is a closed vocabulary of four, defaulting to the sidebar footer", () => {
+  // off is the fourth: no launcher at all, for someone who opens the panel
+  // with the 打开面板 shortcut and wants the corner left alone.
+  assert.deepEqual([...ENTRY_MODES], ["sidebar", "ball", "both", "off"]);
   // A document written before the key existed keeps the entry where it always
   // was: an upgrade must not grow a second button nobody asked for.
   assert.equal(defaultSettings().shell.entry.mode, "sidebar");
@@ -117,7 +121,7 @@ test("入口位置 is a closed vocabulary of three, defaulting to the sidebar fo
     assert.equal(normalizeSettings({ shell: { entry: { mode } } }).shell.entry.mode, mode);
   }
   // Anything else falls back rather than reaching the footer as an unknown
-  // string that matches none of its three shapes.
+  // string that matches none of its four shapes.
   for (const bad of ["floating", "corner", "", true, 2]) {
     assert.equal(normalizeSettings({ shell: { entry: { mode: bad } } }).shell.entry.mode, "sidebar");
   }
@@ -131,6 +135,33 @@ test("an entry patch merges without disturbing the launch mode", () => {
   // And a later patch about the strip does not drop the chosen entry shape.
   const again = mergeSettings(merged, { shell: { header: { style: "icon" } } });
   assert.equal(again.shell.entry.mode, "both");
+});
+
+test("每个入口都能单独关掉，名单按目录顺序存", () => {
+  // The two lists are the surfaces: the strip's five buttons and the two rows
+  // this plugin adds to DSH's session menu. Nothing else can be named here,
+  // so a renamed button cannot leave a stale opt-out behind.
+  assert.deepEqual([...HEADER_ACTION_KEYS], ["archive", "favorite", "todo", "reveal", "delete"]);
+  assert.deepEqual([...MENU_ACTION_KEYS], ["reveal", "delete"]);
+  assert.deepEqual(defaultSettings().shell.header.hidden, []);
+  assert.deepEqual(defaultSettings().shell.menu.hidden, []);
+  // Duplicates and unknown names are dropped, and the survivors keep catalog
+  // order so two documents that hide the same buttons compare equal.
+  const swept = normalizeSettings({
+    shell: { header: { hidden: ["delete", "archive", "delete", "nope"] }, menu: { hidden: ["delete"] } },
+  });
+  assert.deepEqual(swept.shell.header.hidden, ["archive", "delete"]);
+  assert.deepEqual(swept.shell.menu.hidden, ["delete"]);
+  // A style-only patch keeps the list: the two halves of the group travel
+  // together from the page, but an older client sending just a style must not
+  // silently bring hidden buttons back.
+  const merged = mergeSettings(swept, { shell: { header: { style: "icon" } } });
+  assert.deepEqual(merged.shell.header.hidden, ["archive", "delete"]);
+  assert.equal(merged.shell.header.style, "icon");
+  // 会话右键菜单 is replaced whole: JSON cannot express "drop this entry", and
+  // the page always writes the full list, so an empty list means none hidden.
+  const cleared = mergeSettings(swept, { shell: { menu: { hidden: [] } } });
+  assert.deepEqual(cleared.shell.menu.hidden, []);
 });
 
 test("物理效果 is on by default and travels independently of 入口位置", () => {
@@ -415,6 +446,25 @@ test("a custom wallpaper name is a file name the route wrote, never a path", () 
     120,
     "the row prints this name; it is cut, not trusted",
   );
+});
+
+test("a keys patch replaces the whole override map, it does not merge per key", () => {
+  // JSON has no "delete this entry", so a per-key merge could unbind a command
+  // and never put its default back. The client always sends the full map, and
+  // `{}` is 恢复默认 — which only works if this replace is total.
+  const stored = normalizeSettings({ keys: { bindings: { "session.rename": "mod+j", "list.cut": null } } });
+  assert.deepEqual(stored.keys.bindings, { "session.rename": "mod+j", "list.cut": null });
+
+  const patched = mergeSettings(stored, { keys: { bindings: { "session.new": "mod+shift+n" } } });
+  assert.deepEqual(patched.keys.bindings, { "session.new": "mod+shift+n" }, "the stored overrides do not survive a patch");
+
+  const reset = normalizeSettings(mergeSettings(patched, { keys: { bindings: {} } }));
+  assert.deepEqual(reset.keys.bindings, {}, "an empty map is every command back on its default");
+
+  // A command this build does not know, and a chord that repeats the shipped
+  // one, are both dropped: neither says anything the default does not.
+  const noise = normalizeSettings({ keys: { bindings: { "panel.close": "Escape", "no.such.command": "mod+k" } } });
+  assert.deepEqual(noise.keys.bindings, {});
 });
 
 test("a wallpaper patch merges without disturbing the groups around it", () => {

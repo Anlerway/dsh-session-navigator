@@ -569,8 +569,11 @@
               // 会话界面按钮样式 is drawn by a surface outside this page (the
               // header strip), so the saved choice is pushed to its store now
               // instead of waiting for the strip's next mount.
-              headerStyle.set(result.settings?.shell?.header?.style);
+              headerStyle.set(result.settings?.shell?.header);
+              menuPrefs.set(result.settings?.shell?.menu);
+              keyBindings.set(result.settings?.keys?.bindings);
               headerStyle.readAt = Date.now();
+              menuPrefs.readAt = Date.now();
               // 入口位置 — drawn by the footer, also outside this page, so the
               // ball appears or disappears the moment the pick lands.
               entryMode.set(result.settings?.shell?.entry?.mode);
@@ -635,9 +638,8 @@
       // Absent on a document written before 默认打开方式 existed; 浮窗 is the
       // default everywhere else, so it is the default shown here too.
       const openChoice = shell.open?.mode === "detached" ? "detached" : "panel";
-      // 会话界面按钮样式 — `auto` on a document that predates the key, which is
-      // exactly what those builds did.
-      const headerChoice = shell.header?.style === "icon" ? "icon" : "auto";
+      // 会话界面按钮样式 and the per-button switches are read by FeatureGroup
+      // straight off `shell.header`, which normalisation has already made safe.
       // 入口位置 — absent on a document written before the key existed; the
       // sidebar footer is what those builds had, so it is what is shown.
       const entryChoice = ENTRY_MODES.includes(shell.entry?.mode) ? shell.entry.mode : "sidebar";
@@ -697,6 +699,10 @@
                 { value: "sidebar", label: t("setEntrySidebar") },
                 { value: "ball", label: t("setEntryBall") },
                 { value: "both", label: t("setEntryBoth") },
+                // 全部关闭 — no launcher at all. The open-panel shortcut is what
+                // keeps the panel reachable, which is why that shortcut ships
+                // with the default table rather than being an opt-in extra.
+                { value: "off", label: t("setEntryOff"), title: t("setEntryOffHint") },
               ],
               onPick: (mode) => save({ shell: { entry: { mode } } }),
             }),
@@ -794,27 +800,11 @@
           ),
         ),
 
-        // 会话界面 — how the five buttons this plugin adds to DSH's conversation
-        // header are labelled. 自动 is the shipped responsive rule (words while
-        // they fit); 仅显示图标 is for users who know the glyphs.
-        h(
-          "div",
-          { className: "se-set-grp" },
-          h("div", { className: "se-set-h" }, t("setGroupHeader")),
-          h(
-            SetRow,
-            { label: t("setHeaderStyle"), hint: t("setHeaderStyleHint") },
-            h(SetChips, {
-              value: headerChoice,
-              disabled: saving,
-              options: [
-                { value: "auto", label: t("setHeaderAuto"), title: t("setHeaderAutoHint") },
-                { value: "icon", label: t("setHeaderIcon"), title: t("setHeaderIconHint") },
-              ],
-              onPick: (style) => save({ shell: { header: { style } } }),
-            }),
-          ),
-        ),
+        // 功能入口 — every place this plugin adds a control to DSH's own chrome:
+        // the strip above the conversation and the rows in DSH's session menu.
+        // 面板入口 (入口位置) stays in 打开方式 beside 默认打开方式, because it
+        // decides where a launch starts rather than what the chrome shows.
+        h(FeatureGroup, { t, header: shell.header, menu: shell.menu, saving, save }),
 
         // 列表 — the two switches the 更多 menu also toggles. They live here as
         // the full explanation; the menu is a shortcut to the same document.
@@ -874,6 +864,16 @@
         // now, or dropped. Sits right under 列表 because both are about reading
         // the list rather than about the shell the panel sits in.
         h(IndexGroup, { t, settings, saving, save }),
+
+        // 快捷键 — every command the panel answers, and the keys it answers to.
+        // Sits under 搜索索引 because both are about operating the list with the
+        // keyboard rather than about how it looks.
+        h(KeymapGroup, {
+          t,
+          bindings: settings.keys?.bindings ?? {},
+          saving,
+          onSave: (bindings) => save({ keys: { bindings } }),
+        }),
 
         // AI 字段 — sits next to 搜索索引 because both are about
         // reading the library rather than about how the panel looks: one reads

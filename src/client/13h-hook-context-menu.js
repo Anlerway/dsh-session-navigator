@@ -22,6 +22,7 @@
       goToSessionOrigin,
       isParked,
       isPinned,
+      keys,
       load,
       memberScope,
       navigate,
@@ -160,7 +161,7 @@
             items.push({
               label: T("粘贴"),
               icon: "paste",
-              key: "Ctrl+V",
+              key: keys.paste,
               disabled: clipboardEmpty || pasteBlockedHere || (directoryClipboard ? !nodePasteTarget : !pasteTarget),
               onDisabled: () => {
                 if (clipboardEmpty) setHint(T("剪贴板是空的：先剪切或复制"));
@@ -195,7 +196,7 @@
             items.push({
               label: T("复制 {0} 项到…", [count]),
               icon: "copy",
-              key: "Ctrl+C",
+              key: keys.copy,
               disabled: bulkHasContainer,
               onDisabled: () => setHint(T("目录只能剪切，不能复制：只勾选会话才能复制")),
               run: () => cutOrCopy("copy"),
@@ -203,7 +204,7 @@
             items.push({
               label: T("剪切 {0} 项", [count]),
               icon: "cut",
-              key: "Ctrl+X",
+              key: keys.cut,
               run: () => cutOrCopy("cut"),
             });
             const clipboardEmpty = clipboard.ids.length === 0 && (clipboard.nodes?.length ?? 0) === 0;
@@ -211,7 +212,7 @@
             items.push({
               label: T("粘贴到此处"),
               icon: "paste",
-              key: "Ctrl+V",
+              key: keys.paste,
               disabled:
                 clipboardEmpty ||
                 pasteBlockedHere ||
@@ -399,7 +400,7 @@
               items.push({
                 label: T("剪切"),
                 icon: "cut",
-                key: "Ctrl+X",
+                key: keys.cut,
                 disabled: session?.trashed === true,
                 onDisabled: () => setHint(T("回收站里的会话不能移动；先还原它")),
                 run: () => cutOrCopy("cut"),
@@ -407,7 +408,7 @@
               items.push({
                 label: T("复制到…"),
                 icon: "copy",
-                key: "Ctrl+C",
+                key: keys.copy,
                 disabled: session?.trashed === true,
                 onDisabled: () => setHint(T("回收站里的会话不能移动；先还原它")),
                 run: () => cutOrCopy("copy"),
@@ -446,7 +447,7 @@
               setContextMenu({ left: x, top: y, items });
               return;
             }
-            items.push({ label: T("重命名"), icon: "pencil", key: "F2", run: () => beginRenameAfterClick("session", id, descriptor.surface ?? "list") });
+            items.push({ label: T("重命名"), icon: "pencil", key: keys.rename, run: () => beginRenameAfterClick("session", id, descriptor.surface ?? "list") });
             if (session?.trashed) {
               items.push({ label: T("还原"), icon: "restore", run: () => restoreSelection([id]) });
               items.push({ sep: true });
@@ -461,13 +462,13 @@
               items.push({ label: session?.archived ? T("取消归档") : T("归档"), icon: "archive", run: () => toggleArchive() });
               items.push({ label: T("分叉"), icon: "branch", run: () => forkSession() });
               items.push({ sep: true });
-              items.push({ label: T("剪切"), icon: "cut", key: "Ctrl+X", run: () => cutOrCopy("cut") });
-              items.push({ label: T("复制"), icon: "copy", key: "Ctrl+C", run: () => cutOrCopy("copy") });
+              items.push({ label: T("剪切"), icon: "cut", key: keys.cut, run: () => cutOrCopy("cut") });
+              items.push({ label: T("复制"), icon: "copy", key: keys.copy, run: () => cutOrCopy("copy") });
               const pasteBlockedHere = scope === FIXED.favorites || scope === FIXED.todos;
               items.push({
                 label: pasteTarget ? T("粘贴到「{0}」", [pasteTarget.name]) : T("粘贴（先进入工作区）"),
                 icon: "paste",
-                key: "Ctrl+V",
+                key: keys.paste,
                 disabled: clipboard.ids.length === 0 || !pasteTarget || pasteBlockedHere,
                 onDisabled: () => {
                   if (clipboard.ids.length === 0 && (clipboard.nodes?.length ?? 0) === 0) {
@@ -517,7 +518,7 @@
           } else if (kind === "workspace") {
             const pinned = Boolean(tree?.pins?.[nodeId]);
             const quick = Boolean(tree?.quickAccess?.[nodeId]);
-            items.push({ label: T("重命名工作区"), icon: "pencil", key: "F2", run: () => beginRenameAfterClick("workspace", id, descriptor.surface) });
+            items.push({ label: T("重命名工作区"), icon: "pencil", key: keys.rename, run: () => beginRenameAfterClick("workspace", id, descriptor.surface) });
             items.push({
               label: pinned ? T("取消置顶") : T("置顶"),
               icon: "pin",
@@ -546,7 +547,7 @@
             items.push({
               label: T("剪切"),
               icon: "cut",
-              key: "Ctrl+X",
+              key: keys.cut,
               run: () => cutOrCopy("cut"),
             });
             items.push({
@@ -625,7 +626,7 @@
             items.push({ sep: true });
             items.push({ label: T("查看全部"), icon: "external", run: () => navigate(fixedId) });
           } else {
-            items.push({ label: T("重命名文件夹"), icon: "pencil", key: "F2", run: () => beginRenameAfterClick("folder", id, descriptor.surface) });
+            items.push({ label: T("重命名文件夹"), icon: "pencil", key: keys.rename, run: () => beginRenameAfterClick("folder", id, descriptor.surface) });
             const folderPinned = Boolean(tree?.pins?.[nodeId]);
             items.push({
               label: folderPinned ? T("取消置顶") : T("置顶"),
@@ -650,7 +651,7 @@
             items.push({
               label: T("剪切"),
               icon: "cut",
-              key: "Ctrl+X",
+              key: keys.cut,
               run: () => cutOrCopy("cut"),
             });
             // Deleting a folder acts on the scope, so the scope has to be the

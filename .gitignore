@@ -13,6 +13,7 @@ node_modules/
 # repository (see ../project_old for the archived material).
 temp/
 tmp/
+.tmp/
 *.log
 
 # dsh-ops drops a lock file next to every file it touches; they are not ours.

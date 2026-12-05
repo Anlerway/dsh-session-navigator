@@ -82,6 +82,13 @@
       useEffect(() => {
         reportTheme();
       }, []);
+      // 快捷键 — resolved once per render: a command the user never touched keeps
+      // the build's chord, and `mod` is already ⌘ or Ctrl here. Three shards read
+      // it (the panel, the clipboard, the row menu's hints), so a rebound key is
+      // both what the panel answers and what its chrome prints.
+      const keymapMac = keymapIsMac();
+      const keymap = keymapBindings(boot.data?.settings?.keys?.bindings, keymapMac);
+      const selectAllKey = formatChord(keymap.map["list.selectAll"], keymapMac);
       // A switch of DSH's own language redraws this panel — every T() reads the
       // new translator — but the detached window is a separate process whose
       // dictionary was fixed by its URL when it loaded. Tell the Host on the
@@ -396,60 +403,16 @@
         };
       }, [flushLayout]);
 
-      useEffect(() => {
-        const onKey = (event) => {
-          // While a dialog or an inline editor owns the keyboard, the panel's
-          // own shortcuts must not also fire (Escape would close the panel
-          // behind the dialog that is being dismissed).
-          const typing =
-            event.target &&
-            (event.target.tagName === "INPUT" ||
-              event.target.tagName === "TEXTAREA" ||
-              event.target.isContentEditable);
-          if (event.key === "Escape") {
-            if (typing) return;
-            // A dialog owns Escape while it is open — the comment above is the
-            // promise, this line is the promise kept. Without it, Escape on a
-            // delete confirmation closed the panel (or the window) and left the
-            // confirmation orphaned in front of nothing.
-            if (dialogOpenRef.current) return;
-            if (query) {
-              setQuery("");
-              return;
-            }
-            // Escape is the user dismissing the panel, and in a window that is
-            // the user dismissing the window.
-            panelStore.set(false, "user");
-          }
-          if (typing) return;
-          if (event.key === "F2") {
-            // A dialog is open: F2 belongs to it, not to the list behind it.
-            if (dialogOpenRef.current) return;
-            event.preventDefault();
-            renameCurrentRef.current?.();
-            return;
-          }
-          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "e") {
-            event.preventDefault();
-            searchRef.current?.focus();
-            return;
-          }
-          // Ctrl+N is the one shortcut the 新建 menu advertises, so it has to
-          // exist. It is claimed here rather than left to the browser, which
-          // would open a new DSH window instead of a draft.
-          if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
-            event.preventDefault();
-            newSessionRef.current?.();
-          }
-        };
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-      }, [query]);
+      // Escape, F2, Ctrl+E, Ctrl+N, Ctrl+Z, Ctrl+A, Tab and the digits used to be
+      // five separate listeners, each with its own idea of who owned the keyboard.
+      // They are one keymap now (useKeymap, wired at the bottom of this
+      // component), which is what lets 快捷键 rebind them: the panel looks the
+      // press up in the user's table instead of comparing it to a literal.
 
-      // Ctrl+Z undoes the last destructive write (S6). It is registered apart
-      // from the Escape handler so a rename in progress can swallow the key
-      // first: while an inline editor is open, Ctrl+Z belongs to the browser's
-      // own text undo, not to the session list.
+      // Ctrl+Z undoes the last destructive write (S6). The key itself is answered
+      // by the keymap; `undo` stays a callback because the toolbar's 撤销 and the
+      // hint text reach it directly. An inline editor keeps the key for the
+      // browser's own text undo, because the keymap ignores fields.
       const undo = useCallback(async () => {
         const entry = undoStack.current.pop();
         if (!entry) {
@@ -466,23 +429,6 @@
         }
       }, [load]);
 
-      useEffect(() => {
-        const onUndo = (event) => {
-          if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return;
-          const element = event.target;
-          const typing =
-            element &&
-            (element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.isContentEditable);
-          if (typing) return;
-          // Ctrl+Z is a write. While a dialog is open it belongs to the dialog's
-          // own field (or to nobody), never to the list behind it.
-          if (dialogOpenRef.current) return;
-          event.preventDefault();
-          undo();
-        };
-        window.addEventListener("keydown", onUndo);
-        return () => window.removeEventListener("keydown", onUndo);
-      }, [undo]);
 
       // The prototype switches layout by measured width, not by media query,
       // because the panel is a floating window whose width is independent of
@@ -784,60 +730,8 @@
         [tree],
       );
 
-      // Tab and window shortcuts, registered apart from Escape/F2 so this
-      // effect's dependency list stays about tabs and the chrome key.
-      // Ctrl+T / Ctrl+W are the browser's own pair, so a panel that draws tabs
-      // has to claim them while focused; Ctrl+Tab cycles and Ctrl+1…9 jumps.
-      useEffect(() => {
-        const onKey = (event) => {
-          if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-          const element = event.target;
-          const typing =
-            element &&
-            (element.tagName === "INPUT" ||
-              element.tagName === "TEXTAREA" ||
-              element.isContentEditable);
-          if (typing || dialogOpenRef.current) return;
-          // Shift+D is 在独立窗口中打开; everything below is shift-free.
-          if (event.shiftKey) {
-            if (event.key.toLowerCase() === "d") {
-              event.preventDefault();
-              openDetachedWindowRef.current?.();
-              return;
-            }
-            if (event.key === "Tab" && tabs.length > 1) {
-              event.preventDefault();
-              switchTab((activeTab - 1 + tabs.length) % tabs.length);
-            }
-            return;
-          }
-          const key = event.key.toLowerCase();
-          if (key === "t") {
-            event.preventDefault();
-            addTab();
-            return;
-          }
-          if (key === "w") {
-            event.preventDefault();
-            closeTab(activeTab);
-            return;
-          }
-          if (event.key === "Tab") {
-            event.preventDefault();
-            if (tabs.length > 1) switchTab((activeTab + 1) % tabs.length);
-            return;
-          }
-          if (/^[1-9]$/.test(event.key)) {
-            const index = Number(event.key) - 1;
-            if (index < tabs.length) {
-              event.preventDefault();
-              switchTab(index);
-            }
-          }
-        };
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-      }, [activeTab, addTab, closeTab, switchTab, tabs]);
+      // Tab and window shortcuts (Ctrl+T / Ctrl+W / Ctrl+Tab / Ctrl+1…9, plus
+      // Shift+D for 在独立窗口中打开) are answered by the keymap below.
 
 
       // The scope's rows are a projection (13c-hook-tree-view.js); the panel
@@ -1055,14 +949,18 @@
       const searchOnlyContent = searchScopes.content && !searchScopes.name && !searchScopes.tags && !searchScopes.note;
       // The placeholder is the only place the box says what it will read, so it
       // has to say where too once 搜索位置 leaves the default.
+      // The chord in the placeholder is the user's own: 快捷键 can move 搜索,
+      // and a hint that keeps saying Ctrl+E would be the panel lying about its
+      // own keyboard.
+      const searchKey = formatChord(keymap.map["panel.search"], keymapIsMac());
       const scopePlaceholder =
         searchScopes.place === "here"
           ? searchOnlyContent
-            ? T("在当前目录搜索会话内容（Ctrl+E）")
-            : T("在当前目录搜索（Ctrl+E）")
+            ? T("在当前目录搜索会话内容（{0}）", [searchKey])
+            : T("在当前目录搜索（{0}）", [searchKey])
           : searchOnlyContent
-            ? T("搜索会话内容（Ctrl+E）")
-            : T("搜索标题 / 备注 / 标签（Ctrl+E）");
+            ? T("搜索会话内容（{0}）", [searchKey])
+            : T("搜索标题 / 备注 / 标签（{0}）", [searchKey]);
       const contentPending =
         Boolean(searchScopes.content && query.trim()) &&
         Boolean(contentState) &&
@@ -1126,28 +1024,41 @@
         selected,
       });
 
-      // Ctrl+A is 全选 for the rows this view lists — the same set the header box
-      // fills, folders and workspaces included, because the ids come back from
-      // the pane rather than from the session list alone. It is claimed here
-      // rather than left to the browser, whose own Ctrl+A selects the panel's
-      // text instead; the key is taken only when the panel would act on it,
-      // never while a field or a dialog owns the keyboard. Alt+A is deliberately
-      // not bound: in a browser it belongs to the window menu and reaches the
-      // page as a text selection, which is nothing like 全选.
-      useEffect(() => {
-        const onSelectAll = (event) => {
-          if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-          if (String(event.key).toLowerCase() !== "a") return;
-          const element = event.target;
-          const typing =
-            element && (element.tagName === "INPUT" || element.tagName === "TEXTAREA" || element.isContentEditable);
-          if (typing || dialogOpenRef.current) return;
-          event.preventDefault();
-          checkRow("all", "on", selectAllIdsRef.current);
-        };
-        window.addEventListener("keydown", onSelectAll);
-        return () => window.removeEventListener("keydown", onSelectAll);
-      }, [checkRow]);
+      // Every shortcut the panel answers, in one table. 全选 is here for the same
+      // reason as the rest: it is a command, not a browser gesture, and the user
+      // may move it. The rows it fills are the ones the pane drew — folders and
+      // workspaces included — because the ids come back from the pane through
+      // the ref, not from the session list alone.
+      useKeymap(
+        {
+          "panel.close": () => {
+            if (query) {
+              setQuery("");
+              return;
+            }
+            // Escape is the user dismissing the panel, and in a window that is
+            // the user dismissing the window.
+            panelStore.set(false, "user");
+          },
+          "panel.search": () => searchRef.current?.focus(),
+          // 新建文件夹 makes the folder where the user is standing — the same
+          // command the toolbar and the blank-area menu run, so a rebound key
+          // and the mouse never disagree about the parent.
+          "folder.new": () => {
+            newFolder();
+          },
+          "session.new": () => newSessionRef.current?.(),
+          "session.rename": () => renameCurrentRef.current?.(),
+          "session.detach": () => openDetachedWindowRef.current?.(),
+          "session.undo": () => {
+            undo();
+          },
+          "list.selectAll": () => checkRow("all", "on", selectAllIdsRef.current),
+        },
+        // A dialog owns the keyboard while it is open: Escape dismisses the
+        // dialog, and F2 / Ctrl+Z belong to the field inside it.
+        { bindings: keymap, mac: keymapIsMac(), blocked: () => dialogOpenRef.current },
+      );
 
       /** A column header picks the field; clicking the active one flips direction. */
       const cycleSort = useCallback((key) => {

@@ -481,6 +481,9 @@
         // 全选 is drawn here but Ctrl+A is claimed by the panel: the pane leaves
         // the ids it drew in this ref so the shortcut fills the same set.
         selectAllIdsRef,
+        // 全选's chord, formatted by the panel: the pane draws the label, the
+        // panel is what knows the keymap.
+        selectAllKey = "",
         checked,
         query,
         // 搜索范围: which fields the box reads, plus the 会话内容 hits
@@ -1016,7 +1019,9 @@
       if (selectAllIdsRef) selectAllIdsRef.current = headIds;
       const allChecked = headIds.length > 0 && headIds.every((id) => checked.has(id));
       const someChecked = !allChecked && headIds.some((id) => checked.has(id));
-      const selectAllLabel = allChecked ? T("取消全选（Ctrl+A）") : T("全选（Ctrl+A）");
+      const selectAllLabel = allChecked
+        ? T("取消全选（{0}）", [selectAllKey])
+        : T("全选（{0}）", [selectAllKey]);
 
       return h(
         "main",
@@ -1034,7 +1039,7 @@
                 role: "checkbox",
                 tabIndex: 0,
                 "aria-checked": allChecked ? "true" : someChecked ? "mixed" : "false",
-                "aria-label": T("全选（Ctrl+A）"),
+                "aria-label": T("全选（{0}）", [selectAllKey]),
                 title: selectAllLabel,
                 // A press that never moved is a click on the header: it fills the
                 // set, or empties it when everything was already in it.

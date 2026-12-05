@@ -51,6 +51,7 @@ test("the page walks from the entry down to the one group that cannot be undone"
     "setGroupHeader",
     "setGroupList",
     "setGroupSearch",
+    "setGroupKeys",
     "setGroupAi",
     "setGroupModal",
     "setGroupWallpaper",
@@ -100,33 +101,16 @@ test("a document written before the setting existed shows 浮窗, not an empty g
   assert.match(chips[0].props.className, /\bon\b/);
 });
 
-test("会话界面 offers 自动 and 仅显示图标, and saves the pick alone", async () => {
-  const { tree, calls, driver, api, t } = await renderSettings({ mode: "panel", component: "absent" });
-  const groups = collect(tree, byClass("se-set-grp"));
-  const header = groups.find((group) => textOf(group).includes("setGroupHeader"));
+test("会话界面 is now 功能入口: three strip styles, one switch per entry", async () => {
+  const { tree } = await renderSettings({ mode: "panel", component: "absent" });
+  const header = collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupHeader"));
   assert.ok(header, "the group is on the page");
-
-  const chips = collect(header, byClass("se-set-chip"));
-  assert.deepEqual(chips.map(textOf), ["setHeaderAuto", "setHeaderIcon"]);
-  assert.match(chips[0].props.className, /\bon\b/, "自动 is the default");
-
-  chips[1].props.onClick();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  const write = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
-  assert.ok(write, "the click writes immediately");
-  // A patch of exactly this key: the launch mode and the modal group are not
-  // echoed back from a page that may have been open for a while.
-  assert.deepEqual(write.body, { shell: { header: { style: "icon" } } });
-
-  const after = await driver.settle(() => page(driver, api, t));
-  const afterHeader = collect(after, byClass("se-set-grp")).find((group) =>
-    textOf(group).includes("setGroupHeader"),
-  );
-  const afterChips = collect(afterHeader, byClass("se-set-chip"));
-  assert.match(afterChips[1].props.className, /\bon\b/, "仅显示图标 is now the chosen chip");
+  assert.equal(collect(header, byClass("se-set-chip")).length, 3, "自动 / 仅显示图标 / 关闭");
+  assert.equal(collect(header, byClass("se-set-switch")).length, 7, "five buttons, two menu rows");
+  // The write paths are covered in test/feature-entries.test.mjs.
 });
 
-test("入口位置 offers 左下角 / 悬浮球 / 全部, and saves the pick alone", async () => {
+test("入口位置 offers 左下角 / 悬浮球 / 全部 / 全部关闭, and saves the pick alone", async () => {
   const { tree, calls, driver, api, t } = await renderSettings({ mode: "panel", component: "absent" });
   const openGroup = (rendered) =>
     collect(rendered, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupOpen"));
@@ -135,7 +119,7 @@ test("入口位置 offers 左下角 / 悬浮球 / 全部, and saves the pick alo
   const chips = collect(openGroup(tree), byClass("se-set-chip"));
   // The two launch modes stay first: 入口位置 says where the launcher is
   // drawn, not where it opens, so it follows them in the same group.
-  assert.deepEqual(chips.map(textOf), ["setOpenPanel", "setOpenDetached", "setEntrySidebar", "setEntryBall", "setEntryBoth"]);
+  assert.deepEqual(chips.map(textOf), ["setOpenPanel", "setOpenDetached", "setEntrySidebar", "setEntryBall", "setEntryBoth", "setEntryOff"]);
   assert.match(chips[2].props.className, /\bon\b/, "左下角 is the shape an upgraded install already has");
 
   chips[3].props.onClick();

@@ -1053,6 +1053,22 @@
         entryStyle.snapshot,
         entryStyle.snapshot,
       );
+      const bindings = useSyncExternalStore(keyBindings.subscribe, keyBindings.snapshot, keyBindings.snapshot);
+      const keymapMac = keymapIsMac();
+      // 打开面板 — the only command that must answer while the panel is shut,
+      // so it lives at the entry instead of inside the panel. With 入口位置 =
+      // 全部关闭 there is nothing else on screen to press, which is exactly why
+      // this shortcut ships in the default table.
+      useKeymap(
+        {
+          "panel.open": () => {
+            if (windowHost()) return;
+            if (open) panelStore.set(false, "user");
+            else void launchExplorer();
+          },
+        },
+        { bindings: keymapBindings(bindings, keymapMac), mac: keymapMac },
+      );
       // 入口位置 is read once, on the first mount: the footer is the first
       // surface DSH draws, and the store's default (左下角) is only a guess
       // until the host answers. Later changes arrive through the settings page,
@@ -1063,10 +1079,12 @@
       const wide = props.wide !== false;
       // The ball stays on top while the panel is open: it is the one control that
       // must never be buried, so it is also allowed to close what it opened.
-      const showButton = entry !== "ball";
+      // 全部关闭 (entry === "off") draws neither shape: with nothing to press,
+      // the keyboard is the way in — see the panel.open handler below.
+      const showButton = entry === "sidebar" || entry === "both";
       // The detached window is the panel already; a second floating entry there
       // has nothing to open, and it would sit on top of the window it belongs to.
-      const showBall = entry !== "sidebar" && !windowHost();
+      const showBall = (entry === "ball" || entry === "both") && !windowHost();
       // 物理效果 off, or the ball hidden by another entry mode, has to stop a
       // flight already in progress. A ball that is merely sitting in the air
       // stays there: placement and throwing are different gestures.

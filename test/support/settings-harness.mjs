@@ -324,6 +324,9 @@ export async function renderSettings({
   // Milliseconds a settings write takes to answer, so a case can watch what a
   // control does while its previous write is still out.
   putDelay = 0,
+  // 快捷键: the overrides the keymap group starts from, so a case can render a
+  // custom chord, a lost conflict, and a reset button with something to clear.
+  keys = null,
 } = {}) {
   let componentState = componentInfo ?? { phase: component, version: "1.0.0", installed: component === "ready" };
   let dataDir = dataDirInfo;
@@ -338,6 +341,7 @@ export async function renderSettings({
   // second write that waited for the first therefore cites the newer number,
   // and a case can tell "waited" from "raced" by reading If-Match.
   let settingsRevision = settingsDocument(mode, component, currentUiLang, null).revision;
+  let currentKeys = keys ? { ...keys } : {};
   const settingsWrite = (call) => {
     if (call.body.ui?.lang) currentUiLang = call.body.ui.lang;
     if (call.body.shell?.entry?.mode) currentEntry = call.body.shell.entry.mode;
@@ -356,6 +360,7 @@ export async function renderSettings({
       currentWallpaper = doc.settings.wallpaper;
     }
     if (call.body.list) Object.assign(doc.settings.list, call.body.list);
+    if (call.body.keys) currentKeys = call.body.keys.bindings ?? {};
     if (call.body.search) Object.assign(doc.settings.search, call.body.search);
     if (call.body.summary) {
       const patch = call.body.summary;
@@ -365,6 +370,7 @@ export async function renderSettings({
         fields: { ...doc.settings.summary.fields, ...(patch.fields ?? {}) },
       };
     }
+    doc.settings.keys = { bindings: currentKeys };
     settingsRevision += 1;
     return { ok: true, result: { settings: doc.settings, revision: settingsRevision } };
   };
@@ -375,6 +381,7 @@ export async function renderSettings({
     if (path === "/settings" && call.method === "GET") {
       const doc = settingsDocument(mode, component, currentUiLang, currentWallpaper, currentEntry, currentEntryPhysics, currentEntryStyle, currentGpu);
       doc.settings.shell.modal = { ...currentModal };
+      doc.settings.keys = { bindings: currentKeys };
       doc.revision = settingsRevision;
       return { ok: true, result: doc };
     }

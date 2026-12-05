@@ -363,7 +363,9 @@
       // The store is module-level because the strip remounts per conversation,
       // and a choice saved in the settings window must reach the strip that is
       // already on screen — hence the subscription, not a one-shot read.
-      const style = useSyncExternalStore(headerStyle.subscribe, headerStyle.snapshot, headerStyle.snapshot);
+      const header = useSyncExternalStore(headerStyle.subscribe, headerStyle.snapshot, headerStyle.snapshot);
+      const style = header?.style === "icon" ? "icon" : header?.style === "off" ? "off" : "auto";
+      const hidden = Array.isArray(header?.hidden) ? header.hidden : [];
       useEffect(() => {
         void refreshHeaderStyle();
       }, []);
@@ -373,10 +375,14 @@
       // the strip keeps only 显示 and 删除. 删除 stays because binning a child
       // only moves its own payload — restore puts it back, and nothing about the
       // parent's run changes.
+      // 关闭 (设置 → 功能入口) takes the strip away whole; each button's own
+      // checkbox only trims it. Both read the same document, so turning 归档
+      // off leaves the other four exactly where they were.
+      if (style === "off") return null;
       const isSubagent = state?.subagent === true;
-      const stripActions = headerActionsFor(state, t, busy).filter(
-        (action) => !isSubagent || action.key === "reveal" || action.key === "delete",
-      );
+      const stripActions = headerActionsFor(state, t, busy)
+        .filter((action) => hidden.indexOf(action.key) < 0)
+        .filter((action) => !isSubagent || action.key === "reveal" || action.key === "delete");
       const handlers = {
         archive: () => (state?.archived === true ? actions.unarchive() : actions.archive()),
         favorite: () => actions.favorite(state?.favorite !== true),
@@ -498,9 +504,20 @@
       // bin takes a child's own payload — so the row is offered for every session
       // and only the destructive verbs above stay the parent's.
       const { state } = useSessionActions(sessionId);
+      // 功能入口 → 会话右键菜单 names the rows to leave out. The list is an
+      // opt-out read from the same /settings document the header strip reads,
+      // so a checkbox lands on the next right-click, and a host that answers
+      // without the key still shows both rows.
+      const hidden = useSyncExternalStore(menuPrefs.subscribe, menuPrefs.snapshot, menuPrefs.snapshot);
+      useEffect(() => {
+        void refreshHeaderStyle();
+      }, []);
       // DSH mounts the row menu only for a session; without an id there is
       // nothing to reveal or delete, so the menu must not grow rows.
       if (!sessionId) return null;
+      const showReveal = hidden.indexOf("reveal") < 0;
+      const showDelete = hidden.indexOf("delete") < 0;
+      if (!showReveal && !showDelete) return null;
       const remove = async () => {
         if (!sessionId || busy) return;
         // The menu closes first: the question is drawn by the channel's own
@@ -526,14 +543,24 @@
       return h(
         React.Fragment,
         null,
-        menuEntry(
-          t("hdrReveal"),
-          () => {
-            close();
-            void revealInExplorer(sessionId);
-          },
-          { separatorBefore: true, icon: "locate" },
-        ),
-        menuEntry(t(busy ? "hdrDeleting" : "hdrDelete"), () => void remove(), { danger: true, icon: "trash" }),
+        showReveal
+          ? menuEntry(
+              t("hdrReveal"),
+              () => {
+                close();
+                void revealInExplorer(sessionId);
+              },
+              // The hairline starts the block, so whichever row comes first
+              // carries it — hiding 显示 must not leave 删除 floating.
+              { separatorBefore: true, icon: "locate" },
+            )
+          : null,
+        showDelete
+          ? menuEntry(t(busy ? "hdrDeleting" : "hdrDelete"), () => void remove(), {
+              separatorBefore: !showReveal,
+              danger: true,
+              icon: "trash",
+            })
+          : null,
       );
     }

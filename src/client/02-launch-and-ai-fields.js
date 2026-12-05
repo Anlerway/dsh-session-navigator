@@ -13,9 +13,10 @@
     const openMode = { mode: "panel", readAt: 0 };
 
     // Kept in step with ENTRY_MODES in src/domain/settings.js. The client
-    // bundle cannot import the domain module, so the three words are repeated
-    // here — the same way OPEN_MODES is repeated at its use site.
-    const ENTRY_MODES = ["sidebar", "ball", "both"];
+    // bundle cannot import the domain module, so the words are repeated here
+    // — the same way OPEN_MODES is repeated at its use site. `off` is 全部
+    // 关闭: no launcher at all, with panel.open left as the way in.
+    const ENTRY_MODES = ["sidebar", "ball", "both", "off"];
 
     // Kept in step with BALL_STYLES in src/domain/settings.js. These names are
     // also file stems under assets/ball, so the client can build the URL
@@ -115,22 +116,97 @@
      * `auto` is the shipped behaviour (words, dropped when the bar is narrow);
      * `icon` hides them at every width.
      */
+    // The strip's buttons and the row menu's rows, named as the document
+    // names them (see HEADER_ACTION_KEYS / MENU_ACTION_KEYS in
+    // src/domain/settings.js). Both lists are opt-outs: a key absent from
+    // `hidden` is drawn.
+    const HEADER_ACTION_KEYS = ["archive", "favorite", "todo", "reveal", "delete"];
+    const MENU_ACTION_KEYS = ["reveal", "delete"];
+
     const headerStyle = {
       style: "auto",
+      hidden: [],
       readAt: 0,
+      // One snapshot object, replaced only when the answer changes:
+      // useSyncExternalStore compares by identity, so a fresh literal per call
+      // would re-render the strip on every pass.
+      view: { style: "auto", hidden: [] },
       listeners: new Set(),
       subscribe(listener) {
         headerStyle.listeners.add(listener);
         return () => headerStyle.listeners.delete(listener);
       },
       snapshot() {
-        return headerStyle.style;
+        return headerStyle.view;
       },
       set(next) {
-        const style = next === "icon" ? "icon" : "auto";
-        if (style === headerStyle.style) return;
+        // A string is the old call shape (style only); an object is the whole
+        // `shell.header` document, which is what every current caller sends.
+        const header = next && typeof next === "object" ? next : { style: next };
+        const style = header.style === "icon" ? "icon" : header.style === "off" ? "off" : "auto";
+        const hidden = Array.isArray(header.hidden)
+          ? header.hidden.filter((key) => HEADER_ACTION_KEYS.includes(key))
+          : headerStyle.hidden;
+        if (style === headerStyle.style && hidden === headerStyle.hidden) return;
         headerStyle.style = style;
+        headerStyle.hidden = hidden;
+        headerStyle.view = { style, hidden };
         for (const listener of headerStyle.listeners) listener();
+      },
+    };
+
+    /**
+     * 会话右键菜单 — which of this plugin's rows DSH's session menu draws.
+     *
+     * The menu mounts in the sidebar, outside the panel, so the choice lives
+     * here rather than in props: a checkbox in the settings window reaches a
+     * menu that is about to open without a reload.
+     */
+    const menuPrefs = {
+      hidden: [],
+      readAt: 0,
+      listeners: new Set(),
+      subscribe(listener) {
+        menuPrefs.listeners.add(listener);
+        return () => menuPrefs.listeners.delete(listener);
+      },
+      snapshot() {
+        return menuPrefs.hidden;
+      },
+      set(next) {
+        const list = Array.isArray(next) ? next : Array.isArray(next?.hidden) ? next.hidden : menuPrefs.hidden;
+        const hidden = MENU_ACTION_KEYS.filter((key) => list.includes(key));
+        if (hidden.join("|") === menuPrefs.hidden.join("|")) return;
+        menuPrefs.hidden = hidden;
+        for (const listener of menuPrefs.listeners) listener();
+      },
+    };
+
+    /**
+     * 快捷键 — the override map, shared with the surface that opens the panel.
+     *
+     * The panel recomputes its keymap from /bootstrap, but 打开面板 has to work
+     * while the panel is shut, and the sidebar footer never sees a bootstrap
+     * payload. This is the smallest thing that closes the gap: the footer reads
+     * it from the same /settings document it already fetches, and the settings
+     * page writes it back after every save.
+     */
+    const keyBindings = {
+      bindings: null,
+      listeners: new Set(),
+      subscribe(listener) {
+        keyBindings.listeners.add(listener);
+        return () => keyBindings.listeners.delete(listener);
+      },
+      snapshot() {
+        return keyBindings.bindings;
+      },
+      set(next) {
+        // An older host answers without the key; absence is not a reset, so the
+        // last map is kept until a document actually carries one.
+        if (!next || typeof next !== "object") return;
+        keyBindings.bindings = next;
+        for (const listener of keyBindings.listeners) listener();
       },
     };
 
@@ -423,6 +499,9 @@
         if (entry) entryMode.set(entry);
         entryPhysics.set(payload?.settings?.shell?.entry?.physics);
         entryStyle.set(payload?.settings?.shell?.entry?.style);
+        // The same answer carries 快捷键: seeding it here is what makes
+        // 打开面板 answer on the first press after a launch.
+        keyBindings.set(payload?.settings?.keys?.bindings);
         entryMode.readAt = Date.now();
         openMode.readAt = Date.now();
       } catch {
@@ -471,8 +550,14 @@
       if (Date.now() - headerStyle.readAt < 5000) return headerStyle.snapshot();
       try {
         const payload = await apiGet("/settings");
-        headerStyle.set(payload?.settings?.shell?.header?.style);
+        // One document, three stores: the strip, the row menu and 打开面板 all
+        // read the same answer, so a single read keeps them in step and none of
+        // them polls on its own.
+        headerStyle.set(payload?.settings?.shell?.header);
+        menuPrefs.set(payload?.settings?.shell?.menu);
+        keyBindings.set(payload?.settings?.keys?.bindings);
         headerStyle.readAt = Date.now();
+        menuPrefs.readAt = Date.now();
       } catch {
         /* keep the last known choice: a failed read is not a reset */
       }

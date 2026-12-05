@@ -159,6 +159,8 @@ Requires Node.js `^22.15.0 || >=24.0.0`.
 | Rename | The edit button, or the detail pane on the right |
 | Tag / note | The detail pane; tags can be prepared in advance, and AI can generate them in one click |
 | Search | The box searches titles, notes, tags and conversation content |
+| Custom shortcuts | Customizable in the "Shortcuts" group of settings |
+| Feature entries | The plugin's entry points in DSH can be customized as needed |
 | Favorite / to-do | Select rows, then favorite them or add them to the to-do list |
 | Shortcut | Right-click → "Create a shortcut in this directory"; a shortcut can live anywhere |
 | Pin | Folders and workspaces pin to the front, in step with the sessions DSH itself pins |
@@ -178,17 +180,18 @@ Requires Node.js `^22.15.0 || >=24.0.0`.
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Open mode | Floating panel | Floating panel / detached window; the detached window needs the Electron component and is Windows-only |
-| Entry position | Bottom left | Bottom left / floating ball / both; the ball supports physical interaction |
+| Entry position | Bottom left | Bottom left / floating ball / both / off (with nothing drawn, the Open panel shortcut or DSH settings get you in); the ball supports physical interaction |
 | Ball style | Default | Default / DeepSeek / ChatGPT / Claude / Grok |
 | GPU acceleration | On | How the detached window renders; software rendering takes over when the GPU cannot do it, and the change applies the next time the window opens |
 | Wallpaper | On | Follow dsh-plugin-wallpaper-engine, or upload your own picture / video; blur, frost and dim are adjustable |
-| Session header button style | Auto | It can also be fixed to icon only |
+| Session header button style | Auto | It can also be fixed to icon only, or turned off whole; each button can be switched off on its own |
 | Auto collapse | Off | Collapse sibling folders after entering one |
 | Show archived | On | Turned off, archived sessions are no longer listed at the bottom |
 | Hide empty sessions | On | Sessions that never had a turn are not listed |
 | Collapse subagents | On | Click the arrow to expand |
 | Date format | Exact date | Or time since then |
 | Size unit | Auto | Switch between B / KB / MB / GB, or fix it to KB |
+| Shortcuts | Built-in table | Every panel command can be rebound; only the ones you changed are stored, the rest follow the build |
 | Build the index when idle | On | The index fills in slowly in the background after startup; when a session's content changes, that session's index is rebuilt on the next pass |
 | Rebuild / delete index | — | Rebuild from scratch, or delete the cache file |
 | Fields model | Host default | Pick a model and a reasoning effort from the DSH model catalogue |

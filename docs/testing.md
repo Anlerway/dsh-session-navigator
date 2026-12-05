@@ -14,7 +14,7 @@ npm run test:render      # node test/render-smoke.mjs
 测试全部用 `node:test` + `node:assert`，没有第三方测试框架、没有 DOM 实现依赖——
 `render-smoke` 自带一个极小的假 document。
 
-## 1. 九十二个测试文件，各自钉住什么
+## 1. 九十六个测试文件，各自钉住什么
 
 | 文件 | 行数 | 钉住的东西 |
 |---|---|---|
@@ -31,8 +31,12 @@ npm run test:render      # node test/render-smoke.mjs
 | `test/theme.test.mjs` | 104 | 主题 store 只交出窗口用的 token，且拒绝注入 |
 | `test/theme-report.test.mjs` | 132 | 面板**上报**的那一半：DSH 把调色板声明在 `body` 上、值是 `var()` 引用 |
 | `test/bridge.test.mjs` | 143 | 总线的边界：容量、30 秒时效、游标、坏订阅者 |
-| `test/settings.test.mjs` | 425 | 设置文档的默认值、合并、归一化；日期格式、大小单位、搜索索引的开关都是封闭词表；入口位置、物理效果与悬浮球样式的五个候选各自独立（缺 physics 的旧文档按开处理，非布尔不被强制转换）；独立窗口的 GPU 加速默认开，只认布尔值。旧文档里的 `search.indexCache` 作为未知键被丢弃，不生效 |
-| `test/settings-page.test.mjs` | 999 | 设置页真实渲染：打开方式（默认打开方式与入口位置的三选一、物理效果开关只写自己的键、悬浮球样式五选一）、搜索索引组（**只剩「空闲时自动建立」一个开关**、进度、重建/删除、失败文案）、AI 字段组（模型与强度都是从宿主目录画出来的 `<select>`、换模型要清掉强度、三个「生成哪几项」开关各自保存、一键补齐的三种答案：入队 / 没活干 / 被拒、累计花费是 token 不是钱）、「关于」组（只剩检查更新、说明与两处链接）、数据目录组（清理缓存在这一组）、危险操作组（DELETE 才亮红按钮）、十二组的先后顺序、显示格式、写请求的 body；Electron 组件的借用：扫描 chip 排在 install 后面、扫出来的候选行、借用走 POST，不用 PUT（借用不是设置）、借用态显示路径，不显示体积、点「断开借用」只发一次 remove |
+| `test/keymap.test.mjs` | 159 | 快捷键的规则层：命令 id 唯一、每条缺省和弦都是规范写法且可绑定、组序固定、「在独立窗口中打开」在面板组、新建文件夹在操作组；和弦语法的别名与拒绝；`mod` 与 `ctrl` 在 Mac 上是两个键、在 Windows 上是同一个键；冲突按表序裁决，输家报 `{ id, chord, resolved, owner }`；覆盖、`null` 解绑与坏值回退；`normalizeKeyBindings` 丢掉未知 id、写不成和弦的值和重复缺省的覆盖；录制语义（裸 Delete 解绑、只按修饰键不算、Esc 本身可录）与显示（`Ctrl+Shift+K` / `⌘⇧K` / `⇧D` / `Esc` / `↑`） |
+| `test/keymap-client.test.mjs` | 142 | bundle 里那份同构拷贝与 `src/domain/keymap.js` 逐条对得上：命令表、和弦语法（17 个样本 × 两个平台）、`keymapBindings` 与 `resolveBindings`（7 张覆盖表 × 两个平台）、`keymapHit` 只认自己那张表的 id、`keymapRecord` 的三种结局（解绑 / 忽略 / 和弦，Esc 落在和弦里） |
+| `test/settings.test.mjs` | 475 | 设置文档的默认值、合并、归一化；日期格式、大小单位、搜索索引的开关都是封闭词表；入口位置、物理效果与悬浮球样式的五个候选各自独立（缺 physics 的旧文档按开处理，非布尔不被强制转换）；独立窗口的 GPU 加速默认开，只认布尔值。旧文档里的 `search.indexCache` 作为未知键被丢弃，不生效；`keys.bindings` 是整体替换而不是逐键合并（`{}` 才是恢复默认，逐键合并只能解绑、回不到默认），未知命令与重复缺省的覆盖都被丢掉 |
+| `test/settings-page.test.mjs` | 983 | 设置页真实渲染：打开方式（默认打开方式与入口位置的四选一（含全部关闭）、物理效果开关只写自己的键、悬浮球样式五选一）、搜索索引组（**只剩「空闲时自动建立」一个开关**、进度、重建/删除、失败文案）、AI 字段组（模型与强度都是从宿主目录画出来的 `<select>`、换模型要清掉强度、三个「生成哪几项」开关各自保存、一键补齐的三种答案：入队 / 没活干 / 被拒、累计花费是 token 不是钱）、「关于」组（只剩检查更新、说明与两处链接）、数据目录组（清理缓存在这一组）、危险操作组（DELETE 才亮红按钮）、十三组的先后顺序（功能入口排第三、快捷键组排在搜索索引之后）、显示格式、写请求的 body；Electron 组件的借用：扫描 chip 排在 install 后面、扫出来的候选行、借用走 POST，不用 PUT（借用不是设置）、借用态显示路径，不显示体积、点「断开借用」只发一次 remove |
+| `test/keymap-settings.test.mjs` | 107 | 快捷键组真实渲染：两个分组默认折起来，展开后 12 个 chip（四条面板命令 + 八条操作命令；首条是 panel.open 的 Ctrl+Shift+E、次条 Esc、第四条是 session.detach 的 Shift+D、第五条是 folder.new 的 Ctrl+Shift+N），只展开「面板功能」时 4 个、改过的和弦替换缺省标签、输掉冲突的那条标成未绑定并在 title 里点名赢家、没有覆盖时「恢复默认」置灰、按下它 PUT 的 body 恰好是 `{ keys: { bindings: {} } }` 且页面重新画出 Ctrl+C |
+| `test/feature-entries.test.mjs` | 74 | 功能入口组真实渲染：三档样式 chip 与七个入口开关默认全开，两张卡各自点名（会话顶部按钮 / 会话右键菜单）；点「仅显示图标」PUT 的 body 是 `{ shell: { header: { style: "icon", hidden: [] } } }`，点「关闭」同理，页面随后画出对应档位；关掉归档只写 `hidden: ["archive"]`，关掉菜单里的显示只写 `shell.menu.hidden: ["reveal"]` |
 | `test/settings-sliders.test.mjs` | 299 | 三根滑杆（模糊度 / 磨砂度 / 壁纸暗度）各读自己的键，都是 0–100 的百分比，拖动只改读数、松手才 PUT 那一个键；拖动途中的停顿不是松手（按住时不写，否则松手那次会和中间值抢同一个 If-Match）；上一次写还没回答时下一次松手排队等它，第二次 PUT 引用的计数是第一次写回的那个（If-Match 4 → 5），迟到的回答不会把手指下的数字顶回去；滑杆旁的数值本身是输入框（键入不写、回车才发、Esc 撤回、超过上限夹到边界、清空不等于 0）；回退按钮常驻三根滑杆（默认值 0 / 60 / 10，数值已是默认时置灰，按下写的是默认值不是「减一步」）；轨道读 `assets/panel.css` 自证是固定 150 px、不用 vw、不随行拉伸；遮罩黑度用同一个控件，文档里存 0–0.8、屏上读 0–80 %，键入 25 存回 0.25；宿主给所有元素加的 corner-shape:superellipse 会把 50% 圆角画成圆角方形，所以状态点、进度条、滑杆轨道与滑块、开关、悬浮球球面与设置页样式缩略图都显式 corner-shape:round；球默认停在视口右侧中间（right:22px、top:calc(50% - 32px)）；「独立窗口」组顶部的 GPU 开关默认开，只写 `shell.window.gpu` 这一个键 |
 | `test/settings-datadir.test.mjs` | 207 | 数据目录组：还原至默认位置只在「有默认目录、且不是环境变量钉住」时出现、点它走 inspect→migrate（不是「更改位置」）且完成文案是「已还原至默认位置」、清理缓存的按钮就在这一组、占用大小在清理缓存与安装/卸载组件之后会重新读一次（harness 的 useEffect 现在认 deps） |
 | `test/display-format.test.mjs` | 98 | 两种日期格式与两种大小单位真正打印出来的样子：距今时间只走分钟 / 小时 / 天三档（不出现月、年、「昨天」），固定 KB 不换单位 |

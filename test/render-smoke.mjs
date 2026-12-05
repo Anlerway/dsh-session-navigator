@@ -497,7 +497,7 @@ const listPaneWith = (props) => render({ type: ListPane, props: {
   checked: new Set(), query: "", onQuery: noop, sortKey: "updated", sortDir: "desc", onSort: noop, showArchived: true, now: Date.now(),
   view: "details", onOpenWorkspace: noop, colWidths: { name: 260, tags: 116, note: 150, updated: 104, size: 74, status: 78 },
   onResizeColumn: noop, listRef: null, collapsed: new Set(), onToggleChildren: noop,
-  rename: null, onBeginRename: noop, ...props,
+  rename: null, onBeginRename: noop, selectAllKey: "Ctrl+A", ...props,
 } });
 console.log("ListPane ok:", Boolean(listPaneWith({ selected: session.id })));
 
@@ -530,6 +530,8 @@ for (const [name, box] of Object.entries(boxes)) {
 if (!headClasses(boxes.all).includes("on") || !headClasses(boxes.part).includes("part")) throw new Error("the box must draw the state it reports");
 if (!String(boxes.all.props.title).includes("Ctrl+A") || boxes.all.props.title === boxes.none.props.title) throw new Error("the box must name Ctrl+A and offer the opposite action");
 if (boxes.none.props.role !== "checkbox" || boxes.none.props.tabIndex !== 0) throw new Error("the 全选 box must be focusable");
+const reboundBox = headBox({ checked: new Set(soloIds), selectAllKey: "⌘A" }); // the chord is a prop, not a literal
+if (!String(reboundBox.props.title).includes("⌘A") || String(reboundBox.props.title).includes("Ctrl+A")) throw new Error("the 全选 box must print the bound chord, not a literal: " + reboundBox.props.title);
 // A press fills the view, a second one empties it: the set is asked for through
 // onCheck, so the panel — which owns the state — does the writing.
 const headAsks = [];

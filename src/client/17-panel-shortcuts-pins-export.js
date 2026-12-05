@@ -595,6 +595,7 @@
             onCheck: checkRow,
             onMarquee: marqueeStart,
             selectAllIdsRef,
+            selectAllKey,
             checked,
             query,
             // 搜索范围: the pane can test 会话名 / 标签 / 备注 from the rows
@@ -783,7 +784,14 @@
       ];
 
       // The row context menu (target resolution, item list, and the one-render
-      // delay before it opens) lives in useContextMenu.
+      // delay before it opens) lives in useContextMenu. It prints the same chords
+      // the dispatchers answer, so a rebound verb is labelled with its new key.
+      const menuKeys = {
+        cut: formatChord(keymap.map["list.cut"], keymapMac),
+        copy: formatChord(keymap.map["list.copy"], keymapMac),
+        paste: formatChord(keymap.map["list.paste"], keymapMac),
+        rename: formatChord(keymap.map["session.rename"], keymapMac),
+      };
       const { contextMenu, setContextMenu, openContextMenu, renameCurrent } = useContextMenu({
         beginRename,
         beginRenameAfterClick,
@@ -804,6 +812,7 @@
         goToSessionOrigin,
         isParked,
         isPinned,
+        keys: menuKeys,
         load,
         memberScope,
         navigate,

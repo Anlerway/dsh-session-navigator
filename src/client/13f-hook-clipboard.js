@@ -24,6 +24,7 @@
       mutate,
       moveFailureHint,
       dialogOpenRef,
+      keymap,
     }) {      // ── clipboard (剪切 / 复制 / 粘贴) ────────────────────────────────────
       // The host route is a real cross-workspace move (artifact re-homed + the
       // header cwd rewritten + registry accounting swapped; src/host/move.js).
@@ -422,33 +423,20 @@
 
       // Ctrl+X / Ctrl+C / Ctrl+V belong to the list, not to the browser: the
       // panel has its own clipboard and the OS one would carry text instead.
-      // A field or an open editor keeps the native shortcuts, and a dialog
-      // stands them down entirely (the dialog layer owns the keyboard).
-      useEffect(() => {
-        const onClipboardKey = (event) => {
-          if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-          const element = event.target;
-          const typing =
-            element &&
-            (element.tagName === "INPUT" ||
-              element.tagName === "TEXTAREA" ||
-              element.isContentEditable);
-          if (typing || dialogOpenRef.current) return;
-          const key = event.key.toLowerCase();
-          if (key === "x") {
-            event.preventDefault();
-            cutOrCopy("cut");
-          } else if (key === "c") {
-            event.preventDefault();
-            cutOrCopy("copy");
-          } else if (key === "v") {
-            event.preventDefault();
-            pasteClipboard();
-          }
-        };
-        window.addEventListener("keydown", onClipboardKey);
-        return () => window.removeEventListener("keydown", onClipboardKey);
-      }, [cutOrCopy, pasteClipboard]);
+      // A field keeps the native shortcuts (the keymap ignores fields) and a
+      // dialog stands them down entirely.
+      //
+      // Only these three ids are claimed here: the panel's own dispatcher runs
+      // from the same keymap, and each listener answers only the commands it has
+      // a handler for, so the two never fight over a key.
+      useKeymap(
+        {
+          "list.cut": () => cutOrCopy("cut"),
+          "list.copy": () => cutOrCopy("copy"),
+          "list.paste": () => pasteClipboard(),
+        },
+        { bindings: keymap, blocked: () => dialogOpenRef.current },
+      );
       return {
         clipboard,
         setClipboard,

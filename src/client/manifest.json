@@ -16,6 +16,10 @@
     "note": "`Panel store`, `Bridge`, `Live session updates`: the tiny external store, the command bus to the detached window, and the host push subscription."
   },
   {
+    "file": "03b-keymap.js",
+    "note": "`Keymap`: the bindable command table and the chord grammar (`mod+k`, `shift+Tab`), shared by the panel's dispatcher and the settings editor."
+  },
+  {
     "file": "04-overlay-host.js",
     "note": "`Overlay host`: the layer dialogs and menus are drawn into."
   },
@@ -80,6 +84,10 @@
     "note": "`useDragAndDrop`: `moveNodeTo` / `moveNodesTo` / `canDropHere` / `moveNodeHere` — the write side of a container drop."
   },
   {
+    "file": "13i-hook-keymap.js",
+    "note": "`useKeymap`, `keymapRecord`: one keydown listener per surface, and what a press means while the settings recorder is waiting."
+  },
+  {
     "file": "13h-hook-context-menu.js",
     "note": "`useContextMenu`: the row context menu's target resolution, the item list, and the one-render delay that lets a right-click select its row first."
   },
@@ -110,6 +118,14 @@
   {
     "file": "20-settings-groups.js",
     "note": "`Electron 组件`, `更新说明`, `关于`, `清除数据`: the borrowed-component group, release notes, about, and the danger zone."
+  },
+  {
+    "file": "20b-keymap-group.js",
+    "note": "`KeymapGroup`: the 快捷键 group — one chip per command, press it and press the keys."
+  },
+  {
+    "file": "20c-feature-group.js",
+    "note": "`FeatureGroup`: the 功能入口 group — one checkbox per header button and per session-menu row."
   },
   {
     "file": "21-search-index.js",

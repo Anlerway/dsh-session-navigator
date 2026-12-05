@@ -121,7 +121,8 @@ src/
 │  ├─ folders.js      335  新建/重命名/移动/删除文件夹（改 tree draft）
 │  ├─ shortcuts.js    259  快捷方式：引用而非移动
 │  ├─ annotations.js  276  标签、备注、收藏/待办
-│  ├─ settings.js     439  设置文档形状与归一化（搜索索引只剩 indexIdle 一个开关）
+│  ├─ settings.js     684  设置文档形状与归一化（搜索索引只剩 indexIdle 一个开关，快捷键只存覆盖，功能入口只存名单）
+│  ├─ keymap.js       435  快捷键：可绑定的命令表、和弦语法、冲突裁决（客户端有一份同构拷贝）
 │  ├─ trash.js        210  回收站条目形状、恢复阶梯
 │  ├─ subagents.js    107  子智能体绑定：isBound / descendantsOf / withDescendants / boundIds
 │  ├─ export.js       681  日志 → Markdown / JSONL（surfaceOp 与压缩只报告、不过滤）
@@ -260,10 +261,10 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
 | 插槽 | id | order | 组件 | 作用 |
 |---|---|---|---|---|
 | `sidebar.footer.action` | `session-navigator-footer` | 40 | `FooterAction` | 入口位置（`shell.entry.mode`）、物理效果（`shell.entry.physics`）与悬浮球样式（`shell.entry.style`，folder / deepseek / chatgpt / claude / grok 五张头像）：侧栏底部按钮、悬浮球或两个都要；球默认停在屏幕右侧中间，64px 圆、可拖动、可抛出：物理开时只有以足够初速抛出才按 dsh-pet 的 1400 px/s² 重力下落、0.78 弹性撞边、只有地面摩擦，松手不扔则停在原处；物理关时抛不出去，松手即停。位置记在浏览器里，再点一下能把它接住；显式 corner-shape:round 抵消宿主全局的 superellipse，系统要求减少动态效果时仍然保留抛掷（只省略挤压）；挂在独立的固定层（z-index 2147483000，层本身 pointer-events:none、只有球接收指针），浮窗打开时也负责关回去；独立窗口不画球（窗口本身就是面板） |
-| `settings.section` | `session-navigator` | 510 | `SettingsSection` | 设置页分组（label 是 thunk，跟随语言）；组序 打开方式 → 显示 → 会话界面 → 列表 → 搜索索引 → AI 字段 → 浮窗 → 独立窗口（GPU 与壁纸）→ Electron 组件 → 数据目录 → 关于 → 危险操作 |
+| `settings.section` | `session-navigator` | 510 | `SettingsSection` | 设置页分组（label 是 thunk，跟随语言）；组序 打开方式 → 显示 → 功能入口 → 列表 → 搜索索引 → 快捷键 → AI 字段 → 浮窗 → 独立窗口（GPU 与壁纸）→ Electron 组件 → 数据目录 → 关于 → 危险操作；功能入口组把标题栏三档样式与每个入口的开关画在一起 |
 | `settings.onboarding` | `session-navigator-opener` | 900 | 匿名 | 只为拿到 `openSection` 后立即 `complete()`，不留 UI |
-| `conversation.session.header.actions` | `session-navigator-header` | 60 | `SessionHeaderActions` | 会话标题栏五个按钮（样式跟随设置 `shell.header.style`） |
-| `sidebar.workspaces.session.menu.item` | `session-navigator-rows` | 500 | `SessionMenuItems` | 会话行 "…" 菜单两条 |
+| `conversation.session.header.actions` | `session-navigator-header` | 60 | `SessionHeaderActions` | 会话标题栏五个按钮：样式跟随 `shell.header.style`（自动 / 仅图标 / 关闭），每个按钮还能单独关掉（`shell.header.hidden`） |
+| `sidebar.workspaces.session.menu.item` | `session-navigator-rows` | 500 | `SessionMenuItems` | 会话行 "…" 菜单两条（同样能逐项关掉，`shell.menu.hidden`） |
 
 **effect**（随插件卸载自动清理）：
 
@@ -275,9 +276,9 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
 
 **导出**：`apply` / `inject` / `panelStore` / `SettingsSection`。
 
-浮窗本体是 `Panel`（`src/client/14-panel-open-tabs-filter.js`，1,180 行，内部按功能分段），
+浮窗本体是 `Panel`（`src/client/14-panel-open-tabs-filter.js`，1,142 行，内部按功能分段），
 它被 portal 到 `<body>` 上的固定层——侧栏有 `overflow: hidden`，原地渲染会被裁掉
-（同一段的注释）。状态与副作用已经拆进八个 `use*` hook，见 `src/client/13e` 到 `13h`。
+（同一段的注释）。状态与副作用已经拆进九个 `use*` hook，见 `src/client/13e` 到 `13i`。
 
 ### 5.1 面板与独立窗口的多语言：两套机制，一条链路
 
@@ -289,8 +290,8 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
   「显示中文」，页面上不会印出 key。插值统一 `{0}` / `{1}`，和设置页的 `{size}` 风格互不干扰。
 
 两节都来自同一份数据文件：`assets/i18n/<code>.json`，十种语言（`zh` / `en` / `ja` / `ko` / `de` /
-`fr` / `es` / `ru` / `pt` / `zh-hant`），构建时内联进 `lib/client.js` 的 `DICTS`。`settings` 的 271 个具名键注册给
-DSH 的 locale 服务，`panel` 的 465 条以中文原文为键，`zh.json` 的值与键逐条相同。词典怎么放、
+`fr` / `es` / `ru` / `pt` / `zh-hant`），构建时内联进 `lib/client.js` 的 `DICTS`。`settings` 的 311 个具名键注册给
+DSH 的 locale 服务，`panel` 的 473 条以中文原文为键，`zh.json` 的值与键逐条相同。词典怎么放、
 清单有几份副本、加一门语言要动哪些文件，见 [i18n.md](i18n.md)。
 
 `T` 读模块级的 `panelLang`，而 `Panel` 每次渲染都从 props 的翻译器刷新它：
@@ -322,7 +323,44 @@ reload 是唯一能让新字典生效的方式。`index.html` 仍然随中文首
 占位符两边一致，以及渲染树里不许有裸中文字面量（注释与样式表除外）。十种语言的键集合与占位符
 由 `node scripts/check-i18n.mjs` 全量校验。
 
-### 5.2 列表的「带」：先切数据，再画标题
+### 5.2 快捷键：一张表、两份拷贝、一个解析器
+
+面板的每一条命令都从同一张表出发（`src/domain/keymap.js` 的 `KEY_ACTIONS`，分 panel / session /
+list / tabs 四组），设置文档只记**覆盖**（`keys.bindings[命令 id] = 和弦 | null`）。没写就用构建时的
+缺省，所以以后版本挪一条缺省键不会去改用户的文档；`null` 才是「解绑」。`mergeSettings` 对
+`keys.bindings` 是整体替换、不做逐键合并：客户端总送整张表，`{}` 就是恢复全部缺省。逐键合并能解绑
+却再也回不到缺省——JSON 里没有「删掉这一项」这种写法。
+
+和弦写作 `[mod+][ctrl+][alt+][shift+]<键>`，修饰键顺序固定，别名（cmd / command / meta / super / win
+→ mod，control → ctrl，option / opt → alt）在 `normalizeChord` 里折平。相等性比的是**解析后**的和弦：
+`mod` 在 macOS 上是 ⌘、别处是 Ctrl，`ctrl` 永远是字面上的 Control——于是 `⌘K` 与 `⌃K` 在 Mac 上是
+两条不同的命令，在 Windows 上却是同一个键、一处冲突。冲突按表的顺序裁决：先认领的留下，后来的解析为
+`null`，由 `resolveBindings` 以 `{ map, resolved, conflicts }` 报出来，设置页把输的那条标成「和某条
+命令撞了」——撞车因此是一条看得见的提示，而不是「哪个监听器先跑就归谁」。
+
+客户端要自己再写一份（bundle 是单个工厂函数，没有 import）：`src/client/03b-keymap.js` 是
+`src/domain/keymap.js` 的同构拷贝，`test/keymap-client.test.mjs` 把两张表、和弦语法、冲突裁决逐条
+对照，所以两份只能一起改。派发也分成两份、各自只认自己的命令：`useKeymap(handlers, { bindings, mac,
+blocked })`（`src/client/13i-hook-keymap.js`）装一个 window `keydown`，命中表里自己的 id 才
+`preventDefault`；面板装一个，剪贴板 hook 再装一个，谁也吞不掉对方那条。输入框里打字时不触发
+（INPUT / TEXTAREA / contentEditable），有对话框打开时面板那一份整个让位。录制走 `keymapRecord`：
+裸 Delete / Backspace 是解绑，只按修饰键什么也不算，别的都算答案——**没有哪个键是「取消」**，
+Esc 也一样：它缺省就是「关闭面板」，能录成别的命令才说得过去。退出录制靠那一行旁边的「取消」按钮，
+于是键盘表里每一条都能被表自己重新指派，不给自己留一条看不见的保留键。
+
+按到一个被浏览器或别的软件占掉的组合键时，宿主回不下这一键，设置页报 `setKeysRejected` 请人换一个——
+存下去却永远不响，比当场拒绝糟得多。
+
+表里一共 12 条命令。`panel.open`（缺省 `mod+shift+e`，Mac 上是 ⌘⇧E）装在
+`18-panel-mount-and-sidebar.js` 的 `FooterAction` 里，而不是面板里：面板没开的时候才需要它，
+入口位置再选「全部关闭」（`off`）时按钮和球都不画，键盘就是唯一的门。`folder.new`
+（缺省 `mod+shift+n`，也就是资源管理器的「新建文件夹」手势）是这版加的第一条操作类命令：它和
+工具栏、空白处右键走的是同一个 `newFolder()`，所以改键与鼠标不会对「建在哪个目录」有两种说法。
+设置页按 panel / action 两组折起来（面板功能 / 操作功能），点组标题才展开（`se-key-head`）；
+组头的计数说的是这组有几条（4 条 / 8 条）。「在独立窗口中打开」归在**面板功能**里：它是面板本身换到
+一个窗口，不是对某一行会话做的事，所以和进出面板的路放在一起。
+
+### 5.3 列表的「带」：先切数据，再画标题
 
 列表由一串**带**（band）拼成。`ListPane` 先把行分组，再统一画成
 `button.grp`（标题行：折叠箭头、图标、名字、计数）+ 该带的行，行本身由 `rowsOf()` 生成：
@@ -357,7 +395,7 @@ groups.push({ key, title, icon, count, rows });
 与快捷键的锚点。环境里没有 `IntersectionObserver`（`render-smoke` 的假 document 就是）时全部
 行照常建，行为与从前一致。
 
-### 5.3 图标：工具栏与右键菜单是两色，别处是单色
+### 5.4 图标：工具栏与右键菜单是两色，别处是单色
 
 `ICONS`（`lib/client.js`）是一张 16×16、`stroke-width` 1.3、圆头圆角的静态表，
 `Icon`（`lib/client.js`）把它交给 `svg` 的 `dangerouslySetInnerHTML`。
@@ -382,6 +420,27 @@ groups.push({ key, title, icon, count, rows });
 直接给 `svg`，有的调用点（`lib/client.js`）的 `svg` 自己就带 `.ic`，窄选择器在
 那条路径上匹配不到。`.cmd.danger` 仍把强调半边退回 `currentColor`，危险按钮的两色字形
 不会闪出蓝色。
+
+### 5.5 功能入口：样式管整排，名单管单个
+
+会话标题旁那排按钮（`SessionHeaderActions`）和插件加进 DSH 会话菜单的两行（`SessionMenuItems`）
+共用一套文档形状：`shell.header.hidden` 记 `HEADER_ACTION_KEYS`（archive / favorite / todo /
+reveal / delete）里关掉的，`shell.menu.hidden` 记 `MENU_ACTION_KEYS`（reveal / delete）里关掉的。
+两张都是**排除表**：没写就画，所以以后版本新增一个入口，旧文档里不会出生即隐形。
+
+样式与名单分开，是因为它们管的东西不同：`shell.header.style` 三选一（`auto` 按宽度决定要不要
+文字、`icon` 只留图标、`off` 整排不画），名单只管单个按钮。`off` 时不画不等于忘掉——名单照旧存着，
+改回 `auto` 时之前关掉的几项还是关着。子智能体本来只留 显示 与 删除（归档 / 收藏 / 待办是父会话的
+事），和复选框叠着生效。
+
+设置页把它们画成同一组（功能入口）：一排三档样式 chip + 每个入口一个开关。开关写的始终是**整份
+名单**（整体替换，理由同 `keys.bindings`：JSON 里没有「删掉这一项」这种写法），`normalizeSettings`
+用 `onlyKnownKeys` 按目录顺序筛掉未知 id 与重复，`mergeSettings` 只碰 patch 里出现的键，所以单改
+样式不会顺手清空名单。
+
+入口本身仍是四个形态（`sidebar` / `ball` / `both` / `off`）。`off` 一个入口都不画，那时进来靠
+`panel.open`（`FooterAction` 里那份 `useKeymap`，与按钮是否渲染无关）或 DSH 自己的设置页——
+这正是想把界面收干净的人要的。
 
 字形本身也不爱套框：`star`（收藏）是一颗裸星，`shortcut`（快捷方式）直接用「外部打开」那枚
 出走箭头——快捷方式这一行本来就是在说「它指向别处」，和「外部打开」同义，分开画只会多一个要认的图形。

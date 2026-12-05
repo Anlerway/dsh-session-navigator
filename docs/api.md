@@ -209,6 +209,37 @@ DSH 自己的归属。两者都由 host 算好，客户端不重放规则。
 `PUT /settings` 收**局部**文档（`{ shell: { modal: { dim: 0.2 } } }` 合法），未知键被
 `mergeSettings` 丢掉，不落盘。
 
+快捷键没有自己的路由，它就是设置文档里的一组键——而且只存**覆盖**：
+
+| 键 | 缺省 | 含义 |
+|---|---|---|
+| `keys.bindings` | `{}` | 命令 id → 和弦；值是 `null` 表示这条命令被解绑，没出现的 id 用构建时的缺省 |
+
+- 命令表与和弦语法在 `src/domain/keymap.js`（`KEY_ACTIONS` / `normalizeChord` / `resolveBindings`），
+  客户端有一份同构拷贝（`lib/client.js` 的 `KEYMAP_ACTIONS`），两份由 `test/keymap-client.test.mjs` 逐条对照。
+- 和弦写作 `[mod+][ctrl+][alt+][shift+]<键>`，修饰键顺序固定。`mod` 在 macOS 上是 ⌘、别处是 Ctrl；
+  `ctrl` 是字面上的 Control——Mac 上 `⌘K` 与 `⌃K` 因此是两条命令，Windows 上是同一个键。
+- 冲突按命令表的顺序裁决：先认领的留下，后来的解析为 `null`，并作为 `{ id, chord, resolved, owner }`
+  出现在设置页的提示里。
+- `PUT /settings` 的 `keys.bindings` 是**整体替换**，不做逐键合并：客户端总送整张覆盖表，`{}` 就是
+  恢复全部缺省。逐键合并能解绑却再也回不到缺省——JSON 表达不了「删掉这一项」。
+- `normalizeKeyBindings` 丢掉未知 id、写不成和弦的值，以及和缺省完全相同的覆盖（它没说任何新话，
+  只会挡住以后版本改缺省值）。
+
+入口和功能点也一样，只存"关掉了什么"，而且名单与样式分开：
+
+| 键 | 缺省 | 含义 |
+|---|---|---|
+| `shell.entry.mode` | `sidebar` | `sidebar` / `ball` / `both` / `off`（全部关闭：一个入口都不画，靠 `panel.open` 快捷键或 DSH 设置页进来） |
+| `shell.header.hidden` | `[]` | 会话标题栏里关掉的按钮，取值是 `HEADER_ACTION_KEYS`（archive / favorite / todo / reveal / delete），按目录顺序存 |
+| `shell.menu.hidden` | `[]` | 插件加进 DSH 会话菜单的两行里关掉的那几行（`MENU_ACTION_KEYS`：reveal / delete） |
+
+- 两张名单都是**排除表**：没写就画。以后版本新增一个入口，旧文档里不会出生即隐形。
+- `shell.header.style` 仍是 `auto` / `icon` / `off` 三选一，和名单互不影响：`off` 只是整排不画，
+  名单照旧存着，改回 `auto` 时关掉的那几项还是关着。
+- 写名单是整体替换（同 `keys.bindings` 的理由），`normalizeSettings` 按目录顺序筛掉未知 id 与重复；
+  `mergeSettings` 只合并 patch 里出现的键，所以单改样式不会把名单清空。
+
 ### 4.2 标签
 
 | 路由 | body | 返回 |
