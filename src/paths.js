@@ -43,7 +43,25 @@ export const DATA_DIR_NAME = ".dsh-session-navigator";
 export const LEGACY_DATA_DIR_NAME = ".dsh-session-explorer";
 
 /** Sub-directories that must exist before the plugin serves anything. */
-const DATA_SUBDIRS = ["trash", ".tmp", "quarantine"];
+const DATA_SUBDIRS = ["userdata", "cache", "trash", ".tmp", "quarantine"];
+
+/** Folder name (under the data directory) holding the documents a user would miss. */
+const USERDATA_DIR_NAME = "userdata";
+
+/** Folder name (under the data directory) holding derived files; losing one costs a rebuild. */
+const CACHE_DIR_NAME = "cache";
+
+/** Documents that live in `userdata/`. */
+const USERDATA_DOCUMENTS = [
+  "tree.v1.json",
+  "annotations.v1.json",
+  "settings.v1.json",
+  "summaries.v1.json",
+  "notes-seen.v1.json",
+];
+
+/** Derived documents that live in `cache/`. */
+const CACHE_DOCUMENTS = ["content-index.v1.json", "sessions-manifest.v1.json"];
 
 /** Directory name (under the data directory) holding documents set aside as unreadable. */
 const QUARANTINE_DIR_NAME = "quarantine";
@@ -150,18 +168,67 @@ function ensureDirs(dir, subdirs) {
 }
 
 /**
- * Create the data directory (and its sub-directories) if missing, and clear
- * leftover atomic-write temp files. Safe to call on every start.
+ * Move the documents an earlier build kept at the root of the data directory
+ * into `userdata/` and `cache/`.
+ *
+ * Only the seven documents move. The trash, wallpaper, quarantine, `.tmp/`,
+ * the move journal and the runtime directories keep their places, so emptying
+ * the trash or wiping a cache still names the paths it always named; the two
+ * new folders only separate "back this up" from "this can be rebuilt".
+ *
+ * Safe on every start and safe to interrupt: a file moves only when the
+ * destination does not exist yet, an existing destination is never overwritten,
+ * and a file another process still holds open is left in place and retried on
+ * the next start. Nothing is deleted, so a half-finished migration only leaves
+ * a file in its old spot.
+ *
+ * @param {string} dir
+ * @returns {string[]} the documents that moved in this call
+ */
+export function migrateDocumentsLayout(dir) {
+  const moved = [];
+  const halves = [
+    [USERDATA_DIR_NAME, USERDATA_DOCUMENTS],
+    [CACHE_DIR_NAME, CACHE_DOCUMENTS],
+  ];
+  for (const [sub, names] of halves) {
+    for (const name of names) {
+      const from = join(dir, name);
+      const to = join(dir, sub, name);
+      if (!existsSync(from) || existsSync(to)) continue;
+      try {
+        mkdirSync(join(dir, sub), { recursive: true });
+        renameSync(from, to);
+        moved.push(to);
+      } catch (error) {
+        console.warn(
+          `[session-navigator] could not move ${name} into ${sub}/, keeping it in place:`,
+          error?.message ?? error,
+        );
+      }
+    }
+  }
+  if (moved.length > 0) {
+    console.info(`[session-navigator] data layout migrated: ${moved.length} document(s) moved into ${USERDATA_DIR_NAME}/ and ${CACHE_DIR_NAME}/`);
+  }
+  return moved;
+}
+
+/**
+ * Create the data directory (and its sub-directories) if missing, migrate the
+ * documents into their folders, and clear leftover atomic-write temp files.
+ * Safe to call on every start.
  *
  * @param {string} [dir] Defaults to {@link pluginDataDir}.
- * @returns {{ dir: string, created: boolean, subdirs: string[] }}
+ * @returns {{ dir: string, created: boolean, subdirs: string[], moved: string[] }}
  */
 export function ensureDataDir(dir = pluginDataDir()) {
   const existed = existsSync(dir);
   mkdirSync(dir, { recursive: true });
+  const moved = migrateDocumentsLayout(dir);
   ensureDirs(dir, DATA_SUBDIRS);
   cleanTmp(dir);
-  return { dir, created: !existed, subdirs: [...DATA_SUBDIRS] };
+  return { dir, created: !existed, subdirs: [...DATA_SUBDIRS], moved };
 }
 
 /**
@@ -292,14 +359,21 @@ function readMovedTo(dir) {
  * @returns {string | null}
  */
 function readStoredLocation(dir) {
-  try {
-    const text = readFileSync(join(dir, "settings.v1.json"), "utf8");
-    const current = JSON.parse(text)?.dataDir?.current;
-    if (typeof current !== "string" || current.trim() === "") return null;
-    return resolve(current.trim());
-  } catch {
-    return null;
+  // Two candidates: the document's current home, then the root where a build
+  // before the userdata/ split left it. The fallback is what lets a start after
+  // an upgrade still find the recorded `dataDir.current`.
+  const candidates = [join(dir, USERDATA_DIR_NAME, "settings.v1.json"), join(dir, "settings.v1.json")];
+  for (const file of candidates) {
+    try {
+      const text = readFileSync(file, "utf8");
+      const current = JSON.parse(text)?.dataDir?.current;
+      if (typeof current !== "string" || current.trim() === "") continue;
+      return resolve(current.trim());
+    } catch {
+      /* try the next candidate */
+    }
   }
+  return null;
 }
 
 /**
@@ -342,11 +416,18 @@ export function dataPaths(dir = pluginDataDir()) {
   return {
     root: dir,
     // The directory itself, for files that are not documents of their own — the
-    // move journal writes `<dataDir>/move-journal.v1.json` beside them.
+    // move journal writes `<dataDir>/move-journal.v1.json` beside the folders.
     dataDir: dir,
-    tree: join(dir, "tree.v1.json"),
-    annotations: join(dir, "annotations.v1.json"),
-    settings: join(dir, "settings.v1.json"),
+    // The documents are split in two: `userdata/` is the part a user would miss
+    // after a reinstall, `cache/` the part that can be rebuilt. Everything else
+    // (trash, wallpaper, quarantine, `.tmp`, component/, detached/, the move
+    // journal) stays at the root, so a purge or a cache wipe names the same
+    // paths it always named.
+    userdata: join(dir, USERDATA_DIR_NAME),
+    cache: join(dir, CACHE_DIR_NAME),
+    tree: join(dir, USERDATA_DIR_NAME, "tree.v1.json"),
+    annotations: join(dir, USERDATA_DIR_NAME, "annotations.v1.json"),
+    settings: join(dir, USERDATA_DIR_NAME, "settings.v1.json"),
     trashIndex: join(dir, "trash", "index.v1.json"),
     trashDir: join(dir, "trash"),
     // The 会话内容 index cache (src/sources/content.js). A derived file, not a
@@ -357,21 +438,21 @@ export function dataPaths(dir = pluginDataDir()) {
     // carries that (CACHE_VERSION), and a payload this build does not know is
     // ignored and overwritten in place. Keeping one stable name is deliberate:
     // renaming it would orphan the old file instead of replacing it.
-    contentIndex: join(dir, "content-index.v1.json"),
+    contentIndex: join(dir, CACHE_DIR_NAME, "content-index.v1.json"),
     // The sessions manifest (src/sources/manifest.js): headers and projection
     // facts keyed by the version of the file they came from, so a start can stat
     // its way out of decoding every log. A derived file like the index above —
     // losing it costs one full scan and never a session — and its `.v1` is a
     // slot, not the schema version.
-    manifest: join(dir, "sessions-manifest.v1.json"),
+    manifest: join(dir, CACHE_DIR_NAME, "sessions-manifest.v1.json"),
     // AI 字段: one stored record per session, plus the cumulative
     // token ledger. A document, not a cache — the text cost money to produce
     // and cannot be reproduced, so it is written and kept like annotations are.
-    summaries: join(dir, "summaries.v1.json"),
+    summaries: join(dir, USERDATA_DIR_NAME, "summaries.v1.json"),
     // 更新说明 delivery record: which version's notes this install has already
     // shown (src/host/notes-seen.js). On the host rather than in localStorage
     // because the web GUI changes port — and therefore origin — every launch.
-    notesSeen: join(dir, "notes-seen.v1.json"),
+    notesSeen: join(dir, USERDATA_DIR_NAME, "notes-seen.v1.json"),
     tmpDir: join(dir, ".tmp"),
     quarantine: join(dir, QUARANTINE_DIR_NAME),
   };

@@ -100,7 +100,7 @@ src/
 ├─ http.js            101  信封、body 解析、URL 切分
 ├─ constants.js        39  API_PREFIX / PLUGIN_ID / REPO_URL / FIXED_NODES / WORKSPACE_NODE_PREFIX
 ├─ capabilities.js     73  Cordis 服务的防御式探测
-├─ paths.js           365  数据目录解析、`.location` 指针、原子写临时目录清理
+├─ paths.js           459  数据目录解析、`.location` 指针、文档迁入 userdata/cache、原子写临时目录清理
 ├─ fs.js               52  存在与列举：宿主与组件安装共用的两个判断
 │
 ├─ sources/                 读 DSH 的数据（只读，除 move 的受控重写）

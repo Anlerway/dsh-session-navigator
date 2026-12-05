@@ -196,7 +196,7 @@ Requires Node.js `^22.15.0 || >=24.0.0`.
 | Rebuild / delete index | — | Rebuild from scratch, or delete the cache file |
 | Fields model | Host default | Pick a model and a reasoning effort from the DSH model catalogue |
 | Fill in what is missing | — | Queues every session missing a **description or tags**; progress shows on the settings page and at the bottom of the panel, and it can be stopped at any time |
-| Data directory | `~/.dsh-session-navigator` | For migration; change it in settings, or send it back to the default location |
+| Data directory | `~/.dsh-session-navigator` (`userdata/` holds the data, `cache/` the caches) | For migration; change it in settings, or send it back to the default location |
 | Clear data | — | Deletes the virtual tree, tags, notes, settings and the recycle bin; session files and the Electron component stay untouched |
 
 ## Docs

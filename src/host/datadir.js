@@ -37,7 +37,7 @@ const SMALL_FILES = ["tree.v1.json", "annotations.v1.json", "settings.v1.json"];
 const TRASH_DIR = "trash";
 
 /** Files whose presence means "this directory is already in use". */
-const OCCUPANCY_MARKERS = ["tree.v1.json", join("trash", "index.v1.json")];
+const OCCUPANCY_MARKERS = [join("userdata", "tree.v1.json"), "tree.v1.json", join("trash", "index.v1.json")];
 
 /**
  * The environment whose home directory decides the default location.

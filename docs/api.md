@@ -757,7 +757,7 @@ host 做。仓库地址只在 `src/constants.js` 的 `REPO_URL` 写一次，API 
   见 §1 与 data-directory.md）。里面只有 Cache / GPUCache / Code Cache / Local Storage，几 MB 到几十 MB，
   下次开窗口重建一份空的；窗口的几何在 `detached/window.json`，会话、设置、壁纸都不在这一棵里。
   `caches` 报 `detached-profile`，`profile` 是它的 `{ removed, bytes }`。
-- 派生文件：`content-index.v1.json`（§4.14）与 `sessions-manifest.v1.json`（§1 目录内容里那条，会话头与 projection facts 的上次答案）。
+- 派生文件：`cache/content-index.v1.json`（§4.14）与 `cache/sessions-manifest.v1.json`（§1 目录内容里那条，会话头与 projection facts 的上次答案）。
   两份都是"读过一遍就知道"的答案，删掉只让下一次启动重扫一遍会话（清单还会让本次
   进程的下一次列表从日志重新读，这正是内存缓存一起清掉的意义）；
   `caches` 里分别报 `content-index` 与 `sessions-manifest`，`manifest` 是后者的
@@ -817,7 +817,7 @@ profile，删一半留下的是一份谁都用不了的目录，等下一次比�
   就打开；相同就什么也不做。**第一次装也弹**——第一次启动正是这个版本唯一一次"新"的时候，
   更新说明说的就是它；选在启动时弹，是因为"用户可能根本不打开面板，但插件已经更新了"。
   `version` 随这份响应一起回来，所以判断要不要弹不需要第二次请求，也不需要 `/bootstrap` 去扫会话。
-  "已读"记在**宿主**的 `<dataDir>/notes-seen.v1.json`（`src/host/notes-seen.js`），不是 localStorage：
+  "已读"记在**宿主**的 `<dataDir>/userdata/notes-seen.v1.json`（`src/host/notes-seen.js`），不是 localStorage：
   DSH web GUI 每次启动换一个端口，而浏览器存储按 origin（含端口）隔离，换端口就是空存储——
   记在那里等于"每次启动都弹"。写回走 `POST /release-notes/seen`（最新的一次覆盖旧的，不需要 revision）；
   也没写进设置文档，因为"哪个版本看过"不需要一次合并和一条冲突规则。
@@ -841,13 +841,13 @@ profile，删一半留下的是一份谁都用不了的目录，等下一次比�
 
 过了门，它删的是插件自己的记录：
 
-- 四份侧车文档 `tree.v1.json` / `annotations.v1.json` / `settings.v1.json` /
+- 四份侧车文档 `userdata/tree.v1.json` / `userdata/annotations.v1.json` / `userdata/settings.v1.json` /
   `trash/index.v1.json`：**虚拟树**（文件夹、工作区摆放与顺序）、标签、备注、设置、回收站索引；
 - `trash/` 里的**净内容**。回收站是 move 不是 copy（`src/host/trash.js`），里面的目录
   曾经就是 DSH 的会话目录，删掉它们等于把这些会话永久删掉——这就是它必须被 `DELETE` 拦住的原因；
 - `quarantine/`（解析不了的文档，是用户自己的字节）与 `.tmp/`（写了一半的原子写残留）；
 - `wallpaper/`：上传的自定义壁纸，返回里的 `wallpaper` 那一项就是它 emptied 的结果。
-- `content-index.v1.json`：会话内容索引的缓存（§4.14）。派生文件，删了只是下次重建一次；
+- `cache/content-index.v1.json`：会话内容索引的缓存（§4.14）。派生文件，删了只是下次重建一次；
   返回里的 `contentIndex` 就是它那一项，`{ removed, bytes }` 与 `documents` 同形状。
 
 它**不动**的东西：
@@ -891,7 +891,7 @@ profile，删一半留下的是一份谁都用不了的目录，等下一次比�
   `truncated` 说明还有更多，`matched` 是收窄前的总数）；needle 超过 120 字符时先截断再搜，`needleTruncated` 说出来。
 - 检索是**纯读**：不产生 revision，读不出的日志只记一次空文本、不无限重试。
 
-索引总是落盘一份（`content-index.v1.json`），进程重启后不必重读日志；它没有开关，重建与删除见 §4.14。
+索引总是落盘一份（`cache/content-index.v1.json`），进程重启后不必重读日志；它没有开关，重建与删除见 §4.14。
 缓存 payload 带 `version`（当前 2）：v1 只存了用户那一半正文，签名（`logPath|size|activityAt`）却一样，
 留着它就会永远回答"没搜到"而不自愈，所以版本一升旧条目即被忽略并就地覆盖。文件名里的 `.v1` 是槽位
 不是版本号，改名只会把旧文件变成垃圾。

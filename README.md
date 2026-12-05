@@ -196,7 +196,7 @@ dsh plugin --profile desktop remove dsh-session-navigator
 | 重建 / 删除索引 | — | 从头重建或删掉缓存文件 |
 | AI 字段的模型 | 宿主默认 | 从 DSH 的模型目录里选模型和强度 |
 | 一键补齐缺的字段 | — | 把缺**描述或标签**的会话排进队列，进度显示在设置页与面板底部，随时可以停 |
-| 数据目录 | `~/.dsh-session-navigator` | 迁移用，可在设置里改，也能还原至默认位置 |
+| 数据目录 | `~/.dsh-session-navigator`（`userdata/` 放数据，`cache/` 放缓存） | 迁移用，可在设置里改，也能还原至默认位置 |
 | 清除数据 | — | 删掉虚拟树、标签、备注、设置和回收站；会话文件与 Electron 组件不动 |
 
 ## 文档

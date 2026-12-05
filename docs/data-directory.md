@@ -21,13 +21,16 @@ C:\Users\<user>\.dsh-session-navigator   ← 本插件的
 
 ```
 <dataDir>/
-├── tree.v1.json          文件夹、放置、workspace 顺序、快捷方式、置顶、快速访问
-├── annotations.v1.json   标签、备注、收藏/待办标记、共享标签库
-├── settings.v1.json      跨浏览器的偏好（布局在 localStorage）
-├── summaries.v1.json     AI 写出的标题/描述/标签，与累计花费的 token 账本（见 §1.1）
+├── userdata/             用户数据：换台机器还想要回来的就是这些
+│   ├── tree.v1.json          文件夹、放置、workspace 顺序、快捷方式、置顶、快速访问
+│   ├── annotations.v1.json   标签、备注、收藏/待办标记、共享标签库
+│   ├── settings.v1.json      跨浏览器的偏好（布局在 localStorage）
+│   ├── summaries.v1.json     AI 写出的标题/描述/标签，与累计花费的 token 账本（见 §1.1）
+│   └── notes-seen.v1.json    更新说明的「已读 <版本>」记录
+├── cache/                派生文件：删了只是下次重建
+│   ├── content-index.v1.json 会话内容索引的缓存（派生文件，删了只是要重建一次）
+│   └── sessions-manifest.v1.json 会话头与 projection facts 的上次答案（派生文件，删了只是重扫一次；它只服务下一次启动，所以 home 安静 60 秒才写、变化不停也最多等 10 分钟）
 ├── move-journal.v1.json  正在进行的跨工作区移动（见 §6.2）
-├── content-index.v1.json 会话内容索引的缓存（派生文件，删了只是要重建一次）
-├── sessions-manifest.v1.json 会话头与 projection facts 的上次答案（派生文件，删了只是重扫一次；它只服务下一次启动，所以 home 安静 60 秒才写、变化不停也最多等 10 分钟）
 ├── .location             迁移后留下的指针（只有 copy 模式会留）
 ├── .tmp/                 原子写的临时文件，启动时只清 `*.tmp`
 ├── quarantine/           读不出来的文档原件（`<name>.corrupt-<ts>.json`）
@@ -43,6 +46,16 @@ C:\Users\<user>\.dsh-session-navigator   ← 本插件的
     ├── helper-app/       本插件的两文件应用；借用别人的运行时时，它在这里而不在那边
     └── chromium/<hash>/  helper 专用 Chromium profile
 ```
+
+**只有这两只文件夹里的七份文档换了位置。** 回收站、壁纸、隔离区、`.tmp/`、
+`component/`、`detached/`、`logs/` 与 `move-journal.v1.json` 都还待在根上，路径从来没变过——
+「清空回收站」「清理缓存」和备份脚本都按原来的名字找得到东西，备份也只要抄这两个文件夹。
+
+搬家在**每次启动**都跑一遍（`ensureDataDir()` → `migrateDocumentsLayout()`），只挪「源在、
+目标不在」的那一份：重复运行是空操作，中途崩了下次接着挪，目标里已有的文件永远不被根上那份
+旧拷贝覆盖，被别的进程占着挪不动就留在原地再试一次，**从不删除**任何文件。
+读设置时 `userdata/settings.v1.json` 找不到会回退到根上那份旧文档（`readStoredLocation()`），
+所以升级后的第一次启动仍然找得到记录过的 `dataDir.current`。
 
 借来的运行时**不在**这棵树下（见 component.md §8）：它是别的插件的安装，`component/state.v1.json`
 里只记一条绝对路径。所以迁移数据目录搬不走它、也不需要搬——重新扫一次就能指回去。
@@ -129,7 +142,7 @@ key 变了（旧版本算的是别的东西、或数据目录换过）就会留�
 | 优先级 | 来源 | 场景 |
 |---|---|---|
 | 1 | `DSH_SE_DATA_DIR` | 测试、显式覆盖 |
-| 2 | `<默认>/settings.v1.json` 的 `dataDir.current` | 一次已完成的迁移 |
+| 2 | `<默认>/userdata/settings.v1.json` 的 `dataDir.current`（根上那份旧文档也认） | 一次已完成的迁移 |
 | 3 | `<默认>` 目录本身 | 首次运行 |
 
 `<默认>` 里的 `.location` 指针会被跟随（最多 8 跳，防止手改出的环卡住启动）。
@@ -323,7 +336,7 @@ Electron 组件不在其中——那是安装，不是用户数据。详见 `doc
 
 `datadir-not-empty` 有两个来源（`src/host/datadir.js`）：
 
-- `OCCUPANCY_MARKERS = ["tree.v1.json", "trash/index.v1.json"]` 在目标里出现，说明那里是另一套安装；
+- `OCCUPANCY_MARKERS = ["userdata/tree.v1.json", "tree.v1.json", "trash/index.v1.json"]` 在目标里出现，说明那里是另一套安装（前两条分别认新旧两种布局）；
 - 目标目录存在且**非空**。迁移是往目标里复制、失败时按 `carry` 写过的条目回滚，所以目标必须从空开始；
   否则要么两套数据混在一起，要么回滚时误删用户的文件。唯一例外是还原到默认目录时那里的
   `.location`——搬走时它被留下当路标，搬回来不该被它挡在门外。

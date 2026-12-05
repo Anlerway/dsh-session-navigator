@@ -200,6 +200,10 @@ export function createSidecar({ path, tmpDir, quarantineDir, version = 1, empty,
  */
 export async function writeAtomic(target, tmpDir, text) {
   const tmp = join(tmpDir, `${basename(target)}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
+  // The target's folder is the writer's job: the documents live in
+  // `userdata/` and `cache/`, and a data directory a test or a hand-made
+  // restore created without `ensureDataDir()` has neither yet.
+  await mkdir(dirname(target), { recursive: true });
   await writeFile(tmp, text, "utf8");
   try {
     await rename(tmp, target);

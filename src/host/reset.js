@@ -156,12 +156,12 @@ export async function resetData(api, options = {}) {
   // The 会话内容 index cache is a plain-text copy of conversations this
   // button is deleting, so it goes with them: 清除数据 has to mean the words are
   // gone, and an index left behind would be the one file that still holds them.
-  const contentIndex = removeFile(paths.contentIndex ?? join(dataDir, "content-index.v1.json"));
+  const contentIndex = removeFile(paths.contentIndex ?? join(dataDir, "cache", "content-index.v1.json"));
 
   // 更新说明 delivery record: "已读 1.0.4" describes a version this button is
   // wiping, so it goes too — otherwise the next start would stay quiet about a
   // release the user has just cleared from their machine.
-  const notesSeen = removeFile(paths.notesSeen ?? join(dataDir, "notes-seen.v1.json"));
+  const notesSeen = removeFile(paths.notesSeen ?? join(dataDir, "userdata", "notes-seen.v1.json"));
 
   // Payloads first: the bin's index lives inside trash/, so emptying the
   // directory covers both in one pass.

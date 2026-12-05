@@ -181,7 +181,7 @@ test("a request cannot talk the plan out of a move", async () => {
     assert.ok(result.steps.includes("removed"));
 
     assert.equal(existsSync(current), false, "the old directory is gone, as a move says");
-    assert.equal(existsSync(join(target, "tree.v1.json")), true);
+    assert.equal(existsSync(join(target, "userdata", "tree.v1.json")), true);
     assert.equal(readLocation(target), null, "the new directory has nowhere to point");
   } finally {
     await box.cleanup();
@@ -335,7 +335,9 @@ test("describeDataDir reports the location, size and contents", async () => {
     assert.equal(described.exists, true);
     assert.ok(described.sizeBytes > 0);
     const names = described.contents.map((entry) => entry.name);
-    assert.ok(names.includes("tree.v1.json"));
+    // The documents live in the two folders; everything else stays at the root.
+    assert.ok(names.includes("userdata"), "documents move into userdata/");
+    assert.ok(names.includes("cache"), "derived files move into cache/");
   } finally {
     await box.cleanup();
   }
@@ -365,7 +367,7 @@ test("resolveDataDir prefers the environment, then the recorded location", async
     assert.equal(resolveDataDir({ HOME: home, USERPROFILE: home }), recorded);
 
     // 3. With neither, the default location.
-    await rm(join(home, ".dsh-session-navigator", "settings.v1.json"), { force: true });
+    await rm(join(home, ".dsh-session-navigator", "userdata", "settings.v1.json"), { force: true });
     assert.equal(resolveDataDir({ HOME: home, USERPROFILE: home }), join(home, ".dsh-session-navigator"));
     assert.ok(fallback);
   } finally {
