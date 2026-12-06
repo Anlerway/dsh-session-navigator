@@ -1,7 +1,50 @@
+    // ── The keys that answer with nothing mounted ──────────────────────────
+    /**
+     * 打开面板 and 在独立窗口中打开 are commands about the app, not about one
+     * of its pieces. Both used to live inside a component — the entry button and
+     * the panel — which is exactly why Shift+D only worked while the panel was
+     * open: the listener unmounted with its component. One listener at the
+     * plugin's root, installed once per page, keeps them answering everywhere.
+     */
+    const GLOBAL_KEYS = ["panel.open", "session.detach"];
+
+    function installGlobalKeymap() {
+      if (typeof window === "undefined" || typeof window.addEventListener !== "function") return () => {};
+      const onKey = (event) => {
+        if (!event || event.defaultPrevented) return;
+        const target = event.target;
+        // A field owns its keyboard; a modal owns the whole page.
+        if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+        if (dialogStore.getSnapshot()) return;
+        // In 独立弹窗 the panel *is* the window and runs this same command from
+        // its own listener; a second dispatcher would fire it twice.
+        if (windowHost()) return;
+        const mac = keymapIsMac();
+        const hit = keymapHit(event, keymapBindings(keyBindings.snapshot(), mac).map, GLOBAL_KEYS, mac);
+        if (!hit) return;
+        event.preventDefault();
+        if (hit === "panel.open") {
+          if (panelStore.getSnapshot()) panelStore.set(false, "user");
+          else void launchExplorer();
+          return;
+        }
+        void detachExplorer();
+      };
+      window.addEventListener("keydown", onKey);
+      return () => {
+        try {
+          window.removeEventListener("keydown", onKey);
+        } catch {
+          /* ignore */
+        }
+      };
+    }
+
     // ── Entry point ────────────────────────────────────────────────────────
     function apply(ctx) {
       hostCtx = ctx;
       installStyle();
+      ctx.effect?.(() => installGlobalKeymap(), "session-navigator: global shortcuts");
 
       /**
        * Commands from the detached window.

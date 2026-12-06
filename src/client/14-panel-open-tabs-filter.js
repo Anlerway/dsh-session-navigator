@@ -190,9 +190,6 @@
         }
       }, [componentReady]);
 
-
-      const openDetachedWindowRef = useRef(openDetachedWindow);
-      openDetachedWindowRef.current = openDetachedWindow;
       const [selected, setSelected] = useState(null);
       const [checked, setChecked] = useState(() => new Set());
       const [query, setQuery] = useState("");
@@ -1049,7 +1046,6 @@
           },
           "session.new": () => newSessionRef.current?.(),
           "session.rename": () => renameCurrentRef.current?.(),
-          "session.detach": () => openDetachedWindowRef.current?.(),
           "session.undo": () => {
             undo();
           },

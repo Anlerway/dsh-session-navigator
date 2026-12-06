@@ -614,3 +614,28 @@
       panelStore.set(true);
     }
 
+    /**
+     * 在独立窗口中打开, from the keyboard.
+     *
+     * The command names the window, so it opens the window — 默认打开方式 is a
+     * decision about the *entry*, not about this key. A missing component hands
+     * over the installer instead of a sentence; any other refusal raises the
+     * panel with the reason in it, because a shortcut pressed with the panel
+     * shut has no other place to report back to.
+     */
+    async function detachExplorer() {
+      if (windowHost()) return;
+      try {
+        await apiSend("POST", "/detached/open", { lang: uiLang() }, { ifMatch: false });
+        panelStore.set(false);
+        return;
+      } catch (error) {
+        if (error?.code === "component-not-installed") {
+          openComponentDialog({ onOpened: () => panelStore.set(false) });
+          return;
+        }
+        launchHint = T("独立弹窗打不开，已改用浮窗：") + String(error?.message ?? error ?? T("未知原因"));
+      }
+      panelStore.set(true);
+    }
+

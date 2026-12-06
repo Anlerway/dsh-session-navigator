@@ -122,7 +122,7 @@ src/
 │  ├─ shortcuts.js    259  快捷方式：引用而非移动
 │  ├─ annotations.js  276  标签、备注、收藏/待办
 │  ├─ settings.js     684  设置文档形状与归一化（搜索索引只剩 indexIdle 一个开关，快捷键只存覆盖，功能入口只存名单）
-│  ├─ keymap.js       435  快捷键：可绑定的命令表、和弦语法、冲突裁决（客户端有一份同构拷贝）
+│  ├─ keymap.js       453  快捷键：可绑定的命令表、和弦语法、冲突裁决（客户端有一份同构拷贝）
 │  ├─ trash.js        210  回收站条目形状、恢复阶梯
 │  ├─ subagents.js    107  子智能体绑定：isBound / descendantsOf / withDescendants / boundIds
 │  ├─ export.js       681  日志 → Markdown / JSONL（surfaceOp 与压缩只报告、不过滤）
@@ -325,8 +325,8 @@ reload 是唯一能让新字典生效的方式。`index.html` 仍然随中文首
 
 ### 5.2 快捷键：一张表、两份拷贝、一个解析器
 
-面板的每一条命令都从同一张表出发（`src/domain/keymap.js` 的 `KEY_ACTIONS`，分 panel / session /
-list / tabs 四组），设置文档只记**覆盖**（`keys.bindings[命令 id] = 和弦 | null`）。没写就用构建时的
+面板的每一条命令都从同一张表出发（`src/domain/keymap.js` 的 `KEY_ACTIONS`，分 panel / action
+两组：面板功能与操作功能），设置文档只记**覆盖**（`keys.bindings[命令 id] = 和弦 | null`）。没写就用构建时的
 缺省，所以以后版本挪一条缺省键不会去改用户的文档；`null` 才是「解绑」。`mergeSettings` 对
 `keys.bindings` 是整体替换、不做逐键合并：客户端总送整张表，`{}` 就是恢复全部缺省。逐键合并能解绑
 却再也回不到缺省——JSON 里没有「删掉这一项」这种写法。
@@ -348,12 +348,22 @@ blocked })`（`src/client/13i-hook-keymap.js`）装一个 window `keydown`，命
 Esc 也一样：它缺省就是「关闭面板」，能录成别的命令才说得过去。退出录制靠那一行旁边的「取消」按钮，
 于是键盘表里每一条都能被表自己重新指派，不给自己留一条看不见的保留键。
 
-按到一个被浏览器或别的软件占掉的组合键时，宿主回不下这一键，设置页报 `setKeysRejected` 请人换一个——
-存下去却永远不响，比当场拒绝糟得多。
+读键也是这条路的一部分：先认 `event.key`，认不出来再按物理键 `event.code` 拼（`keyFromCode`）。中文
+输入法合成期间 `key` 报的是 `Process`，死键报 `Dead`，有的布局干脆给空串——只有 `code` 还认得出那是
+哪一颗键，⌘⇧E 因此在输入法开着的时候也录得下来。只按修饰键时 `code` 是 `ShiftLeft` 之类，拼不出字符键，
+于是什么都不记。
 
-表里一共 12 条命令。`panel.open`（缺省 `mod+shift+e`，Mac 上是 ⌘⇧E）装在
-`18-panel-mount-and-sidebar.js` 的 `FooterAction` 里，而不是面板里：面板没开的时候才需要它，
-入口位置再选「全部关闭」（`off`）时按钮和球都不画，键盘就是唯一的门。`folder.new`
+有的按下连页面都到不了：输入法收走 Ctrl+Shift（它在 Windows 上就是中英切换），系统收走
+Alt+Space 与 Win+键，浏览器收走 Ctrl+W。这种时候抬起那一下仍在，修饰键也还按着，所以录制器也听 `keyup`，
+从那里把和弦读出来。真读不出来就报 `setKeysRejected`，并把平台的原话附在后面（`Process / KeyE` 这种
+就是在说「我没接到那一键，这是它报的名字」）——存下去却永远不响，比当场拒绝糟得多。
+
+表里一共 12 条命令，其中两条**不在面板里发**：`panel.open`（缺省 `mod+shift+e`，Mac 上是 ⌘⇧E）与
+`session.detach`（`shift+d`）。它们由插件根的 `installGlobalKeymap`（`24-entry-point.js`，命令清单是
+`GLOBAL_KEYS`）装一个自己的 window `keydown`：长在面板组件里的监听器会跟着面板一起卸载，面板合上时
+这两条恰恰是最需要按得响的。它只在没有输入框、没有对话框、没有独立窗口时动手；`panel.open` 开着就关、
+关着就开，入口位置选「全部关闭」（`off`）时按钮和球都不画，键盘就是唯一的门；`session.detach` 先照面板的
+走法（`detachExplorer`，`02-launch-and-ai-fields.js`），组件没装就退回悬浮窗并说明原因。`folder.new`
 （缺省 `mod+shift+n`，也就是资源管理器的「新建文件夹」手势）是这版加的第一条操作类命令：它和
 工具栏、空白处右键走的是同一个 `newFolder()`，所以改键与鼠标不会对「建在哪个目录」有两种说法。
 设置页按 panel / action 两组折起来（面板功能 / 操作功能），点组标题才展开（`se-key-head`）；
@@ -439,7 +449,7 @@ reveal / delete）里关掉的，`shell.menu.hidden` 记 `MENU_ACTION_KEYS`（re
 样式不会顺手清空名单。
 
 入口本身仍是四个形态（`sidebar` / `ball` / `both` / `off`）。`off` 一个入口都不画，那时进来靠
-`panel.open`（`FooterAction` 里那份 `useKeymap`，与按钮是否渲染无关）或 DSH 自己的设置页——
+`panel.open`（插件根那份全局 `keydown`，与按钮是否渲染无关）或 DSH 自己的设置页——
 这正是想把界面收干净的人要的。
 
 字形本身也不爱套框：`star`（收藏）是一颗裸星，`shortcut`（快捷方式）直接用「外部打开」那枚

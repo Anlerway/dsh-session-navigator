@@ -1,9 +1,9 @@
-Versionshinweise: V1.2.3
+Versionshinweise: V1.2.4
 
 Wichtigste Änderungen
 
-* Behoben: Eine kopierte Sitzung ließ sich gelegentlich nicht öffnen
-* Strg+A zum Alles-Auswählen und ein Auswahlkästchen in der Listenkopfzeile ergänzt
-* Strg+Klick und Rahmenauswahl zum Erweitern der Auswahl ergänzt
-* Behoben: Das Auswahlkästchen einer per Klick ausgewählten Zeile wurde falsch dargestellt
-* Listenzeilen reichen nicht mehr bis zum rechten Rand; die Fläche daneben bleibt frei, ein Klick darauf hebt die Auswahl auf
+* Eigene Tastenkürzel ergänzt
+* Kürzel zum Öffnen des Panels ergänzt (standardmäßig Strg+Umschalt+E); der Einstieg lässt sich nun auch ganz abschalten
+* Schalter ergänzt, ob das Kontextmenü der DSH-Seitenleiste eingehängt wird
+* Schalter ergänzt, um die Knöpfe über dem Gesprächstitel einzeln ein- oder auszublenden
+* Die Daten des Plugins werden jetzt sicher umgezogen: Wichtiges liegt in .dsh-session-navigator/userdata, Zwischengespeichertes in .dsh-session-navigator/cache

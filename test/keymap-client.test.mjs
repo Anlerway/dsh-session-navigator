@@ -82,6 +82,10 @@ test("the bundle folds, resolves and draws chords exactly like the domain", () =
     { key: "Escape" },
     { key: "Control" },
     { key: "Unidentified" },
+    { key: "Process", code: "KeyE", ctrlKey: true, shiftKey: true },
+    { key: "Unidentified", code: "F2" },
+    { key: "Dead", code: "Digit3", ctrlKey: true },
+    { key: "", code: "ShiftLeft", shiftKey: true },
     {},
     null,
   ];

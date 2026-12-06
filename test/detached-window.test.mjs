@@ -648,8 +648,20 @@ test("the panel tells the Host which language it is drawing in", () => {
   // Every entry point that can open the window has to say it: a reveal from the
   // sidebar opens the window on a page that never rendered the panel.
   const opens = [...client.matchAll(/apiSend\("POST", "\/detached\/open", (\{[^}]*\})/g)].map((match) => match[1]);
-  assert.equal(opens.length, 4, "four places open the window");
+  // 默认打开方式, the shortcut, the panel's button, the installer's "open now",
+  // and a reveal from the sidebar.
+  assert.equal(opens.length, 5, "five places open the window");
   for (const args of opens) assert.match(args, /lang: uiLang\(\)/, "open-window call carries the language: " + args);
+});
+
+test("the two commands that must answer with the panel shut live at the plugin root", () => {
+  const client = read("lib/client.js");
+  assert.match(client, /const GLOBAL_KEYS = \["panel\.open", "session\.detach"\]/, "one list names them");
+  assert.match(client, /ctx\.effect\?\.\(\(\) => installGlobalKeymap\(\)/, "installed once per page, not per mount");
+  // The panel still draws the button and still runs 在独立窗口中打开 from it; what
+  // it no longer owns is the *key* — its listener unmounts with the panel, which
+  // is exactly why Shift+D only answered while the panel was open.
+  assert.doesNotMatch(client, /"session\.detach": \(\) => openDetachedWindowRef/, "the panel does not dispatch it any more");
 });
 
 // ── a borrowed runtime ─────────────────────────────────────────────────────

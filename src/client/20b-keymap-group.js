@@ -31,6 +31,20 @@
       "folder.new": "setKeysActFolderNew",
     };
 
+    /** A modifier on its own opens a chord; it is not an answer yet. */
+    function isModifierOnly(event) {
+      const key = String(event?.key ?? "");
+      return key === "Shift" || key === "Control" || key === "Alt" || key === "Meta" || key === "OS";
+    }
+
+    /** What the platform called the press, spelled the way the event reported it. */
+    function pressName(event) {
+      // A space is a character, not a name; the code is what to print for it.
+      const key = String(event?.key ?? "").trim();
+      const code = String(event?.code ?? "");
+      return key && code ? key + " / " + code : key || code;
+    }
+
     /** A command's name, or its id when the page has no label for it yet. */
     function keymapActionLabel(t, action) {
       const id = String(action?.id ?? "");
@@ -50,6 +64,9 @@
       // It used to be dropped in silence, which the user read as "adding a
       // shortcut does nothing"; the flag makes the recorder say so and stay open.
       const [refused, setRefused] = useState(false);
+      // Which press it was, in the platform's own spelling: "Process / KeyE" says
+      // the input method ate a key the chord reader had to rebuild from code.
+      const [refusedRaw, setRefusedRaw] = useState("");
       const [openGroups, setOpenGroups] = useState([]);
       const ownerOf = {};
       for (const conflict of view.conflicts ?? []) ownerOf[conflict.id] = conflict.owner;
@@ -68,19 +85,14 @@
       // Tab moving focus) is recorded or refused here first.
       useEffect(() => {
         if (!recording) return undefined;
-        const onKey = (event) => {
-          // A modifier on its own is how a chord starts, not an answer: staying
-          // quiet here keeps Ctrl (then K) from flashing the refusal message.
-          const raw = String(event?.key ?? "");
-          if (raw === "Shift" || raw === "Control" || raw === "Alt" || raw === "Meta" || raw === "OS") return;
-          const outcome = keymapRecord(event, mac);
-          if (outcome.ignore) {
-            setRefused(true);
-            return;
-          }
-          event.preventDefault();
-          event.stopPropagation();
+        // A press the keydown already answered must not be answered twice, once
+        // from its release; the flag clears on that release.
+        let tookDown = false;
+        // One answer, two possible carriers: the keydown normally, the keyup when
+        // something upstream ate the press (see onUp).
+        const apply = (outcome) => {
           setRefused(false);
+          setRefusedRaw("");
           const next = { ...(bindings && typeof bindings === "object" ? bindings : {}) };
           // 抢键: the chord just pressed belongs to this command from now on, and
           // whatever held it is unbound in the same document. Catalog order used
@@ -100,9 +112,61 @@
           setRecording("");
           onSave(next);
         };
+        const onKey = (event) => {
+          // A modifier on its own is how a chord starts, not an answer: staying
+          // quiet here keeps Ctrl (then K) from flashing the refusal message.
+          if (isModifierOnly(event)) return;
+          const outcome = keymapRecord(event, mac);
+          if (outcome.ignore) {
+            // The press is going to be refused on screen, so the details that
+            // explain it go to the console: a report of "the recorder does not
+            // take my key" is unanswerable without the raw spelling.
+            console.warn(
+              "session-navigator: shortcut refused",
+              event.key,
+              event.code,
+              "ctrl=" + event.ctrlKey,
+              "alt=" + event.altKey,
+              "shift=" + event.shiftKey,
+              "meta=" + event.metaKey,
+            );
+            setRefusedRaw(pressName(event));
+            setRefused(true);
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          tookDown = true;
+          apply(outcome);
+        };
+        // Some shells take a press before the page ever sees it: an input method
+        // owns Ctrl+Shift (its own Chinese/English switch on Windows), the OS owns
+        // Alt+Space and Win+key, the browser owns Ctrl+W. The release still arrives
+        // with the modifiers still down, so the chord is read from the keyup rather
+        // than the recorder looking dead on exactly the combos people try first.
+        const onUp = (event) => {
+          if (tookDown) {
+            tookDown = false;
+            return;
+          }
+          if (isModifierOnly(event)) return;
+          const outcome = keymapRecord(event, mac);
+          // A release only ever confirms a chord: Delete means "unbind" on the way
+          // down, not on the way up.
+          if (outcome.ignore || !outcome.chord) return;
+          event.preventDefault();
+          event.stopPropagation();
+          apply(outcome);
+        };
         window.addEventListener("keydown", onKey, true);
-        return () => window.removeEventListener("keydown", onKey, true);
+        window.addEventListener("keyup", onUp, true);
+        return () => {
+          window.removeEventListener("keydown", onKey, true);
+          window.removeEventListener("keyup", onUp, true);
+        };
       }, [recording, bindings, mac, onSave]);
+
+      const refusedText = refusedRaw ? t("setKeysRejected") + " (" + refusedRaw + ")" : t("setKeysRejected");
 
       const chip = (action) => {
         const chord = view.map[action.id];
@@ -110,7 +174,7 @@
         const owner = ownerOf[action.id];
         const label = isRecording ? t("setKeysRec") : chord ? formatChord(chord, mac) : t("setKeysUnbound");
         const hint = isRecording && refused
-          ? t("setKeysRejected")
+          ? refusedText
           : owner
             ? t("setKeysConflict", [keymapActionLabel(t, { id: owner })])
             : isRecording
@@ -125,6 +189,7 @@
           disabled: saving === true,
           onClick: () => {
             setRefused(false);
+            setRefusedRaw("");
             setRecording(isRecording ? "" : action.id);
           },
         }, label);
@@ -140,6 +205,7 @@
         onClick: () => {
           setRecording("");
           setRefused(false);
+          setRefusedRaw("");
         },
       }, t("setKeysCancel"));
 
@@ -156,7 +222,7 @@
           isRecording
             ? h(React.Fragment, null,
                 h("span", { className: "se-key-actions" }, chip(action), cancelBtn(action)),
-                refused ? h("span", { className: "se-key-refused" }, t("setKeysRejected")) : null)
+                refused ? h("span", { className: "se-key-refused" }, refusedText) : null)
             : chip(action),
         );
       };

@@ -223,29 +223,37 @@
      * @param {boolean} mac
      * @returns {string | null}
      */
+    /**
+     * The key a physical key names, for a press that carries no character.
+     *
+     * `event.key` is the character the layout produces — unless there is none:
+     * an IME that is composing reports `Process`, a dead key reports `Dead`, and
+     * some layouts report nothing at all. `event.code` still names the physical
+     * key (`KeyE`, `Digit1`, `F2`), and without this second question a shortcut
+     * could not be recorded while a Chinese IME was on.
+     */
+    function keymapKeyFromCode(code) {
+      if (typeof code !== "string" || code === "") return null;
+      if (KEYMAP_CODE_KEYS[code]) return KEYMAP_CODE_KEYS[code];
+      if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+      if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+      if (/^Numpad[0-9]$/.test(code)) return code.slice(6);
+      if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
+      return null;
+    }
+
     function chordFromEvent(event, mac) {
-      if (!event || typeof event.key !== "string") return null;
-      const raw = event.key;
-      if (
-        raw === "" ||
-        raw === "Meta" ||
-        raw === "Control" ||
-        raw === "Alt" ||
-        raw === "Shift" ||
-        raw === "CapsLock" ||
-        raw === "Fn" ||
-        raw === "Dead" ||
-        raw === "Unidentified"
-      ) {
-        return null;
-      }
+      if (!event) return null;
+      const raw = typeof event.key === "string" ? event.key : "";
       const lower = raw.toLowerCase();
       let key = null;
       if (KEYMAP_NAMED_KEYS[lower]) key = KEYMAP_NAMED_KEYS[lower];
       else if (/^f([1-9]|1[0-9]|2[0-4])$/.test(lower)) key = lower.toUpperCase();
       else if (/^[a-z0-9]$/.test(lower)) key = lower;
-      // Shift turns `1` into `!`; `code` still names the physical key.
-      if (!key && typeof event.code === "string" && KEYMAP_CODE_KEYS[event.code]) key = KEYMAP_CODE_KEYS[event.code];
+      // Shift turns `1` into `!`, and a modifier pressed on its own (`ShiftLeft`)
+      // names no key at all; `code` answers for the first and stays null for the
+      // second.
+      if (!key) key = keymapKeyFromCode(event.code);
       if (!key) return null;
       const primary = mac ? event.metaKey === true : event.ctrlKey === true;
       // The Windows Meta key belongs to the OS; a Mac's Control is bindable.

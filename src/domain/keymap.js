@@ -176,6 +176,28 @@ const KEY_LABELS = Object.freeze({
   Equal: "=",
 });
 
+/**
+ * The key a physical key names, for a press that carries no character.
+ *
+ * `event.key` is the character the layout produces — unless there is none: an
+ * IME that is composing reports `Process`, a dead key reports `Dead`, and no
+ * string at all is possible on some layouts. `event.code` still names the
+ * physical key (`KeyE`, `Digit1`, `F2`), which is what keeps a shortcut
+ * recordable while a Chinese IME is on.
+ *
+ * @param {any} code
+ * @returns {string | null}
+ */
+function keyFromCode(code) {
+  if (typeof code !== "string" || code === "") return null;
+  if (CODE_KEYS[code]) return CODE_KEYS[code];
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^Numpad[0-9]$/.test(code)) return code.slice(6);
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) return code;
+  return null;
+}
+
 /** The keys that may be bound on their own: navigation keys and function keys. */
 const BARE_KEYS = Object.freeze([
   "Escape",
@@ -289,19 +311,16 @@ export function isBindableChord(chord) {
  * @returns {string | null}
  */
 export function chordFromEvent(event, mac = false) {
-  if (!event || typeof event.key !== "string") return null;
-  const raw = event.key;
-  if (raw === "" || raw === "Meta" || raw === "Control" || raw === "Alt" || raw === "Shift" || raw === "CapsLock" || raw === "Fn" || raw === "Dead" || raw === "Unidentified") {
-    return null;
-  }
+  if (!event) return null;
+  const raw = typeof event.key === "string" ? event.key : "";
   let key = null;
   const lower = raw.toLowerCase();
   if (NAMED_KEYS[lower]) key = NAMED_KEYS[lower];
   else if (/^f([1-9]|1[0-9]|2[0-4])$/.test(lower)) key = lower.toUpperCase();
   else if (/^[a-z0-9]$/.test(lower)) key = lower;
-  // Shift turns `1` into `!` and `=` into `+`; `code` still names the physical
-  // key, so a shifted punctuation press is the same binding with Shift held.
-  if (!key && typeof event.code === "string" && CODE_KEYS[event.code]) key = CODE_KEYS[event.code];
+  // Shift turns `1` into `!` and `=` into `+`, and an IME that is composing
+  // turns `e` into `Process`; `code` still names the physical key in both cases.
+  if (!key) key = keyFromCode(event.code);
   if (!key) return null;
 
   const primary = mac ? event.metaKey === true : event.ctrlKey === true;

@@ -1053,22 +1053,10 @@
         entryStyle.snapshot,
         entryStyle.snapshot,
       );
-      const bindings = useSyncExternalStore(keyBindings.subscribe, keyBindings.snapshot, keyBindings.snapshot);
-      const keymapMac = keymapIsMac();
-      // 打开面板 — the only command that must answer while the panel is shut,
-      // so it lives at the entry instead of inside the panel. With 入口位置 =
-      // 全部关闭 there is nothing else on screen to press, which is exactly why
-      // this shortcut ships in the default table.
-      useKeymap(
-        {
-          "panel.open": () => {
-            if (windowHost()) return;
-            if (open) panelStore.set(false, "user");
-            else void launchExplorer();
-          },
-        },
-        { bindings: keymapBindings(bindings, keymapMac), mac: keymapMac },
-      );
+      // 打开面板 is dispatched from the plugin root (24-entry-point): it has to
+      // answer while the panel is shut, and with 入口位置 = 全部关闭 there is
+      // nothing else on screen to press. A listener here would unmount with the
+      // footer, which is how the key stopped working outside the panel.
       // 入口位置 is read once, on the first mount: the footer is the first
       // surface DSH draws, and the store's default (左下角) is only a guess
       // until the host answers. Later changes arrive through the settings page,

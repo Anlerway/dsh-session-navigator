@@ -142,6 +142,14 @@ test("a keystroke becomes a chord, and a modifier pressed alone says nothing", (
   assert.equal(chordFromEvent({ key: "Unidentified" }, false), null);
   assert.equal(chordFromEvent({}, false), null);
   assert.equal(chordFromEvent(null, false), null);
+  // An IME that is composing reports `Process` instead of a character, and a key
+  // whose layout has no character at all reports `Dead` or `Unidentified`. The
+  // physical key is still named in `code`, which is what the recorder reads.
+  assert.equal(chordFromEvent({ key: "Process", code: "KeyE", ctrlKey: true, shiftKey: true }, false), "mod+shift+e");
+  assert.equal(chordFromEvent({ key: "Unidentified", code: "F2" }, false), "F2");
+  assert.equal(chordFromEvent({ key: "Dead", code: "Digit3", ctrlKey: true }, false), "mod+3");
+  assert.equal(chordFromEvent({ key: "", code: "Numpad7" }, false), "7");
+  assert.equal(chordFromEvent({ key: "", code: "ShiftLeft", shiftKey: true }, false), null, "a modifier is still not a key");
 
   assert.equal(chordMatches({ key: "t" }, "t", false), true);
   assert.equal(chordMatches({ key: "t" }, "T", false), true, "the comparison is on the resolved chord");

@@ -1,9 +1,9 @@
-Notes de version : V1.2.3
+Notes de version : V1.2.4
 
 Principaux changements
 
-* Correction : une session copiée pouvait ne pas s'ouvrir
-* Ajout de Ctrl+A pour tout sélectionner et d'une case de sélection dans l'en-tête de la liste
-* Ajout de Ctrl+clic et de la sélection au lasso pour compléter la sélection
-* Correction : la case d'une ligne choisie d'un clic s'affichait mal
-* Les lignes ne vont plus jusqu'au bord droit : la zone libre à leur droite permet de désélectionner d'un clic
+* Ajout de raccourcis clavier personnalisables
+* Ajout d'un raccourci pour ouvrir le panneau (Ctrl+Maj+E par défaut), et l'entrée peut désormais être désactivée complètement
+* Ajout d'un interrupteur pour injecter le menu contextuel de la barre latérale DSH
+* Ajout d'interrupteurs pour afficher ou masquer séparément les boutons au-dessus du titre
+* Les données du greffon migrent maintenant en sécurité : les données importantes vont dans .dsh-session-navigator/userdata, le cache dans .dsh-session-navigator/cache
