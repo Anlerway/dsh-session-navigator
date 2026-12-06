@@ -6,7 +6,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 包名 | `dsh-session-navigator`（npm） |
-| 版本 | 1.2.3 |
+| 版本 | 1.2.4 |
 | 仓库 | https://github.com/Anlerway/dsh-session-navigator |
 | 发行包 | [Releases 最新版](https://github.com/Anlerway/dsh-session-navigator/releases/latest) |
 | 许可 | MIT |
@@ -40,13 +40,13 @@
 </p>
 <p align="center"><em>分屏：聊天在左，资源管理器停靠在右，两边各自独立</em></p>
 
-## 本版更新（1.2.3）
+## 本版更新（1.2.4）
 
-- 修复了「复制会话」复制出来的副本有概率打不开的问题
-- 新增了Ctrl+A全选快捷键与列头全选复选框
-- 新增了Ctrl+点击或框选增量选择的功能
-- 修复了单击选中的复选框表现形式异常的问题
-- 列表行不再铺满整行，右侧留出空白供点击空白
+- 新增了自定义快捷键功能
+- 新增打开面板快捷键（默认 Ctrl+Shift+E），入口也新增了完全关闭的选项
+- 新增了 DSH 侧边栏右键菜单的注入开关
+- 新增了会话标题顶部按钮的独立显示开关
+- 插件数据做了安全迁移：重要数据存放于 `.dsh-session-navigator/userdata`，缓存存放于 `.dsh-session-navigator/cache`
 
 ## 安装
 
@@ -73,10 +73,11 @@ Session Navigator manages DSH sessions the way Windows Explorer manages files: a
 per workspace, tags, notes, favourites and a recycle bin on top of the native session store.
 The "All sessions" view is cut into one band per workspace, each caption foldable.
 Session files never move — all state lives in `~/.dsh-session-navigator/`, a sibling of `~/.dsh`,
-so uninstalling means deleting one folder. Version 1.2.3 fixes copying: a duplicated session now opens
-instead of failing validation on inherited delivery markers. Ctrl+A or the header checkbox selects everything
-the pane draws, Ctrl+click and box-dragging add to the selection instead of replacing it, and a row's blank
-right-hand side clears the selection when you press it.
+so uninstalling means deleting one folder. Version 1.2.4 makes the keys yours: every panel command can be
+rebound from Settings (press the chip, then the new chord; Delete unbinds, Esc stays recordable), and the panel
+opens with Ctrl+Shift+E even with no entry drawn. What the plugin adds is now opt-in per item — the sidebar
+context menu and the buttons above a conversation title each have their own switch. Documents moved to
+`userdata/` and caches to `cache/`, both on the first start after the update.
 Zero runtime dependencies, no build step, MIT.
 
 ```bash
