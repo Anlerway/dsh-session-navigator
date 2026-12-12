@@ -429,9 +429,18 @@ export function apply(ctx) {
     })
     .catch(() => {});
 
+  // Declared anonymous on purpose. A route without a policy is `required`, which
+  // admits a request only with the host's own session cookie. The detached window
+  // is a separate Electron process with its own Chromium profile: the cookie is
+  // handed to the desktop shell's main process over private IPC, so that process
+  // can never present it and the page it loads was answered 401 before the handler
+  // ran. Anonymous skips only the cookie check — the host's Host/Origin fence still
+  // denies an untrusted authority first (client/connection/src/rpc-host.ts:87-90) —
+  // and cross-site writes stay refused by `assertSameOrigin` in the dispatcher.
   const dispose = webServer.register({
     kind: "prefix",
     path: "/session-navigator/api",
+    auth: "anonymous",
     handler: (req, res) => handle(api, req, res),
   });
 
