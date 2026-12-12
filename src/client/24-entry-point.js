@@ -51,6 +51,9 @@
       // 右侧栏 is a tab type, not a slot: register it once, here, so a restored
       // docked tab has a body to render before anyone presses anything.
       installDockHost(ctx);
+      // 侧边栏 — the swap is a registration that comes and goes with the
+      // setting, so it is installed here and kept in step by its own store.
+      installSidebarSwap(ctx);
 
       /**
        * Commands from the detached window.
@@ -391,6 +394,18 @@
           order: 40,
           locale: NS,
         }, FooterAction),
+      );
+
+      // 切换侧边栏 sits in the host's 工作区 header, beside 搜索 and 新建. A slot
+      // is the only thing that gets rendered, so this registration is the seat:
+      // it draws nothing, it portals the button into the header (HeaderMount).
+      ctx.slots.inject("sidebar.footer.action", () =>
+        ctx.slots.register({
+          name: "sidebar.footer.action",
+          id: "session-navigator-header-seat",
+          order: 41,
+          locale: NS,
+        }, HeaderMount),
       );
 
       // The settings page lives in the settings window's own nav. `label` is a

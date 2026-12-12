@@ -148,6 +148,10 @@
     "note": "`右侧栏`: the docked host — the tab registration, the tab body, the single close, and `mountPanel` for a container a companion plugin owns."
   },
   {
+    "file": "24d-sidebar-swap.js",
+    "note": "`侧边栏` (issue #2): the tree drawn in DSH's own left rail — the slot shadow, the rows, and the footer button that hands the rail back."
+  },
+  {
     "file": "25-module-exports.js",
     "note": "The export block (`apply`, `inject`, `panelStore`, `SettingsSection`) and the closing `}, });` of the loader call."
   }

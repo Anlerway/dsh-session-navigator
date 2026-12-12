@@ -55,9 +55,9 @@ src/
                       reset（清除数据，唯一不可逆的操作）
   component/          Electron 组件：layout、state、downloader、install、manager
   detached/           Electron helper：launcher、main.cjs、preload.cjs
-  client/             面板源码：38 个分片与 manifest.json（构建输入）
+  client/             面板源码：39 个分片与 manifest.json（构建输入）
 lib/
-  client.js           面板与设置页的产物，由那 38 个分片拼成（gitignore，不入库）
+  client.js           面板与设置页的产物，由那 39 个分片拼成（gitignore，不入库）
 scripts/              零依赖闸门：build-client（拼接与 --check）、lint、check-docs、
                       check-prose、check-file-size、check-i18n
 assets/detached/      独立窗口的页面：index.html、window.css、shim.js（不自带 UI）
@@ -68,7 +68,7 @@ test/                 98 个测试文件 + render-smoke
 ```
 
 `client.js` 是**刻意的**单文件产物：DSH 只给一个 `window.__ModuleLoader__.load({ id, factory })` 入口，
-它必须自带全部代码。源在 `src/client/` 的 38 个分片里，由 `scripts/build-client.mjs` 顺序拼接
+它必须自带全部代码。源在 `src/client/` 的 39 个分片里，由 `scripts/build-client.mjs` 顺序拼接
 （零依赖，没有打包器）。产物**不进仓库**：CI 跑测试前构建，`npm test` 走 `pretest`，`prepack`
 构建进 tarball；本地想确认磁盘上的产物是否还跟得上分片，用 `--check`。
 

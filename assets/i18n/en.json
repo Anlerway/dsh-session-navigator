@@ -1,5 +1,7 @@
 {
   "settings": {
+    "setSidebarEntry": "Tree sidebar entry",
+    "setSidebarEntryHint": "When off, DSH's workspace header no longer carries the switch button",
     "langCode": "en",
     "langName": "English",
     "setUiLang": "Interface language",
@@ -25,6 +27,12 @@
     "setOpenDetachedBlocked": "The separate window needs the Electron component — see “Electron component” below.",
     "setOpenDocked": "Right sidebar",
     "setOpenDockedHint": "Opens in DSH's own right sidebar, beside the conversation; needs a DSH build that has one.",
+    "setSidebarMode": "Sidebar",
+    "setSidebarHint": "Draw this plugin's tree instead of DSH's own workspace list",
+    "setSidebarNative": "Native",
+    "setSidebarNativeHint": "DSH's own workspace list",
+    "setSidebarTree": "Tree",
+    "setSidebarTreeHint": "This plugin's folder tree, with sessions under their workspace",
     "setOpenDockedBlocked": "This DSH build has no right sidebar, so this mode is unavailable.",
     "setOpenFailed": "This build of DSH does not let a plugin open Settings — open Settings from the sidebar instead.",
     "setOpenedInHost": "Settings opened in the main DSH window — the separate window has no settings page.",
@@ -308,6 +316,13 @@
     "hdrCancel": "Cancel"
   },
   "panel": {
+    "分组方式": "Grouping",
+    "按会话树": "By session tree",
+    "单列表": "Single list",
+    "筛选会话": "Filter sessions",
+    "隐藏已归档": "Hide archived",
+    "显示全部": "Show all",
+    "显示已归档": "Show archived",
     "搜索范围": "Search in",
     "搜索位置": "Where to search",
     "所有位置": "All locations",
@@ -392,6 +407,20 @@
     "仅被会话使用，点击后不会加入库": "Used by this session only; clicking does not add it to the library",
     "从标签库移除（已打上的会话保留）": "Remove from the library (tagged sessions keep it)",
     "会话": "Sessions",
+    "侧边栏": "Sidebar",
+    "切换侧边栏": "Switch sidebar",
+    "回到原生侧边栏": "Back to the native sidebar",
+    "还没有工作区": "No workspaces yet",
+    "正在读取…": "Reading…",
+    "搜索侧边栏": "Search the sidebar",
+    "会话树": "Session tree",
+    "刚刚": "just now",
+    "{0}分钟": "{0} min",
+    "{0}小时": "{0} h",
+    "{0}天": "{0} d",
+    "{0}个月": "{0} mo",
+    "清除搜索": "Clear search",
+    "没有匹配项": "Nothing matches",
     "会话 id": "Session ID",
     "会话只能放进 未分组 或某个工作区；要放进 收藏 / 待办，拖到对应入口或用头部的星标": "Sessions can only go into Ungrouped or a workspace; for Favorites / To-do, drag them onto that entry or use the star in the header",
     "在本目录生成快捷方式": "Create a shortcut in this directory",
@@ -788,6 +817,10 @@
     "复制错误日志": "Copy error log",
     "错误日志已复制": "Error log copied",
     "复制失败，请重试": "Could not copy; try again",
-    "目标工作区的路径和磁盘上的真实路径对不上，DSH 认不出这个目录；删掉这个工作区再重新添加一次即可": "That workspace's stored path no longer matches the folder on disk, so DSH cannot accept it; remove the workspace and add it again"
+    "目标工作区的路径和磁盘上的真实路径对不上，DSH 认不出这个目录；删掉这个工作区再重新添加一次即可": "That workspace's stored path no longer matches the folder on disk, so DSH cannot accept it; remove the workspace and add it again",
+    "新建工作区": "New workspace",
+    "文件夹建在根目录，拖到别处即可归位。": "The folder is created at the top level; drag it anywhere else to move it.",
+    "这版 DSH 不支持新建工作区": "This DSH build cannot add workspaces.",
+    "这版 DSH 不支持新建会话": "This DSH build cannot start a new session here."
   }
 }

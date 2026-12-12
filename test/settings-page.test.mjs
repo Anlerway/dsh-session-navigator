@@ -105,8 +105,8 @@ test("会话界面 is now 功能入口: three strip styles, one switch per entry
   const { tree } = await renderSettings({ mode: "panel", component: "absent" });
   const header = collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupHeader"));
   assert.ok(header, "the group is on the page");
-  assert.equal(collect(header, byClass("se-set-chip")).length, 3, "自动 / 仅显示图标 / 关闭");
-  assert.equal(collect(header, byClass("se-set-switch")).length, 7, "five buttons, two menu rows");
+  assert.equal(collect(header, byClass("se-set-chip")).length, 5, "侧边栏 原生 / 树状, then 自动 / 仅显示图标 / 关闭");
+  assert.equal(collect(header, byClass("se-set-switch")).length, 8, "five buttons, two menu rows, plus 树状侧边栏入口");
   // The write paths are covered in test/feature-entries.test.mjs.
 });
 

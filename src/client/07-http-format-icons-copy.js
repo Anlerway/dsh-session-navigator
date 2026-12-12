@@ -220,9 +220,22 @@
       star: '<path class="accent" d="M8 2.4l1.79 3.63 4 .58-2.9 2.83.69 3.99L8 11.55l-3.58 1.88.69-3.99L2.21 6.61l4-.58z"/>',
       todo: '<rect x="2.4" y="3.3" width="11.2" height="9.4" rx="2.4"/><path class="accent" d="M5.2 8.1l1.85 1.85 3.75-3.75"/>',
       folder: '<path class="accent" d="M2.4 6.3V4.4h4.1l1.5 1.9"/><path d="M8 6.3h6V13H2.4V6.3"/>',
-      folderplus: '<path d="M2.4 6.3V4.4h4.1l1.5 1.9h6V13H2.4z"/><path class="accent" d="M8 8.2v3.2M6.4 9.8h3.2"/>',
+      // 新建文件夹 is the host's own folder-close artwork (ui-primitives
+      // artwork.ts:88) with the verb as an accent plus on the body: one
+      // outline language across the three header buttons.
+      folderplus: '<path d="M1.5 3.11v9.78c0 .55.45 1 1 1h11c.55 0 1-.45 1-1V5.04c0-.55-.45-1-1-1H8.38c-.24 0-.48-.09-.66-.25L6.1 2.36a.997.997 0 0 0-.66-.25H2.5c-.55 0-1 .45-1 1z"/><path d="M3.64 7.67h8.73"/><path class="accent" d="M8 9.4v3.2M6.4 11h3.2"/>',
       monitor: '<rect x="2" y="3.4" width="12" height="7.2" rx="1"/><path d="M6 13h4M8 10.6V13"/>',
+      // 新建工作区 / 新建会话 carry the same shape as 新建文件夹: the outline is the
+      // kind of thing being made, the accent is the verb. A bare plus said only
+      // "something new" and made the three header buttons read alike.
+      // 新建工作区 has no host original to copy — the official table has no
+      // monitor — so it is drawn in the same language: 16px box, 1.3px round
+      // strokes, the screen and stand in currentColor, the plus in the accent.
+      monitorplus: '<rect x="1.5" y="2.6" width="13" height="8.2" rx="1.6"/><path d="M6.4 13.1h3.2M8 10.8v2.3"/><path class="accent" d="M8 5.3v3M6.5 6.8h3"/>',
       chat: '<path d="M2.6 3.6h10.8v6.9H7.1L4.2 13v-2.5H2.6z"/>',
+      // 新建会话 is new-chat-outline verbatim (artwork.ts:28): the bubble plus
+      // the centred plus are the official pair, so only the stroke tone is ours.
+      chatplus: '<path d="M2.37091 11.2501C1.58745 9.89288 1.32067 8.29835 1.61969 6.76006C1.91872 5.22177 2.76342 3.8433 3.99826 2.87846C5.2331 1.91362 6.77494 1.42737 8.33988 1.50925C9.90482 1.59113 11.3875 2.23562 12.5149 3.32406C13.6425 4.41269 14.3387 5.87206 14.4754 7.4334C14.612 8.99474 14.18 10.5529 13.2587 11.8209C12.3375 13.0888 10.9891 13.9813 9.46194 14.3337C8.18691 14.628 6.85895 14.5294 5.64989 14.0605C5.1712 13.8748 4.76962 13.4932 4.26534 13.3967C3.67413 13.2835 2.95257 13.5598 2.03794 14.3337"/><path class="accent" d="M8 5V11"/><path class="accent" d="M5 8H11"/>',
       // 删除 keeps one tone: a red command already says what it does, and a blue
       // lid on a grey bin split the glyph into two ideas (m0xxxx).
       trash: '<path d="M4.4 5.3l.6 7.4a1.7 1.7 0 0 0 1.7 1.6h2.6a1.7 1.7 0 0 0 1.7-1.6l.6-7.4"/><path d="M2.9 5.3h10.2M6.3 5.3V3.3h3.4v2"/>',

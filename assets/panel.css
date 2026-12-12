@@ -1257,3 +1257,167 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
    drawer's z-index. Only when the details are open: a hidden drawer has no edge
    to grab, and the rule must not out-rank [data-detail="off"]. */
 .se-shell[data-bp="mid"][data-detail="on"] .rsz-detail{display:block;position:absolute;top:0;bottom:0;right:min(var(--detail-width,320px),62%);width:6px;margin-right:-3px;z-index:9}
+
+/* ── 侧边栏 (issue #2) ────────────────────────────────────────────────────────
+
+   The tree is drawn into DSH's own rail, not into the panel, so it has to look
+   like the rail: no card, no border, rows as tall as the host's own. Colours are
+   currentColor and color-mix because the rail is the host's chrome — a
+   fixed tint here would be the one element that ignores the theme.
+
+   Heights are px on purpose: the rail's density belongs to the host, and a tree
+   that re-derives it from the panel's own spacing reads as a foreign widget.
+   ────────────────────────────────────────────────────────────────────────────── */
+/* The tree stands where the host's workspace browser stands, so it borrows that
+   browser's measurements rather than inventing a second rhythm: a 36px header of
+   28px icon buttons, 32px rows at 14px/20px, a 16px leading slot, a 10px
+   trailing time, and the host's own radius and label tokens. */
+/* The accent is declared on the tree, not inherited from .se-shell: this tree
+   renders inside the HOST's sidebar, outside every panel scope, so a panel-local
+   token resolved to nothing here and the drop box drew no outline at all. */
+.se-sbtree{--se-accent:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#4176e6));position:relative;display:flex;flex-direction:column;height:100%;min-height:0;color:inherit;font:inherit}
+/* A row is width:100% plus a depth-dependent start padding; without border-box the
+   padding is added on top of the 100% and every deep branch makes the column
+   scroll sideways. The tree never scrolls horizontally: long names ellipsis. */
+.se-sbtree,.se-sbtree *{box-sizing:border-box}
+.se-sbtree-head{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:4px;height:36px;padding-left:var(--dsh-sidebar-row-padding,8px);border-radius:var(--dsw-radius-md,6px);overflow:hidden;color:var(--dsw-alias-label-tertiary,inherit)}
+.se-sbtree-title{flex:none;max-width:45%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:20px}
+.se-sbtree-btn{width:28px;height:28px;flex:none;display:grid;place-items:center;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,inherit);cursor:pointer}
+.se-sbtree-btn:hover{background:var(--dsw-alias-interactive-bg-hover,color-mix(in oklab, currentColor 10%, transparent))}
+.se-sbtree-btn:disabled{opacity:.4;cursor:default}
+.se-sbtree-rows{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:2px;padding-bottom:16px}
+/* Row metrics come from the host's own sidebar variables, so a Session row in
+   this tree is the same height, indent and type as one in the host's list. The
+   depth is a custom property: a literal padding-left would double up with
+   --dsh-sidebar-row-padding and drift at depth 0. */
+.se-sbtree-row{display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,8px);width:100%;height:32px;padding:0 8px;padding-inline-start:calc(var(--dsh-sidebar-row-padding,8px) + var(--se-depth,0) * var(--dsh-workspace-indent,12px));border:0;border-radius:var(--dsw-radius-md,6px);background:transparent;color:var(--dsw-alias-label-primary,inherit);font:inherit;font-size:14px;line-height:20px;text-align:left;cursor:pointer;user-select:none;-webkit-user-drag:none}
+.se-sbtree-row:hover{background:var(--dsw-alias-interactive-bg-hover,color-mix(in oklab, currentColor 9%, transparent))}
+/* The open Session is marked in the theme's own accent, not in bold: a weight
+   change reflows every neighbouring row, and the accent is the mark the host's
+   own selected rows wear too. */
+.se-sbtree-row.is-active{background:color-mix(in oklab, var(--se-accent) 16%, transparent)}
+.se-sbtree-row.is-active .se-sbtree-name{color:var(--se-accent)}
+.se-sbtree-row.is-active .se-sbtree-glyph,.se-sbtree-row.is-active .se-sbtree-dot{color:var(--se-accent)}
+/* The containers on the open Session's path answer "you are in here" in the
+   same accent at a lower dose: one colour, two strengths. */
+.se-sbtree-row.is-in-path .se-sbtree-name{color:color-mix(in oklab, var(--se-accent) 68%, var(--dsw-alias-label-primary, currentColor))}
+/* A Workspace is a directory DSH knows about; a folder is one it does not. The
+   accent on the glyph is what separates the two at a glance. */
+.se-sbtree-glyph{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-secondary,currentColor)}
+.se-sbtree-row.is-workspace .se-sbtree-glyph{color:var(--se-accent)}
+/* A shortcut row: the glyph takes the accent because the row is a reference,
+   not a place, and a 快捷方式 tag hugs the name. The name gives up its flex so
+   the tag sits beside it — parked at the row's right edge it would read as part
+   of the count. */
+.se-sbtree-row.is-shortcut .se-sbtree-glyph{color:var(--se-accent);opacity:.85}
+.se-sbtree-row.is-shortcut .se-sbtree-name{flex:0 1 auto;margin-right:4px}
+.se-sbtree-tag{flex:none;margin-right:auto;font-size:10px;line-height:1;padding:1px 4px;border-radius:3px;background:color-mix(in oklab, var(--se-accent) 14%, transparent);color:var(--se-accent);white-space:nowrap;letter-spacing:.02em}
+.se-sbtree-dot{position:relative;flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center}
+.se-sbtree-dot::after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;corner-shape:round;background:transparent}
+/* A running Session is the green the host's own rows draw; amber is the host's
+   warning step, and the unread reminder keeps the business accent, so the three
+   states never read as one dot at a glance. */
+/* The host's running state is a 14px ring in the tertiary label colour: a
+ * faint track behind one arc turning once per 1.5s (StateDot's OngoingLoader).
+ * Green is the done state, not the running one. */
+.se-sbtree-dot.is-run{color:var(--dsw-alias-label-tertiary,inherit)}
+.se-sbtree-dot.is-run::after{content:"";width:14px;height:14px;border:1.1667px solid transparent;border-top-color:currentColor;border-right-color:currentColor;border-radius:50%;corner-shape:round;background:transparent;animation:se-sbtree-spin 1.5s linear infinite}
+.se-sbtree-dot.is-run::before{content:"";position:absolute;width:14px;height:14px;border:1.1667px solid currentColor;border-radius:50%;corner-shape:round;opacity:.25}
+@keyframes se-sbtree-spin{to{transform:rotate(360deg)}}
+.se-sbtree-dot.is-warn::after{background:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary,#e0a15a))}
+.se-sbtree-dot.is-done::after{background:var(--dsw-alias-state-success-primary,var(--se-accent))}
+.se-sbtree-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:12px}
+.se-sbtree-time{flex:none;font-size:10px;line-height:16px;color:var(--dsw-alias-label-tertiary,inherit);margin-inline-end:-1px}
+/* The trailing strip is hover-only and the time is what it replaces, exactly as
+   in the host's rows: one trailing cell, two occupants. */
+.se-sbtree-actions{flex:none;display:none;align-items:center;gap:2px;margin-left:1px}
+.se-sbtree-row:hover .se-sbtree-actions,.se-sbtree-row:focus-within .se-sbtree-actions{display:inline-flex}
+.se-sbtree-row:hover .se-sbtree-time,.se-sbtree-row:focus-within .se-sbtree-time{display:none}
+/* 已置顶 borrows the time's cell and gives it up the moment the buttons want
+   it: one trailing slot, three possible occupants. */
+.se-sbtree-pinned{flex:none;display:grid;place-items:center;color:var(--se-accent);margin-inline-end:-2px}
+.se-sbtree-row:hover .se-sbtree-pinned,.se-sbtree-row:focus-within .se-sbtree-pinned{display:none}
+.se-sbtree-act.is-on{color:var(--se-accent)}
+/* 已归档 rows stay on the rail so the same button can unarchive them; the dim
+   is the only thing saying "this one is out of the way". */
+.se-sbtree-row.is-archived{opacity:.55}
+/* 跳到真正的目录: the row a reveal just uncovered flashes in the accent, because
+   arriving somewhere with nothing to see is indistinguishable from a dead click. */
+.se-sbtree-row.is-flash{background:color-mix(in oklab, var(--se-accent) 22%, transparent);transition:background .18s ease}
+/* One 22px square per occupant, the glyph centred by the box itself: the dots,
+   归档 and 置顶 have to sit on one line, and a button carrying UA padding puts
+   its icon off-centre the moment the host's menu button joins the strip. */
+.se-sbtree-act{width:22px;height:22px;flex:none;display:grid;place-items:center;padding:0;margin:0;line-height:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,inherit);cursor:pointer}
+.se-sbtree-act:hover{background:var(--dsw-alias-interactive-bg-hover,color-mix(in oklab, currentColor 10%, transparent))}
+.se-sbtree-actions>*{width:22px;height:22px;padding:0;margin:0;display:grid;place-items:center;line-height:0;background:transparent;border:0;box-shadow:none}
+.se-sbtree-actions button{width:22px;height:22px;padding:0;margin:0;line-height:0;display:grid;place-items:center;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-secondary,inherit);cursor:pointer}
+.se-sbtree-actions svg{display:block}
+.se-sbtree-actions button:hover{background:var(--dsw-alias-interactive-bg-hover,color-mix(in oklab, currentColor 12%, transparent))}
+.se-sbtree-count{flex:none;font-size:11px;opacity:.5;font-variant-numeric:tabular-nums}
+.se-sbtree-chev-gap{width:12px;flex:none}
+.se-sbtree-empty{padding:14px 10px;font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-tertiary,inherit)}
+/* Search is the host's inline control: a 28px icon button in the header that
+   opens a 32px pill in place, so the tree never moves down to make room. */
+.se-sbtree-search{flex:1;max-width:28px;min-width:0;display:flex;align-items:center;margin-left:auto;box-sizing:border-box}
+.se-sbtree-search.is-open{max-width:100%;height:32px;padding-right:4px;border:0.5px solid var(--dsw-alias-border-l4,currentColor);border-radius:var(--dsw-radius-md,6px)}
+.se-sbtree-searchinput{flex:1;width:0;min-width:0;display:none;border:0;outline:none;background:transparent;color:var(--dsw-alias-label-primary,inherit);font:inherit;font-size:13px;line-height:18px}
+.se-sbtree-search.is-open .se-sbtree-searchinput{display:block;margin-left:-2px}
+/* In an open pill the magnifier is a sign, not a control: it says what the field
+   asks for, so it drops the 28px button box the rest of the header wears. */
+.se-sbtree-head.is-searching .se-sbtree-search{gap:2px}
+.se-sbtree-head.is-searching .se-sbtree-search .se-sbtree-btn{width:22px;height:22px;padding:0;margin-left:2px;background:transparent;color:var(--dsw-alias-label-tertiary,inherit);cursor:default}
+.se-sbtree-head.is-searching .se-sbtree-search .se-sbtree-btn:hover{background:transparent}
+/* Same square as the icon's own box, padding zeroed: the browser's default
+   1px 6px padding plus line-height put the × off the pill's centre line. */
+.se-sbtree-searchclose{width:20px;height:20px;flex:none;display:grid;place-items:center;padding:0;margin:0;line-height:0;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-tertiary,inherit);cursor:pointer}
+.se-sbtree-searchclose svg{display:block}
+.se-sbtree-searchclose:hover{background:var(--dsw-alias-interactive-bg-hover,color-mix(in oklab, currentColor 12%, transparent))}
+.se-sbtree-searchinput::placeholder{color:var(--dsw-alias-label-tertiary,inherit);opacity:.8}
+/* An open search owns the header: the title and the action cluster step aside
+   for the field, which is what the host's header does with the same gesture. */
+.se-sbtree-head.is-searching .se-sbtree-title{display:none}
+.se-sbtree-head.is-searching > .se-sbtree-btn{display:none}
+/* A drag has no label, so the box is the whole affordance: every container that
+   would take this drag wears a faint dashed guide, and the one under the pointer
+   wears the accent dashed box the release will land in. */
+.se-sbtree-row.is-drop-guide{outline:1px dashed color-mix(in oklab, var(--se-accent) 45%, transparent);outline-offset:-2px}
+.se-sbtree-row.is-drop{outline:1.5px dashed var(--se-accent);outline-offset:-2px;background:color-mix(in oklab, var(--se-accent) 14%, transparent)}
+.se-sbtree-row.is-drag-source{opacity:.45}
+/* 根目录 is a target without a row: while a container is in the air the list
+   itself wears the guide, and the space below the last row carries a 根目录
+   strip that becomes the box the release lands in. */
+.se-sbtree-rows.is-root-guide{outline:1px dashed color-mix(in oklab, var(--se-accent) 45%, transparent);outline-offset:-2px}
+.se-sbtree-rows.is-root-drop{outline:1.5px dashed var(--se-accent);outline-offset:-2px;background:color-mix(in oklab, var(--se-accent) 8%, transparent)}
+.se-sbtree-rootzone{flex:none;display:flex;align-items:center;gap:6px;margin:0 6px 6px;padding:5px 8px;font-size:11.5px;line-height:16px;border:1px dashed color-mix(in oklab, var(--se-accent) 45%, transparent);border-radius:var(--dsw-radius-md,6px);corner-shape:round;color:var(--dsw-alias-label-tertiary,inherit)}
+.se-sbtree-rootzone.is-hot{border-color:var(--se-accent);color:var(--se-accent);background:color-mix(in oklab, var(--se-accent) 12%, transparent)}
+/* The chip stays on screen while a container is in the air even when this one
+   has nowhere to go (it already sits at the root): a target that vanishes reads
+   as a broken gesture, a dim one reads as "not this one". */
+.se-sbtree-rootzone.is-muted{opacity:.55;border-color:color-mix(in oklab, var(--dsw-alias-label-tertiary, #8a8a8a) 45%, transparent)}
+body.se-sbtree-dragging,body.se-sbtree-dragging .se-sbtree-row{cursor:grabbing}
+/* The row being carried follows the pointer: a 32px rail row is too small to
+   see on its own, and the chip is what makes the gesture legible in the air. */
+.se-sbtree-ghost{position:fixed;top:0;left:0;z-index:2147483000;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 10px;border:1px dashed var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#4176e6));border-radius:var(--dsw-radius-md,6px);background:var(--dsw-alias-bg-popover,var(--dsw-alias-bg-primary,#1c1c1f));color:var(--dsw-alias-label-primary,inherit);font-size:12.5px;line-height:18px;box-shadow:0 6px 18px rgb(0 0 0 / 28%);pointer-events:none;opacity:.96}
+/* 视图 menu — the popover the filter button opens. It hangs over the rows, and
+   the head clips its own overflow on purpose (the search pill grows inside it),
+   so the positioning context is the tree, not the header. */
+.se-sbtree-btn.is-on{background:var(--dsw-alias-interactive-bg-hover,color-mix(in oklab, currentColor 10%, transparent));color:var(--dsw-alias-label-primary,inherit)}
+.se-sbtree-menu{position:absolute;top:34px;right:4px;z-index:40;min-width:176px;padding:4px;display:flex;flex-direction:column;border:1px solid color-mix(in oklab, var(--dsw-alias-label-primary, currentColor) 12%, transparent);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-popover,var(--dsw-alias-bg-primary,#1c1c1f));box-shadow:0 8px 24px rgb(0 0 0 / 30%)}
+.se-sbtree-menu-title{padding:6px 8px 2px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary,inherit)}
+.se-sbtree-menu-sep{height:1px;margin:4px 6px;background:color-mix(in oklab, var(--dsw-alias-label-primary, currentColor) 10%, transparent)}
+.se-sbtree-menu-item{display:flex;align-items:center;gap:6px;width:100%;height:28px;padding:0 8px;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:var(--dsw-alias-label-primary,inherit);font:inherit;font-size:13px;line-height:18px;text-align:left;cursor:pointer}
+.se-sbtree-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover,color-mix(in oklab, currentColor 9%, transparent))}
+.se-sbtree-menu-check{width:14px;height:14px;flex:none;display:grid;place-items:center;color:var(--se-accent)}
+.se-sbtree-menu-check svg{display:block}
+.se-sbtree-menu-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-sbtree-hint{padding:6px 8px;font-size:11.5px;line-height:1.45;color:var(--dsw-alias-state-error-primary,#f25a5a)}
+
+/* The two rows this plugin adds to the host's 更多 menu. The menu draws its own
+   padding and hover for its own rows; these match a row height and nothing else. */
+
+/* 切换侧边栏, drawn in the host's 工作区 header. The seat is a span inside the
+   header's action row; the button copies the host's own icon-button size so the
+   four of them read as one row. */
+.se-hdr-seat{display:inline-flex;align-items:center}
+.se-hdr-toggle{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:none;color:inherit;opacity:.72;cursor:pointer}
+.se-hdr-toggle:hover{opacity:1;background:color-mix(in oklab, currentColor 10%, transparent)}

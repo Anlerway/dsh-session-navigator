@@ -117,6 +117,38 @@ export const CUSTOM_FILE = /^wallpaper\.[a-z0-9]{2,5}$/;
 export const OPEN_MODES = Object.freeze(["panel", "detached", "docked"]);
 
 /**
+ * Whose workspace browser DSH's left sidebar draws.
+ *
+ *   native — DSH's own list, the one every other plugin expects to find.
+ *   tree   — this plugin's tree: the same folders, workspaces and sessions the
+ *            panel shows, drawn in the sidebar so a session is one click from
+ *            the conversation instead of three (open panel, find row, click).
+ *
+ * 原生 is the default because the sidebar is the host's chrome, not ours: a
+ * plugin that silently takes it over is a plugin whose first bug costs the user
+ * every other way into DSH. The switch is a button in the sidebar footer, so
+ * turning it on is one click and turning it off is the same click.
+ */
+export const SIDEBAR_MODES = Object.freeze(["native", "tree"]);
+
+/**
+ * What the tree's 视图 menu can change (the header that the tree replaces).
+ *
+ *   layout  — 按会话树 (the folders, workspaces and sessions this plugin owns)
+ *             or 单列表 (every session in one flat list). The host's own header
+ *             offers three grouping modes; the two a *tree* sidebar can honour
+ *             are these — 按工作区 is the host's list, which is the 原生 mode
+ *             one button away.
+ *   archive — 隐藏已归档 / 显示全部 / 显示已归档, the host's own three states for
+ *             the archived tail.
+ *
+ * Persisted beside "mode" because they are the same kind of fact: how this rail
+ * draws, not what the library contains.
+ */
+export const SIDEBAR_LAYOUTS = Object.freeze(["tree", "list"]);
+export const SIDEBAR_ARCHIVE_FILTERS = Object.freeze(["hide", "all", "only"]);
+
+/**
  * How the five buttons in DSH's conversation header are labelled.
  *
  *   auto — icon + word while the window is wide enough, icon alone when the
@@ -241,6 +273,12 @@ export function defaultSettings() {
     shell: {
       // 默认打开方式 — 浮窗 out of the box (see OPEN_MODES).
       open: { mode: "panel" },
+      // 侧边栏 — whose workspace browser the left sidebar draws (see
+      // SIDEBAR_MODES). 原生 until the user asks for the tree. Once the tree is
+      // on, "layout" and "archive" say what its 视图 menu was last set to
+      // (SIDEBAR_LAYOUTS / SIDEBAR_ARCHIVE_FILTERS): 按会话树 and 隐藏已归档 out
+      // of the box, which is what the host's own browser header ships too.
+      sidebar: { mode: "native", layout: "tree", archive: "hide", entry: true },
       // 会话界面按钮样式 — words until the strip runs out of room (see
       // HEADER_STYLES); the old responsive behaviour is the default. `hidden`
       // names the buttons turned off one by one (see HEADER_ACTION_KEYS).
@@ -378,6 +416,17 @@ export function mergeSettings(current, patch) {
         ...incoming.shell.open,
       };
     }
+    // 侧边栏 — whose browser the left rail draws (see SIDEBAR_MODES). A
+    // one-field object replaced whole, like `menu`: the client always sends
+    // both halves of the choice.
+    if (incoming.shell.sidebar && typeof incoming.shell.sidebar === "object") {
+      // Merged, not replaced: the settings page writes only "mode", and a
+      // replace would reset the user's 视图 choice every time they saved it.
+      shell.sidebar = {
+        ...(shell.sidebar && typeof shell.sidebar === "object" ? shell.sidebar : {}),
+        ...incoming.shell.sidebar,
+      };
+    }
     if (incoming.shell.header && typeof incoming.shell.header === "object") {
       shell.header = {
         ...(shell.header && typeof shell.header === "object" ? shell.header : {}),
@@ -508,6 +557,13 @@ export function normalizeSettings(raw) {
 
   const open = shell.open && typeof shell.open === "object" ? shell.open : {};
   if (OPEN_MODES.includes(open.mode)) out.shell.open.mode = open.mode;
+
+  const sidebar = shell.sidebar && typeof shell.sidebar === "object" ? shell.sidebar : {};
+  if (SIDEBAR_MODES.includes(sidebar.mode)) out.shell.sidebar.mode = sidebar.mode;
+  if (SIDEBAR_LAYOUTS.includes(sidebar.layout)) out.shell.sidebar.layout = sidebar.layout;
+  if (SIDEBAR_ARCHIVE_FILTERS.includes(sidebar.archive)) out.shell.sidebar.archive = sidebar.archive;
+  // 树状侧边栏入口 — whether the host's 工作区 header carries the switch button.
+  if (typeof sidebar.entry === "boolean") out.shell.sidebar.entry = sidebar.entry;
 
   const header = shell.header && typeof shell.header === "object" ? shell.header : {};
   if (HEADER_STYLES.includes(header.style)) out.shell.header.style = header.style;

@@ -43,14 +43,46 @@
       );
     }
 
-    function FeatureGroup({ t, header, menu, saving, save }) {
+    function FeatureGroup({ t, header, menu, sidebar, saving, save }) {
       const style = header?.style === "icon" ? "icon" : header?.style === "off" ? "off" : "auto";
       const headerHidden = Array.isArray(header?.hidden) ? header.hidden : [];
       const menuHidden = Array.isArray(menu?.hidden) ? menu.hidden : [];
+      const sidebarMode = seSidebarModeOf(sidebar?.mode);
       return h(
         "div",
         { className: "se-set-grp" },
         h("div", { className: "se-set-h" }, t("setGroupHeader")),
+        // 侧边栏 — whose browser the left rail draws. 原生 is DSH's own list;
+        // 树状 is this plugin's tree, drawn in the same hole. The footer button
+        // flips the same setting, so this row is the discoverable half of a
+        // choice that has to be reversible from the rail itself.
+        h(
+          SetRow,
+          { label: t("setSidebarMode"), hint: t("setSidebarHint") },
+          h(SetChips, {
+            value: sidebarMode,
+            disabled: saving === true,
+            options: [
+              { value: "native", label: t("setSidebarNative"), title: t("setSidebarNativeHint") },
+              { value: "tree", label: t("setSidebarTree"), title: t("setSidebarTreeHint") },
+            ],
+            onPick: (next) => save({ shell: { sidebar: { mode: next } } }),
+          }),
+        ),
+        // 树状侧边栏入口 — whether the host's 工作区 header carries the switch
+        // button. Off is for someone who has made the choice already and does not
+        // want a plugin button in the host's chrome; the chips above still change
+        // the mode, so off never becomes a trap.
+        h(
+          SetRow,
+          { label: t("setSidebarEntry"), hint: t("setSidebarEntryHint") },
+          h(SetSwitch, {
+            on: sidebar?.entry !== false,
+            disabled: saving === true,
+            title: t("setSidebarEntry"),
+            onToggle: (next) => save({ shell: { sidebar: { mode: sidebarMode, entry: next } } }),
+          }),
+        ),
         // 会话顶部按钮 — three shapes for the same five buttons. 自动 is the
         // shipped responsive rule (words while they fit, glyphs when the bar is
         // narrow); 仅显示图标 drops the words at every width; 关闭 drops the

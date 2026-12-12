@@ -1,5 +1,7 @@
 {
   "settings": {
+    "setSidebarEntry": "Entrada da barra lateral em árvore",
+    "setSidebarEntryHint": "Desativado: o cabeçalho de espaços de trabalho do DSH deixa de mostrar o botão de alternância",
     "langCode": "pt",
     "langName": "Português",
     "setUiLang": "Idioma da interface",
@@ -25,6 +27,12 @@
     "setOpenDetachedBlocked": "A janela separada precisa do componente Electron — veja “Componente Electron” abaixo.",
     "setOpenDocked": "Barra lateral direita",
     "setOpenDockedHint": "Abre na barra lateral direita do próprio DSH, ao lado da conversa; exige uma versão do DSH que tenha essa barra.",
+    "setSidebarMode": "Barra lateral",
+    "setSidebarHint": "Desenhar a árvore deste plugin em vez da lista de áreas de trabalho do DSH",
+    "setSidebarNative": "Nativa",
+    "setSidebarNativeHint": "A lista de áreas de trabalho do DSH",
+    "setSidebarTree": "Árvore",
+    "setSidebarTreeHint": "A árvore de pastas deste plugin, com as sessões sob a sua área de trabalho",
     "setOpenDockedBlocked": "Esta versão do DSH não tem barra lateral direita, então este modo não está disponível.",
     "setOpenFailed": "Esta versão do DSH não deixa um plugin abrir as Configurações — abra-as pela barra lateral.",
     "setOpenedInHost": "As Configurações abriram na janela principal do DSH — a janela separada não tem página de configurações.",
@@ -308,6 +316,13 @@
     "hdrCancel": "Cancelar"
   },
   "panel": {
+    "分组方式": "Agrupamento",
+    "按会话树": "Por árvore de sessões",
+    "单列表": "Lista única",
+    "筛选会话": "Filtrar sessões",
+    "隐藏已归档": "Ocultar arquivadas",
+    "显示全部": "Mostrar tudo",
+    "显示已归档": "Mostrar arquivadas",
     "搜索范围": "Pesquisar em",
     "搜索位置": "Onde pesquisar",
     "所有位置": "Todos os locais",
@@ -392,6 +407,20 @@
     "仅被会话使用，点击后不会加入库": "Usada só por esta sessão; clicar não a adiciona à biblioteca",
     "从标签库移除（已打上的会话保留）": "Remover da biblioteca (as sessões marcadas ficam com ela)",
     "会话": "Sessões",
+    "侧边栏": "Barra lateral",
+    "切换侧边栏": "Alternar barra lateral",
+    "回到原生侧边栏": "Voltar à barra nativa",
+    "还没有工作区": "Ainda não há áreas de trabalho",
+    "正在读取…": "Lendo…",
+    "搜索侧边栏": "Pesquisar na barra lateral",
+    "会话树": "Árvore de sessões",
+    "刚刚": "agora mesmo",
+    "{0}分钟": "há {0} min",
+    "{0}小时": "há {0} h",
+    "{0}天": "há {0} d",
+    "{0}个月": "há {0} meses",
+    "清除搜索": "Limpar busca",
+    "没有匹配项": "Nada corresponde",
     "会话 id": "ID da sessão",
     "会话只能放进 未分组 或某个工作区；要放进 收藏 / 待办，拖到对应入口或用头部的星标": "Sessões só podem ir para Sem grupo ou para uma área de trabalho; para Favoritos / A fazer, arraste até essa entrada ou use a estrela no cabeçalho",
     "在本目录生成快捷方式": "Criar um atalho nesta pasta",
@@ -788,6 +817,10 @@
     "复制错误日志": "Copiar registro de erro",
     "错误日志已复制": "Registro de erro copiado",
     "复制失败，请重试": "Não foi possível copiar; tente novamente",
-    "目标工作区的路径和磁盘上的真实路径对不上，DSH 认不出这个目录；删掉这个工作区再重新添加一次即可": "O caminho guardado do espaço de trabalho já não corresponde à pasta no disco, por isso o DSH não o pode aceitar; remova o espaço de trabalho e adicione-o novamente"
+    "目标工作区的路径和磁盘上的真实路径对不上，DSH 认不出这个目录；删掉这个工作区再重新添加一次即可": "O caminho guardado do espaço de trabalho já não corresponde à pasta no disco, por isso o DSH não o pode aceitar; remova o espaço de trabalho e adicione-o novamente",
+    "新建工作区": "Novo espaço de trabalho",
+    "文件夹建在根目录，拖到别处即可归位。": "A pasta é criada no nível superior; arraste-a para outro lugar para movê-la.",
+    "这版 DSH 不支持新建工作区": "Esta versão do DSH não permite adicionar espaços de trabalho.",
+    "这版 DSH 不支持新建会话": "Esta versão do DSH não consegue iniciar uma nova sessão aqui."
   }
 }

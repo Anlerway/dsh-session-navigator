@@ -4,6 +4,25 @@
     // pane's own highlight); this hook is the write side: one node, a batch, and
     // the per-row legality filter.
 
+    /**
+     * The wire half of a container move: one request per node, because the host
+     * route takes a single id.
+     *
+     * Module scope, not a closure: the sidebar rail moves containers too, and it
+     * owns its own refresh (there is no `mutate` to wrap there). Sharing this
+     * keeps one description of how a container moves instead of a second copy
+     * that drifts.
+     *
+     * @param {string[]} nodeIds
+     * @param {string} parentId
+     */
+    async function sendNodeMoves(nodeIds, parentId) {
+      for (const id of nodeIds) {
+        if (!id || id === parentId) continue;
+        await apiSend("POST", `/nodes/${encodeURIComponent(id)}/move`, { parent: parentId });
+      }
+    }
+
     /** The drop targets: single, batch, the hover question, and the list drop. */
     function useDragAndDrop({ mutate, tree, setHint }) {      const moveNodeTo = useCallback(
         (nodeId, parentId) => {
@@ -33,9 +52,7 @@
           }
           const name = tree?.nodes?.[parentId]?.name ?? parentId;
           mutate(async () => {
-            for (const id of list) {
-              await apiSend("POST", `/nodes/${encodeURIComponent(id)}/move`, { parent: parentId });
-            }
+            await sendNodeMoves(list, parentId);
           }, T("已移动 {0} 个目录到「{1}」", [list.length, name]));
         },
         [moveNodeTo, mutate, tree],

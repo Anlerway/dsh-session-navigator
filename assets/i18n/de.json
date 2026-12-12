@@ -1,5 +1,7 @@
 {
   "settings": {
+    "setSidebarEntry": "Einstieg in die Baum-Seitenleiste",
+    "setSidebarEntryHint": "Aus: die Kopfzeile der DSH-Arbeitsbereiche zeigt die Umschalttaste nicht mehr",
     "langCode": "de",
     "langName": "Deutsch",
     "setUiLang": "Anzeigesprache",
@@ -25,6 +27,12 @@
     "setOpenDetachedBlocked": "Das separate Fenster braucht die Electron-Komponente – siehe „Electron-Komponente“ unten.",
     "setOpenDocked": "Rechte Seitenleiste",
     "setOpenDockedHint": "Öffnet in der rechten Seitenleiste von DSH, neben dem Gespräch; dafür muss diese DSH-Version eine rechte Seitenleiste haben.",
+    "setSidebarMode": "Seitenleiste",
+    "setSidebarHint": "Statt der Arbeitsbereichsliste von DSH den Baum dieses Plugins zeichnen",
+    "setSidebarNative": "Nativ",
+    "setSidebarNativeHint": "Die eigene Arbeitsbereichsliste von DSH",
+    "setSidebarTree": "Baum",
+    "setSidebarTreeHint": "Der Ordnerbaum dieses Plugins, Sitzungen unter ihrem Arbeitsbereich",
     "setOpenDockedBlocked": "Diese DSH-Version hat keine rechte Seitenleiste, daher ist dieser Modus nicht verfügbar.",
     "setOpenFailed": "Diese DSH-Version lässt Plugins die Einstellungen nicht öffnen – öffne sie stattdessen über die Seitenleiste.",
     "setOpenedInHost": "Einstellungen im DSH-Hauptfenster geöffnet – das separate Fenster hat keine Einstellungsseite.",
@@ -308,6 +316,13 @@
     "hdrCancel": "Abbrechen"
   },
   "panel": {
+    "分组方式": "Gruppierung",
+    "按会话树": "Nach Sitzungsbaum",
+    "单列表": "Einzelliste",
+    "筛选会话": "Sitzungen filtern",
+    "隐藏已归档": "Archivierte ausblenden",
+    "显示全部": "Alle anzeigen",
+    "显示已归档": "Archivierte anzeigen",
     "搜索范围": "Suchen in",
     "搜索位置": "Wo gesucht wird",
     "所有位置": "Alle Orte",
@@ -392,6 +407,20 @@
     "仅被会话使用，点击后不会加入库": "Nur von dieser Sitzung genutzt; ein Klick legt ihn nicht in die Bibliothek",
     "从标签库移除（已打上的会话保留）": "Aus der Bibliothek entfernen (markierte Sitzungen behalten ihn)",
     "会话": "Sitzungen",
+    "侧边栏": "Seitenleiste",
+    "切换侧边栏": "Seitenleiste wechseln",
+    "回到原生侧边栏": "Zurück zur nativen Seitenleiste",
+    "还没有工作区": "Noch keine Arbeitsbereiche",
+    "正在读取…": "Wird gelesen…",
+    "搜索侧边栏": "Seitenleiste durchsuchen",
+    "会话树": "Sitzungsbaum",
+    "刚刚": "gerade eben",
+    "{0}分钟": "vor {0} Min.",
+    "{0}小时": "vor {0} Std.",
+    "{0}天": "vor {0} T.",
+    "{0}个月": "vor {0} Mon.",
+    "清除搜索": "Suche löschen",
+    "没有匹配项": "Keine Treffer",
     "会话 id": "Sitzungs-ID",
     "会话只能放进 未分组 或某个工作区；要放进 收藏 / 待办，拖到对应入口或用头部的星标": "Sitzungen passen nur in „Nicht gruppiert“ oder einen Arbeitsbereich; für Favoriten / To-do zieh sie auf den passenden Eintrag oder nimm den Stern im Kopf",
     "在本目录生成快捷方式": "Verknüpfung in diesem Ordner anlegen",
@@ -788,6 +817,10 @@
     "复制错误日志": "Fehlerprotokoll kopieren",
     "错误日志已复制": "Fehlerprotokoll kopiert",
     "复制失败，请重试": "Kopieren fehlgeschlagen; bitte erneut versuchen",
-    "目标工作区的路径和磁盘上的真实路径对不上，DSH 认不出这个目录；删掉这个工作区再重新添加一次即可": "Der gespeicherte Pfad des Ziel-Workspace stimmt nicht mit dem Ordner auf der Festplatte überein, DSH kann ihn nicht übernehmen; Workspace entfernen und erneut hinzufügen"
+    "目标工作区的路径和磁盘上的真实路径对不上，DSH 认不出这个目录；删掉这个工作区再重新添加一次即可": "Der gespeicherte Pfad des Ziel-Workspace stimmt nicht mit dem Ordner auf der Festplatte überein, DSH kann ihn nicht übernehmen; Workspace entfernen und erneut hinzufügen",
+    "新建工作区": "Neuer Arbeitsbereich",
+    "文件夹建在根目录，拖到别处即可归位。": "Der Ordner entsteht auf der obersten Ebene; ziehen Sie ihn woandershin, um ihn zu verschieben.",
+    "这版 DSH 不支持新建工作区": "Diese DSH-Version kann keine Arbeitsbereiche hinzufügen.",
+    "这版 DSH 不支持新建会话": "Diese DSH-Version kann hier keine neue Sitzung starten."
   }
 }

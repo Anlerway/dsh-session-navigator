@@ -142,7 +142,7 @@ const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8"
   .replace(
     "    exports.apply = apply;",
     [
-      "    exports.__test = { Trow, SessionRow, ContainerRow, TreePane, ListPane, DetailPane, FilterDialog, SearchScopeDialog, CommandMenu, DialogHost, frameSizeOf, PanelBoundary, iconOfNode, nodeLabel, headerActionsFor, hdrIcon, dialogStore, askConfirm, DialogChannel, DialogHost, SessionHeaderActions, SessionMenuItems, splitDragIds, draggedSessionIds, draggedNodeIds, summaryStore, statusOf, withDshStatus, pendingKindOf };",
+      "    exports.__test = { Trow, SessionRow, ContainerRow, TreePane, ListPane, DetailPane, FilterDialog, SearchScopeDialog, CommandMenu, DialogHost, frameSizeOf, PanelBoundary, iconOfNode, nodeLabel, headerActionsFor, hdrIcon, dialogStore, askConfirm, DialogChannel, DialogHost, SessionHeaderActions, SessionMenuItems, splitDragIds, draggedSessionIds, draggedNodeIds, summaryStore, statusOf, withDshStatus, pendingKindOf, SidebarTree, SidebarRow, SidebarHeaderButton, sidebarMode };",
       "    exports.apply = apply;",
     ].join("\n"),
   );
@@ -248,7 +248,7 @@ console.log("panel render ok:", Boolean(panelTree));
 // ── surface mode ────────────────────────────────────────────────────────────
 // Two modes only: 浮窗 and 独立窗口. The old "let DSH's Modal host the panel"
 // axis is gone, and with it the data-hosted attribute that marked it.
-const { Trow, SessionRow, ContainerRow, TreePane, ListPane, DetailPane, FilterDialog, SearchScopeDialog, CommandMenu, DialogHost, frameSizeOf, PanelBoundary, draggedSessionIds, draggedNodeIds, summaryStore } = mod.__test;
+const { Trow, SessionRow, ContainerRow, TreePane, ListPane, DetailPane, FilterDialog, SearchScopeDialog, CommandMenu, DialogHost, frameSizeOf, PanelBoundary, draggedSessionIds, draggedNodeIds, summaryStore, SidebarTree, SidebarRow, SidebarHeaderButton } = mod.__test;
 
 const shellNode = findAll(panelTree, hasClass("se-shell"))[0] ?? null;
 if (!shellNode) throw new Error("the panel must render a .se-shell");
@@ -1679,3 +1679,19 @@ if (render({ type: SessionMenuItems, props: { t: tKey } }) !== null) {
 }
 console.log("row menu entries ok: reveal + delete");
 
+// 侧边栏 (issue #2): the frame the tree has before data arrives — heading, its
+// own search box, 新建工作区/新建文件夹/筛选会话/回到原生侧边栏, an honest empty line —
+// plus a Session row's status dot and the host menu trigger bound to it.
+const sidebarTree = render({ type: SidebarTree, props: {} });
+const sidebarClass = (name) => findAll(sidebarTree, (cls) => cls.split(" ").includes(name));
+if (sidebarClass("se-sbtree").length !== 1 || sidebarClass("se-sbtree-head").length !== 1) throw new Error("the tree must draw one .se-sbtree with a head");
+const headTitles = sidebarClass("se-sbtree-btn").map((button) => button.props.title).join(",");
+if (headTitles !== "搜索侧边栏,新建工作区,新建文件夹,筛选会话,回到原生侧边栏") throw new Error("the head must offer 搜索, 新建工作区, 新建文件夹, 视图 和 回到原生侧边栏");
+const searchBox = sidebarClass("se-sbtree-searchinput")[0] ?? null; if (!searchBox || searchBox.props.placeholder !== "搜索侧边栏" || !textOf(sidebarTree).includes("还没有工作区")) throw new Error("search is the header's inline control and the empty line is honest");
+const sessionRow = render({ type: SidebarRow, props: { row: { type: "session", id: "s1", title: "会话", dot: "run", time: "5分钟" }, depth: 1, activeId: "s1", onDragStart() {}, trigger: () => ({ onContextMenu() {} }), menuButton: { type: "button", props: { className: "menu" } } } });
+if (findAll(sessionRow, (cls) => cls.split(" ").includes("is-run")).length !== 1) throw new Error("a running Session draws its dot");
+if (!textOf(sessionRow).includes("5分钟") || findAll(sessionRow, (cls) => cls.split(" ").includes("se-sbtree-actions")).length !== 1) throw new Error("a Session row prints its time and carries the host menu button");
+if (typeof (findAll(sessionRow, (cls) => cls.split(" ").includes("se-sbtree-session"))[0]?.props.onContextMenu) !== "function") throw new Error("a Session row binds the host menu");
+const hdrButton = findAll(render({ type: SidebarHeaderButton, props: {} }), (cls) => cls.split(" ").includes("se-hdr-toggle"))[0] ?? null;
+if (!hdrButton || hdrButton.props.title !== "切换侧边栏" || hdrButton.props["aria-pressed"] !== false) throw new Error("the 工作区 header carries the swap");
+console.log("侧边栏 ok: head, search, 新建工作区/新建文件夹, 视图, 回到原生侧边栏, empty line, dot, menu, header swap");

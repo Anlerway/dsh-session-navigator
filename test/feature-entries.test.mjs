@@ -26,14 +26,20 @@ test("功能入口 offers 自动 / 仅显示图标 / 关闭 and a checkbox per e
   assert.match(textOf(header), /setMenuRows/, "the menu card names its rows");
 
   const chips = collect(header, byClass("se-set-chip"));
-  assert.deepEqual(chips.map(textOf), ["setHeaderAuto", "setHeaderIcon", "setHeaderOff"]);
-  assert.match(chips[0].props.className, /\bon\b/, "自动 is the default");
-  // One switch per header button and per menu row: five plus two.
+  // 侧边栏 leads the group: it decides whose browser the rail draws, which is
+  // the largest of the choices this group makes.
+  assert.deepEqual(chips.map(textOf), ["setSidebarNative", "setSidebarTree", "setHeaderAuto", "setHeaderIcon", "setHeaderOff"]);
+  assert.match(chips[0].props.className, /\bon\b/, "原生 is the default");
+  assert.match(chips[2].props.className, /\bon\b/, "自动 is the default");
+  // 树状侧边栏入口 leads the switches — it sits with the chips it modifies, not
+  // down with the buttons. Then one switch per header button and per menu row.
   const switches = collect(header, byClass("se-set-switch"));
-  assert.equal(switches.length, 7, "five buttons, two menu rows");
+  assert.equal(switches.length, 8, "five buttons, two menu rows, plus 树状侧边栏入口");
+  assert.match(textOf(header), /setSidebarEntry/, "the entry row is in this group");
   assert.ok(switches.every((item) => /\bon\b/.test(item.props.className)), "everything ships drawn");
+  assert.match(switches[0].props.className, /\bon\b/, "the entry ships on");
 
-  chips[1].props.onClick();
+  chips[3].props.onClick();
   await settle();
   const write = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.ok(write, "the click writes immediately");
@@ -43,10 +49,10 @@ test("功能入口 offers 自动 / 仅显示图标 / 关闭 and a checkbox per e
 
   const after = await driver.settle(() => page(driver, api, t));
   const afterChips = collect(headerGroup(after), byClass("se-set-chip"));
-  assert.match(afterChips[1].props.className, /\bon\b/, "仅显示图标 is now the chosen chip");
+  assert.match(afterChips[3].props.className, /\bon\b/, "仅显示图标 is now the chosen chip");
 
   // 关闭 keeps the list too, and writes the same two keys.
-  afterChips[2].props.onClick();
+  afterChips[4].props.onClick();
   await settle();
   const writes = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.deepEqual(writes[writes.length - 1].body, { shell: { header: { style: "off", hidden: [] } } });
@@ -54,7 +60,8 @@ test("功能入口 offers 自动 / 仅显示图标 / 关闭 and a checkbox per e
 test("一个复选框关掉一个入口，写的是整张名单", async () => {
   const { tree, calls, driver, api, t } = await renderSettings({ mode: "panel", component: "absent" });
   const switches = collect(headerGroup(tree), byClass("se-set-switch"));
-  switches[0].props.onClick();
+  // [0] is 树状侧边栏入口; 归档 is the first header button after it.
+  switches[1].props.onClick();
   await settle();
   const write = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.ok(write);
@@ -64,10 +71,10 @@ test("一个复选框关掉一个入口，写的是整张名单", async () => {
 
   const after = await driver.settle(() => page(driver, api, t));
   const afterSwitches = collect(headerGroup(after), byClass("se-set-switch"));
-  assert.doesNotMatch(afterSwitches[0].props.className, /\bon\b/, "归档 is off now");
+  assert.doesNotMatch(afterSwitches[1].props.className, /\bon\b/, "归档 is off now");
 
   // The menu list is its own key: turning 显示 off writes only that group.
-  afterSwitches[5].props.onClick();
+  afterSwitches[6].props.onClick();
   await settle();
   const writes = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.deepEqual(writes[writes.length - 1].body, { shell: { menu: { hidden: ["reveal"] } } });

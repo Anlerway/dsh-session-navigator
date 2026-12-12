@@ -24,6 +24,9 @@ import {
   MODAL_PERCENT_SIZES,
   MODAL_SIZING,
   OPEN_MODES,
+  SIDEBAR_ARCHIVE_FILTERS,
+  SIDEBAR_LAYOUTS,
+  SIDEBAR_MODES,
   SIZE_FORMATS,
   SUBAGENT_MODES,
   defaultSettings,
@@ -84,6 +87,45 @@ test("a launch-mode patch merges without disturbing the modal group", () => {
   assert.equal(merged.shell.open.mode, "detached");
   assert.equal(merged.shell.modal.sizing, "fixed");
   assert.equal(merged.shell.modal.size, "md");
+});
+
+test("侧边栏 is 原生 unless the document asks for the tree", () => {
+  // The rail is host chrome: a document written before the key existed — and a
+  // hand-edited value — has to leave DSH's own list standing.
+  assert.equal(defaultSettings().shell.sidebar.mode, "native");
+  assert.equal(normalizeSettings({}).shell.sidebar.mode, "native");
+  assert.deepEqual([...SIDEBAR_MODES], ["native", "tree"]);
+  for (const mode of SIDEBAR_MODES) {
+    assert.equal(normalizeSettings({ shell: { sidebar: { mode } } }).shell.sidebar.mode, mode);
+  }
+  for (const bad of ["folders", "", true, 1, null]) {
+    assert.equal(normalizeSettings({ shell: { sidebar: { mode: bad } } }).shell.sidebar.mode, "native");
+  }
+  // Three fields, one group. The client sends all three together, and the
+  // settings page still writes only `mode` — a replace would reset the 视图
+  // choice every time that page was saved, so the merge keeps what it had.
+  const merged = mergeSettings(defaultSettings(), { shell: { sidebar: { mode: "tree" } } });
+  assert.deepEqual(merged.shell.sidebar, { mode: "tree", layout: "tree", archive: "hide", entry: true });
+  assert.equal(merged.shell.open.mode, "panel", "the launch mode is untouched");
+});
+
+test("侧边栏的 视图 选择：按会话树 + 隐藏已归档, and a closed vocabulary", () => {
+  // The host's own browser header ships 按会话树 and 隐藏已归档; the tree asks
+  // the same two questions, so it starts with the same answers.
+  assert.equal(defaultSettings().shell.sidebar.layout, "tree");
+  assert.equal(defaultSettings().shell.sidebar.archive, "hide");
+  assert.deepEqual([...SIDEBAR_LAYOUTS], ["tree", "list"]);
+  assert.deepEqual([...SIDEBAR_ARCHIVE_FILTERS], ["hide", "all", "only"]);
+  for (const layout of SIDEBAR_LAYOUTS) {
+    assert.equal(normalizeSettings({ shell: { sidebar: { layout } } }).shell.sidebar.layout, layout);
+  }
+  for (const archive of SIDEBAR_ARCHIVE_FILTERS) {
+    assert.equal(normalizeSettings({ shell: { sidebar: { archive } } }).shell.sidebar.archive, archive);
+  }
+  for (const bad of ["flat", "", true, 1, null]) {
+    assert.equal(normalizeSettings({ shell: { sidebar: { layout: bad } } }).shell.sidebar.layout, "tree");
+    assert.equal(normalizeSettings({ shell: { sidebar: { archive: bad } } }).shell.sidebar.archive, "hide");
+  }
 });
 
 test("会话界面按钮样式 is a closed vocabulary, defaulting to 自动", () => {

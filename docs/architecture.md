@@ -330,7 +330,7 @@ drag / grip 两个手势改 `detailBox`（下限 280×220，上限到 body 边�
 
 两节都来自同一份数据文件：`assets/i18n/<code>.json`，十种语言（`zh` / `en` / `ja` / `ko` / `de` /
 `fr` / `es` / `ru` / `pt` / `zh-hant`），构建时内联进 `lib/client.js` 的 `DICTS`。`settings` 的 306 个具名键注册给
-DSH 的 locale 服务，`panel` 的 481 条以中文原文为键，`zh.json` 的值与键逐条相同。词典怎么放、
+DSH 的 locale 服务，`panel` 的 499 条以中文原文为键，`zh.json` 的值与键逐条相同。词典怎么放、
 清单有几份副本、加一门语言要动哪些文件，见 [i18n.md](i18n.md)。
 
 `T` 读模块级的 `panelLang`，而 `Panel` 每次渲染都从 props 的翻译器刷新它：
@@ -493,6 +493,156 @@ reveal / delete）里关掉的，`shell.menu.hidden` 记 `MENU_ACTION_KEYS`（re
 
 字形本身也不爱套框：`star`（收藏）是一颗裸星，`shortcut`（快捷方式）直接用「外部打开」那枚
 出走箭头——快捷方式这一行本来就是在说「它指向别处」，和「外部打开」同义，分开画只会多一个要认的图形。
+
+### 5.6 侧边栏：把宿主那一格换成自己的树
+
+`sidebar.workspaces` 是**单占用**槽（宿主文档里写着「单槽即可替换」），`priority: -1` 让它压过
+DSH 自己那一份。于是「自己的侧边栏」直接接管那一格：工作区与文件夹按本插件的树
+展开，会话挂在各自的 home 下。
+
+三条规矩，都是从 `dsh-better-workspace` 的教训里来的：
+
+- **不声明子洞**。`sidebar.workspaces.directoryFlow` 之类是独占声明，重复注册会抛错并把自己静默
+  注销——注册时包一层 try/catch，失败就留在原生列表，绝不把整个 fiber 带走。
+- **默认原生**。侧边栏是宿主 chrome，静默接管的第一只 bug 会让人失去进入 DSH 的所有其他途径，
+  所以 `shell.sidebar.mode` 默认 `native`，要换得明确说。
+- **可逆**。切换按钮画在宿主「工作区」标题那一行，紧挨 搜索 / 视图 / 新建：那个 header 属于宿主的
+  工作区浏览器，插件只能把它 portall 进去（`data-sidebar-workspace-header` 的最后一个子节点），
+  所以「切换侧边栏」与宿主自己的按钮并排；树态没有这个 header，改由树头部那枚「回到原生侧边栏」
+  负责回头。设置页把同一件事写成两档 chip，几个入口写的是同一个键。
+- **重启即生效**。`installSidebarSwap` 装上槽位的第一件事是 `refreshSidebarMode()`：此前只有设置页
+  保存时才读一次 `/settings`，存了 树状 重启之后仍先画原生列表，要再点一次切换按钮才回到树。
+  读回来之前按 原生 画、读不回来就一直是原生——宿主 chrome 不猜。设置里那枚「树状侧边栏入口」开关
+  （`shell.sidebar.entry`，默认开）只管宿主的「工作区」标题行还要不要挂那枚切换按钮：关掉之后
+  模式照旧生效，树头部那张「回到原生侧边栏」还在，所以关掉不会把人锁在树里。
+
+数据走 `/bootstrap`（树 + 会话一次拿全），展开状态是本地视图偏好，不进设置文档；当前高亮读
+`uiWorkspace.mainReference.sessionId` 轮询——宿主只换引用对象，不发事件。`所有会话` 与 `回收站`
+在树里被跳过：它们是面板页面，不是侧栏分支。
+
+行长得跟宿主的一样：高度、缩进、字号、圆角、选中底色全部读宿主的变量（`--dsh-sidebar-row-padding`、
+`--dsh-workspace-indent`、`--dsh-sidebar-label-gap`、`--dsw-radius-md`、`--dsw-alias-*`），深度只是
+`--se-depth`，不写死 padding-left——写死的话在深度 0 就和宿主自己的行对不齐。会话行一律按深度 0 画（顶格）：会话是容器的内容，不是树的又一层，宿主的会话行也把这一格留白；缩进只属于容器。会话行前面那 16px 是状态位：
+挂着交互（等待批准 / 计划审查 / 等待回答）画警示点，跑着或带子智能体画绿环，有未读完成画绿点，安静的会话
+不画点——尺寸照宿主的 `StateDot`：10px 的框里 6px 的核心（`inset:20%`），进行中是 14px 的环。状态来自 `uiSession.sessionStatus`，与面板的徽标是同一份答案（`withDshStatus`），所以两处不会互相
+矛盾。当前打开的会话用主题色标注（名字、图标、状态位一起变色），它在树上经过的每一层文件夹用同一个主题色淡一档——「我在哪」是侧栏要回答的第一个问题。这里不用加粗：字重一变，整行字宽跟着动，而主题色恰好是宿主自己的选中行也在用的记号。强调色声明在 `.se-sbtree` 自己身上（`--se-accent`），不从 `.se-shell` 继承：这棵树画在**宿主的侧栏里**，面板作用域里的变量在这儿是空的；早先的落点框写作 `var(--sm-accent)`，解析成空之后连边框都不画，这是「拖进去没有任何高亮」的一半原因。
+
+头部的度量是照宿主的工作区浏览器抄的，而且**一格不改**：36px 一行、28px 图标按钮、12px 标题，搜索是一个
+**就地展开**的图标按钮（28px 圆点 → 32px 药丸输入框，展开时标题与动作让位），而不是树上方另起一个全宽输入框
+——后者会把树整体推下去，读起来像贴在侧栏上的一张表单。树的行也是宿主的度量：32px 高、14px/20px 字、
+15px 图标、16×20 的状态位、10px/16px 的尾部时间，标题左留 `--dsh-sidebar-label-gap`、右留 12px——一个侧栏里
+能塞下多少会话直接决定它值不值得用，所以尺寸不比宿主多一像素，也不比它少一像素。摊开的药丸里放大镜只剩图标（22px、透明底、连悬停也不给底），不再顶着头部按钮那套 28px
+方块；搜索关得掉：图标是开关，药丸右侧还有一个 ×（20px 方格、padding 归零，浏览器默认的 1px 6px 加行高会把它挤离中线），输入框里按 Escape 也关，且关闭时**连带清掉过滤词**
+——收起控件却把树留在筛选结果里，看起来就是「关不掉」。会话行尾部是 10px 相对时间，悬停时让位给动作条；
+工作区行的动作条是宿主的三个点（`renderFactorySlot('contextMenu.button', …)`）加一枚「新建会话」
+（`uiWorkspace.startSession(homeWorkspaceId)`，工作区行与它里面的文件夹行都有；slot prop 里没有 `startSession`，
+面板是自己注进去的，照 props 要只会永远得到「不支持」），两者都先 `stopPropagation` 再动手，点按钮不会顺带折叠分支，也不会顺带
+打开会话。动作条里宿主那个按钮自带底色，在深色行上会显成一块发白的方块，所以 `.se-sbtree-actions > *`
+统一把背景、边框、阴影清掉，悬停时才给一层淡色。
+高亮每 250ms 读一次 `mainReference`，点行时先乐观置位再打开——侧栏跟不跟得上点击，是这类界面最先被
+察觉的毛病。
+
+相对时间的词是插件自己的（`刚刚` / `{0}分钟` / `{0}小时` / `{0}天` / `{0}个月`），没有走宿主的
+`time.*`：那组键比我们支持的宿主年轻，0.2.2-rc.5 的包里一个都没有，问它只会把键名 `time.minutes` 印在行上。
+
+
+两个新建入口都在树头部：`新建工作区` 按宿主自己的顺序走——`uiWorkspace.pickDirectory()` 选目录，再
+`workspaces.create({ path })` 注册（目录选择器、注册表、磁盘事实都归宿主；宿主若真给 slot 传了
+`requestAddWorkspace` 就优先用它）；`新建文件夹` 走插件自己的 `POST /folders`（名字用插件的对话框取，
+Electron 里 `window.prompt` 返回 null）。右键菜单不自己画：宿主把 `useContextMenu` 作为标准 prop 交给每个 slot，`getTriggerProps`
+绑在行上，会话目标就是宿主自己的 `{ kind: 'session' }`，工作区节点带上注册表 id 与目录——于是归档、pin、
+重命名、复制 id 这些条目由宿主提供，插件只负责把行指给它。
+
+换回原生列表等于让宿主的工作区浏览器重新挂载一次，而它把「搜索被请求过」的计数存在组件之外的
+store 里，挂载时会把最后一次请求重放一遍——于是每次切回都带着一个打开的搜索框。那个计数没有
+对外暴露，只能从可见处收尾：`collapseReplayedSearch()` 在切回后找到 header 里真正占位的输入框，
+只在它为空时派发一次 Escape（宿主的输入框本来就用 Escape 清空并收起）。有查询内容时不动它。
+
+树上有两件常用动作，都走面板已有的路由，侧栏不另立规则：
+
+- **拖动换家**。会话拖到容器上 → `POST /sessions/placement` 且带 `move: true`（与面板的粘贴同一条调用）：
+  同工作区里只是虚拟换家，落到另一个工作区里的文件夹时是**真搬家**，会话被拉进那个工作区；文件夹与工作区拖到容器上 →
+  `POST /nodes/:id/move`（真搬家）。只有容器接、且只接它宣称的：`accepts.session` 收会话，
+  `accepts.folder` 收文件夹。固定行分两种：未分组是真容器（宿主的 `holdsDirectories` 认它），目录拖上去照搬；
+  收藏 / 待办 收的是**引用**——拖进去写 `POST /shortcuts { kind, targetId, parent }`（`kind` 取
+  `session` / `folder` / `workspace`），会话、文件夹、工作区本身一步不动（`src/domain/tree-rules.js` 的
+  `acceptsOf`、`src/domain/shortcuts.js` 的 `canHoldShortcuts`）。判据**不能只看 `accepts.shortcut`**：
+  `canHoldShortcuts` 对除根目录 / 全部 / 回收站之外的节点都答 true，任何一个普通文件夹也「能收引用」，
+  照它决定走哪条路，拖文件夹到文件夹就被当成「加个快捷方式」发 `POST /shortcuts`、本体一步没动。
+  引用只属于**装不下本体**的容器，条件是「`accepts.shortcut` 为真，且 `accepts.folder` 与
+  `accepts.session` 都为假」，即只剩收藏 / 待办，其余一律真搬家；工作区的引用存的是**原生 id**：`w-` 前缀由宿主自己补（`src/domain/shortcuts.js`
+  用 `w-${targetId}` 回查），发树 id 会变成 `w-w-…`、报「没有可以指向的工作区」；
+  回收站两样都不收。**引用行自己不参与拖动**：它是指针不是实体，宿主的 `POST /nodes/:id/move` 对快捷方式
+  （`isShortcutNodeId`）改的正是 `shortcut.parent`（`src/domain/folders.js` 的 `moveNode`），拖它等于把
+  指针搬到别处、目标原地不动，读到的人只会说「你怎么把快捷方式移动走了」；所以 `canMoveInto` 见
+  `kind === "shortcut"` 直接返回 false（不给引导框），`beginPointerDrag` 也不在引用行上起步。
+  载荷按行的**种类**发：会话发
+  `{ sessions: [id] }`，容器发 `{ nodes: [id] }`——早先所有行都发 `sessions`，于是文件夹一到落点就被
+  「既是会话又是节点」的过滤条件丢掉，拖文件夹在任何地方都没反应。
+- **手势是 pointer 拖，不是原生 drag**。宿主侧栏里 `dragstart` 不可靠：按下那一刻的事件已经归宿主的行
+  处理器，任意一次 `mousedown` 被 `preventDefault` 就把原生拖动一起带走。所以行上**不写 `draggable`**，
+  `onPointerDown` 只记起点，位移超过 6px 才算拖动；行上带 `data-se-rowid`，拖动中用
+  `document.elementFromPoint` 反查指针下是哪一行（行表放在 ref 里，指针移动不重渲染树）。原生 drop 仍然
+  接：那一路来自面板（它发同一种 MIME `application/x-dsh-session-ids`），侧栏看不到面板里的按下，只能
+  靠 drop 事件读 `dataTransfer`，模块里也留一份副本给没有 `dataTransfer` 的合成事件。
+- **拖动时的提示分三层**：跟着指针走的虚线小 chip（`.se-sbtree-ghost`，`pointer-events:none`，所以
+  `elementFromPoint` 不会打到它）、所有能接本次拖动的容器挂淡虚线引导框（`.is-drop-guide`）、指针下
+  那一个换成主题色粗虚线框加淡底（`.is-drop`），被拖的行本身淡到 45%（`.is-drag-source`）。松手时先
+  过 `dropReadyFor` 再发请求，之后那一次 `click` 用 `lastDragAt` 挡掉——拖动不会顺手打开或折叠行。
+- **能落才亮**。引导框挂在 `canMoveInto` 为真的目标上，而不是只问 `accepts`：拖到自己身上、拖进自己
+  的子树（会把分支剪下来）、落点就是它现在的父节点（没有东西可搬）、被拖的是固定行，一律不亮。宿主
+  在 `POST /nodes/:id/move` 里用 `src/domain/tree-rules.js` 的 `canMove` 复核同一组条件，亮一个注定被
+  拒的框等于许一个做不到的承诺。这组条件**不在这里再写一遍**：`canMoveInto` 只是薄包装，真正答题的是面板早有的
+  `canDropInTree`（`src/client/10-breadcrumbs-and-rows.js`，树面板自己的高亮也用它），它读宿主的装饰
+  （`accepts.folder` / `accepts.workspace` / `hasWorkspace`），再加上「不能落进自己的子树」这唯一一条与拖动
+  有关的判断；侧栏只补两句自己的事：引用行不给框、落点就是现在的父节点不亮。搬家那一半同理：容器走
+  `sendNodeMoves`（`src/client/13g-hook-drag-and-drop.js`，面板拖动的写入端也用它），一个节点一条
+  `POST /nodes/:id/move`。早先侧栏自带一份规则和一份请求循环，两份各自漂移：规则那份把每个普通文件夹都
+  当成「能收引用」，请求那份又把固定行一概拒绝——于是「移动什么都变成加快捷方式」。
+  `根目录` 的虚线芯片另算：它挂在滚动列表**下面**而不是里面，放进列表时树一长它就掉到折叠线
+  以下，「移动到根目录不高亮」其实是那个落点根本不在屏幕上。空中有容器就画出来（否则它时有时无，
+  看着像坏了），芯片自己带 `data-se-rootzone`，指针停在它上面就算落点；只有真能上移
+  （`dropReadyAtRoot`）时才点亮，否则压成 `is-muted`，列表那圈虚线引导框也只在真能上移时出现。
+  会话那一路仍只问 `accepts.session`——会话的换家是 placement（带 `move: true`），重复放置是幂等的。
+- **搜索**。树顶部一个输入框，按标题过滤；匹配到的是会话时，它上面的分支整条留下并自动展开——
+  只筛顶层会把「文件夹名不匹配但里面有命中」的会话一起藏掉。
+- **会话行的置顶与归档**。宿主自己的会话行尾部就有这两枚，侧栏照抄同一套宿主写：`POST /sessions/:id/pin|unpin`、
+  `POST /sessions/:id/archive|unarchive`（`src/routes/sessions.js`），写完重读 `/bootstrap`，行上的
+  `session.pinned` / `session.archived` 跟着换。置顶是**排序**不是搬家：行留在自己的容器里，只在同容器内
+  排到最前（先比 `pinned`，再比活动时间）；静止时行尾显示一枚主题色小图钉，占的是时间那一格，悬停让给按钮。
+  三枚按钮的次序照宿主的排法：三个点（宿主自己的 `contextMenu.button` 槽）、归档、置顶，静止时都藏在悬停里；
+  每个都是一个 22px 的方格子（`padding:0;line-height:0;display:grid;place-items:center`，图标 `display:block`），
+  因为宿主的菜单按钮自带 UA 内边距，混排时三个图标不在一条中线上。
+  归档把行留在侧栏并压到 55% 不透明度：侧栏没有面板的「显示已归档」开关，一枚撤不回来的按钮只会把用户
+  逼回面板，所以同一个按钮在归档行上变成「取消归档」。
+- **快捷方式行**。引用行是宿主树里 `kind: "shortcut"` 的节点（`src/domain/shortcuts.js`，
+  形状 `{ id, kind, targetId, parent, label? }`；宿主随行附一个 `ref`，指向解析好的目标树节点 id）。侧栏早先
+  直接画 `node.name ?? id`，于是每一行都显示裸的 `s-…`，图标也落到 `glyphOf("shortcut")` 的默认文件夹上。
+  现在名称与图标都过面板那两份解析器（`src/client/08-presentation-and-status.js` 的 `nodeLabel` / `iconOfNode`）：
+  名称取目标的当前名字（目标改名，引用跟着变；目标没了才显示 失效的快捷方式），图标穿目标的字形（会话 = chat、
+  工作区 = monitor、文件夹 = folder），名字后面贴一枚 快捷方式 小标签说清这是指针。会话的引用没有树节点可问，
+  `nodeLabel` 的第三个参数 `sessionOf` 补上这一步。点击按种类分流：会话引用直接
+  `uiWorkspace.openSession(targetId)` 打开目标会话；文件夹 / 工作区引用跳到真正的目录（`revealNode`）——
+  目标自己有行，在引用下面再摊一份同一棵子树就是重复。引用行也不画展开箭头：宿主把目标的会话数镜像到
+  `counts` 上（`src/domain/tree.js`），`count > 0` 曾让每个容器引用都顶着一个箭头，按下去却没有东西可展。
+  `revealNode` 沿 `node.parent` 把祖先逐层展开、再展开目标自己，然后在列表里滚进视野并闪一下主题色
+  （`.is-flash`）：否则「跳过去了」和「点坏了」在屏幕上没有区别。
+- **跟着宿主实时刷新**。侧栏和面板读同一条 `sessions-changed` 流（`subscribeLiveUpdates`）：
+  会话新建 / 改名 / 结束 / 被另一个窗口删掉时面板会重载，侧栏现在也重载，不用再按 刷新。300ms 去抖把
+  一轮批次收成一次读取（`refresh` 标志单向粘性：窗口内任一事件要求走日志，这一次就读 `?refresh=1`）；
+  `liveAnswer` 判为 `cosmetic` 的（只有运行集合变了）就地用 `withRunning` 重打 `running`，不重载。
+  `visibilitychange` / `focus` 时补一次——窗口被重新看到时不能停在上次事件的答案上。此前侧栏只在挂载时
+  读一次 `/bootstrap`、写完自己 `load(true)`，所以宿主里新开的会话要手点刷新才出现。
+- **视图菜单**。宿主「工作区」header 上那枚漏斗菜单问两件事：分组方式（按工作区 / 按工作区树 / 单列表）
+  与筛选会话（隐藏已归档 / 全部对话 / 仅显示已归档）。树接管了那个 header，这两问就得在这里答，于是
+  刷新按钮的位置换成漏斗按钮，摊开的菜单照宿主分成 分组方式 与 筛选会话 两段，每段在右边的答案上打勾
+  （勾用主题色，空位留 ⋯ 的宽度，两段才不歪）。能落地的分组只有 按会话树 ↔ 单列表 两档：按工作区就是
+  宿主自己的列表，也就是隔壁那枚「回到原生侧边栏」；归档三档照抄宿主。选择存 `shell.sidebar.layout` /
+  `shell.sidebar.archive`（`src/domain/settings.js` 的 `SIDEBAR_LAYOUTS` / `SIDEBAR_ARCHIVE_FILTERS`，
+  默认 `tree` + `hide`），写入时三个字段一起发：存储层整组替换，只发一个会把另外两个打回默认。
+  单列表是扁平的，置顶在前、按最近活动排；归档筛选在行生成处生效，容器计数跟着重算——宿主算的 `counts`
+  把归档会话也算进去，不重算就会出现「写着 4、只画了两行」。刷新按钮让出这个位置，是因为实时刷新已经
+  接管了它。
 
 ## 6. 数据流
 

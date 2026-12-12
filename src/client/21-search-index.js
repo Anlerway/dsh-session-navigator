@@ -580,6 +580,12 @@
               entryPhysics.set(result.settings?.shell?.entry?.physics);
               entryStyle.set(result.settings?.shell?.entry?.style);
               entryMode.readAt = Date.now();
+              // 侧边栏 — the swap is a slot registration, and the register lives
+              // in the footer's store: without this push the rail would keep the
+              // old browser until the next boot.
+              sidebarMode.set(result.settings?.shell?.sidebar?.mode);
+              sidebarMode.setEntry(result.settings?.shell?.sidebar?.entry !== false);
+              sidebarMode.readAt = Date.now();
               // 界面语言 — every label on this page comes from T(), so taking the
               // saved choice here repaints the page in place, before the reply
               // even finishes the state update.
@@ -817,7 +823,7 @@
         // the strip above the conversation and the rows in DSH's session menu.
         // 面板入口 (入口位置) stays in 打开方式 beside 默认打开方式, because it
         // decides where a launch starts rather than what the chrome shows.
-        h(FeatureGroup, { t, header: shell.header, menu: shell.menu, saving, save }),
+        h(FeatureGroup, { t, header: shell.header, menu: shell.menu, sidebar: shell.sidebar, saving, save }),
 
         // 列表 — the two switches the 更多 menu also toggles. They live here as
         // the full explanation; the menu is a shortcut to the same document.
