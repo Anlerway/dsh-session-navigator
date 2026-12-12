@@ -232,10 +232,17 @@
   };
 
   // ── Slots ────────────────────────────────────────────────────────────────
-  // DSH renders slots; here the only slot that matters is the panel's own entry
-  // point, and registering it is enough — the shim renders it once, below.
-  /** @type {Map<string, { spec: any, Component: any }>} */
+  // DSH renders every component land on a slot, in `order`; the shim does the
+  // same. It used to keep one entry per name — the last one to register — and
+  // that is exactly how the window went black: the panel's own entry point
+  // (order 40) was replaced by the sidebar-header seat (order 41), which draws
+  // nothing when there is no host header to portal into. #root then held an
+  // empty React tree and nothing complained.
+  /** @type {Map<string, { spec: any, Component: any }[]>} */
   const slotRegistry = new Map();
+
+  /** The one slot this window renders: the panel's entry point. */
+  const ENTRY_SLOT = "sidebar.footer.action";
 
   const slots = {
     inject(_name, factory) {
@@ -250,8 +257,19 @@
     register(spec, Component) {
       const name = spec && typeof spec.name === "string" ? spec.name : "";
       if (!name || typeof Component !== "function") return () => {};
-      slotRegistry.set(name, { spec, Component });
-      return () => slotRegistry.delete(name);
+      const entry = { spec, Component };
+      const list = slotRegistry.get(name);
+      if (list) list.push(entry);
+      else slotRegistry.set(name, [entry]);
+      // Disposing one registration leaves the others in place, the way DSH's
+      // slot engine does; only the last one out clears the name.
+      return () => {
+        const current = slotRegistry.get(name);
+        if (!current) return;
+        const next = current.filter((item) => item !== entry);
+        if (next.length) slotRegistry.set(name, next);
+        else slotRegistry.delete(name);
+      };
     },
   };
 
@@ -409,8 +427,13 @@
       throw error;
     }
 
-    const entry = slotRegistry.get("sidebar.footer.action");
-    if (!entry) {
+    // `order` decides the paint order, as it does in DSH. Every registration
+    // on the slot is rendered: the panel's entry draws the explorer, and the
+    // others (the header seat, which has no header here) draw nothing.
+    const entries = (slotRegistry.get(ENTRY_SLOT) ?? [])
+      .slice()
+      .sort((a, b) => Number(a.spec?.order ?? 0) - Number(b.spec?.order ?? 0));
+    if (!entries.length) {
       note(L("面板没有注册入口。", "The panel registered no entry point."));
       warn("no sidebar.footer.action slot was registered");
       return;
@@ -423,7 +446,18 @@
     }
 
     try {
-      ReactDOM.createRoot(container).render(React.createElement(entry.Component, { t: translate }));
+      ReactDOM.createRoot(container).render(
+        React.createElement(
+          React.Fragment,
+          null,
+          entries.map((item, index) =>
+            React.createElement(item.Component, {
+              key: item.spec?.id ?? index,
+              t: translate,
+            }),
+          ),
+        ),
+      );
     } catch (error) {
       note(L("面板渲染失败。", "The panel failed to render."));
       warn("render failed", error);

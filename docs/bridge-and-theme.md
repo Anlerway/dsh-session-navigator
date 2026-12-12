@@ -241,7 +241,11 @@ shim 四样全给：
 | `document.body` + `createPortal` | 窗口自己的 document |
 
 因为面板是通过 portal 渲染进 `document.body` 的（`getOverlayRoot`），这在任何 document 里都能工作，
-所以窗口只需要渲染一次 footer-action 槽位、把 panel store 打开就行。
+所以窗口只要把 panel store 打开就行。但它**必须把 `sidebar.footer.action` 上的每条注册都画出来**：
+槽位注册表是「一个名字 → 一串条目」，同名的后注册者追加、不顶替（`register()` 往数组里 push，
+dispose 只摘掉自己那条），渲染时按 `spec.order` 升序铺进同一个 Fragment。面板本体（order 40）与树状
+侧边栏的座位（order 41，只在 `mode: "tree"` 时注册）都挂在这个槽上，座位在没有宿主 header 时自己画
+null——若只画第一条，切到树状侧边栏的窗口就只剩一片底色。
 
 shim **故意不做**两件事：不上报主题（见上），不订阅命令桥（窗口只向 host 请求导航，
 执行由 DSH 页面里的面板完成）。

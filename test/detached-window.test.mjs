@@ -104,9 +104,16 @@ function harness(options = {}) {
     createElementNS: (_namespace, tag) => element(tag),
   };
 
+  // Children live in props, as they do in React — the shim renders one Fragment
+  // over every slot registration, and the tests read that tree the React way.
   const React = {
     Fragment: "fragment",
-    createElement: (type, props, ...children) => ({ type, props, children }),
+    createElement: (type, props, ...children) => {
+      const merged = { ...(props ?? {}) };
+      if (children.length === 1) merged.children = children[0];
+      else if (children.length > 1) merged.children = children;
+      return { type, props: merged };
+    },
   };
   const ReactDOM = {
     createPortal: (element) => element,
@@ -173,8 +180,22 @@ function fakeModule(options = {}) {
       state.ctx = ctx;
       if (options.dictionary) ctx.locale.register("session-navigator", options.dictionary);
       ctx.slots.inject("sidebar.footer.action", () =>
-        ctx.slots.register({ name: "sidebar.footer.action", id: "session-navigator-footer" }, Component),
+        ctx.slots.register(
+          { name: "sidebar.footer.action", id: "session-navigator-footer", order: 40 },
+          Component,
+        ),
       );
+      if (options.late) {
+        // The real client does this: the tree sidebar adds a second registration
+        // on the same slot — the seat its header button portals into, which draws
+        // nothing when there is no host header to sit in.
+        ctx.slots.inject("sidebar.footer.action", () =>
+          ctx.slots.register(
+            { name: "sidebar.footer.action", id: "session-navigator-header-seat", order: options.lateOrder ?? 41 },
+            options.late,
+          ),
+        );
+      }
     },
     panelStore: store,
   };
@@ -196,6 +217,17 @@ function load(module, ctx) {
     },
   });
   return module;
+}
+
+/**
+ * The first component the shim painted — the panel's own slot entry — with the
+ * props it was given. The window renders one Fragment over every registration,
+ * so the panel is its first child, not the root element itself.
+ *
+ * @param {ReturnType<typeof harness>} ctx
+ */
+function panelOf(ctx) {
+  return ctx.rendered[0].element.props.children[0];
 }
 
 // ── the page ──────────────────────────────────────────────────────────────
@@ -284,9 +316,37 @@ test("booting renders the panel's own slot and opens it", () => {
 
   assert.equal(ctx.rendered.length, 1, "rendered once");
   assert.equal(ctx.rendered[0].container, ctx.root, "into #root");
-  assert.equal(ctx.rendered[0].element.type, module.Component, "the registered slot component");
+  const tree = ctx.rendered[0].element;
+  assert.equal(tree.type, ctx.React.Fragment, "one tree holding every registration");
+  assert.equal(tree.props.children.length, 1, "one registration, one child");
+  assert.equal(tree.props.children[0].type, module.Component, "the registered slot component");
   // The panel is an overlay in DSH; here it is the whole window, so it is open.
   assert.equal(module.store.getSnapshot(), true);
+});
+
+test("a second registration on the slot cannot displace the panel", () => {
+  // The window went black this way once: the slot engine kept one entry per
+  // name, so the late, drawing-nothing seat replaced the panel's own entry and
+  // #root held an empty tree. DSH renders every registration; so does this.
+  const ctx = harness();
+  const seat = function HeaderSeat() {
+    return null;
+  };
+  const module = load(fakeModule({ late: seat }), ctx);
+  const children = ctx.rendered[0].element.props.children;
+  assert.equal(children.length, 2, "both registrations render");
+  assert.equal(children[0].type, module.Component, "the panel's entry keeps its place");
+  assert.equal(children[1].type, seat, "the seat renders after it");
+});
+
+test("the window paints a slot in the order the registrations asked for", () => {
+  const ctx = harness();
+  const first = function First() {
+    return null;
+  };
+  const module = load(fakeModule({ late: first, lateOrder: 10 }), ctx);
+  const children = ctx.rendered[0].element.props.children;
+  assert.deepEqual(children.map((child) => child.type), [first, module.Component]);
 });
 
 test("the window translates with the dictionary the module registers", () => {
@@ -298,7 +358,7 @@ test("the window translates with the dictionary the module registers", () => {
     ctx,
   );
 
-  const t = ctx.rendered[0].element.props.t;
+  const t = panelOf(ctx).props.t;
   assert.equal(t("footerLabel"), "会话资源管理器");
   assert.equal(t("count", { n: 3 }), "3 个会话");
   // An unknown key is its own name rather than "undefined" on screen.
@@ -446,6 +506,7 @@ test("a window without the bridge stays a plain page", () => {
 
   assert.equal(caption(ctx), null, "no bridge, no buttons to point at nothing");
   assert.equal(ctx.rendered.length, 1, "and the panel still rendered");
+  assert.ok(panelOf(ctx), "with the panel itself as its first entry");
 });
 
 // ── navigation and theme ──────────────────────────────────────────────────
@@ -513,7 +574,7 @@ test("the window draws in the language the Host asked for", () => {
   const ctx = harness({ lang: "en" });
   const module = load(fakeModule({ dictionary: DICTIONARIES }), ctx);
 
-  const t = ctx.rendered[0].element.props.t;
+  const t = panelOf(ctx).props.t;
   assert.equal(module.ctx.locale.language(), "en", "the platform reports English");
   assert.equal(module.ctx.locale.current(), "en");
   assert.equal(t("langCode"), "en", "which is how the panel itself finds out");
@@ -529,7 +590,7 @@ test("without a language in the URL the window is 中文", () => {
   const ctx = harness();
   const module = load(fakeModule({ dictionary: DICTIONARIES }), ctx);
 
-  const t = ctx.rendered[0].element.props.t;
+  const t = panelOf(ctx).props.t;
   assert.equal(module.ctx.locale.language(), "zh");
   assert.equal(t("footerLabel"), "会话资源管理器");
   assert.equal(ctx.bootTitle.textContent, "会话资源管理器", "the boot card is left alone");

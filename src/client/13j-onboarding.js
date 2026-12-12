@@ -147,7 +147,7 @@
         h(
           "div",
           { className: "se-guide-art-legend" },
-          h("span", { className: "se-guide-art-item" }, dot(1), h("span", null, T("「工作区」标题行右侧的按钮：点一下就在原生列表和文件夹树之间切换"))),
+          h("span", { className: "se-guide-art-item" }, dot(1), h("span", null, T("「工作区」标题行右侧的按钮：点击即可原生列表和文件夹树之间切换"))),
         ),
       );
     }
@@ -530,7 +530,7 @@
         return h(
           "div",
           null,
-          head(T("透明校正"), T("如果你用 DSH 插件的透明效果（窗口透明或玻璃背景），请把插件弹窗背后的遮罩拉满，否则浮窗模式下文字会难以辨认")),
+          head(T("透明校正"), T("如果你用 DSH 插件的透明效果（透明窗口或液态玻璃主题），请把插件弹窗背后的遮罩拉满，否则浮窗模式下文字会难以辨认")),
           h(GuideScene, { step, picked }),
           h(
             "div",
