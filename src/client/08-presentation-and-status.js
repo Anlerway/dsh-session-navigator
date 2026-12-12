@@ -350,7 +350,7 @@
     function useDshSessionStatus() {
       const source = () => {
         try {
-          return serviceOf("uiSession")?.sessionStatus ?? null;
+          return serviceProperty("uiSession", "sessionStatus");
         } catch {
           return null;
         }

@@ -352,7 +352,7 @@
         }
         if (await waitForSettings()) return true;
       }
-      const registry = serviceOf("shortcuts")?.registry;
+      const registry = serviceProperty("shortcuts", "registry");
       if (registry && typeof registry.invoke === "function") {
         try {
           registry.invoke("settings.open", {
@@ -386,7 +386,11 @@
      */
     function windowHost() {
       const bridge = serviceOf("hostBridge");
-      return bridge && typeof bridge.request === "function" ? bridge : null;
+      // `bridge.request` is read through the guard: 0.3.0 throws on any property
+      // of a service the plugin did not inject, and `hostBridge` is one of the
+      // ones only the detached window has — so it must be probed, not declared.
+      const request = serviceProperty("hostBridge", "request");
+      return bridge && typeof request === "function" ? bridge : null;
     }
 
     /**
@@ -402,7 +406,15 @@
      */
     function shimHooks() {
       const hooks = serviceOf("shimHooks") ?? globalThis.__seShimHooks ?? null;
-      return hooks && typeof hooks === "object" ? hooks : null;
+      if (!hooks || typeof hooks !== "object") return null;
+      try {
+        // A 0.3.0 guard handle is an object too, and `typeof` alone would let it
+        // through; the two members this module calls are the real question.
+        const usable = typeof hooks.applyTheme === "function" || typeof hooks.setLang === "function";
+        return usable ? hooks : null;
+      } catch {
+        return null;
+      }
     }
 
     /**

@@ -120,6 +120,30 @@
       }
     }
 
+    /**
+     * One property of an optional client service, or `null`.
+     *
+     * DSH 0.3.0 hands `ctx.get(name)` back as a guarded handle: reading a
+     * property of a service the plugin did not list in `exports.inject` throws
+     * `cannot get property "…" without inject`. The panel asks for these handles
+     * on purpose — they are optional, and the detached window has none — so the
+     * read has to fail quietly instead of taking `apply()` down with it.
+     */
+    function serviceProperty(name, key) {
+      let service = null;
+      try {
+        service = serviceOf(name);
+      } catch {
+        return null;
+      }
+      if (!service) return null;
+      try {
+        return service[key] ?? null;
+      } catch {
+        return null;
+      }
+    }
+
     function SetRow({ label, hint, children, stack }) {
       return h(
         "div",

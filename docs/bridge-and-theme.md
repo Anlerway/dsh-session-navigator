@@ -304,7 +304,7 @@ kind 先 `reader.invalidate()`（否则重读还在 1.5 秒的 header 缓存里�
 发布只有一个入口 `publishStatusSnapshot(rows)`：快照没变就不发（总线只有 64 个位置、30 秒
 寿命，一次重绘不该把真正的命令挤出去），而跨进程那一条只在 `!windowHost()` 时发。订阅点有两处——
 `useDshSessionStatus` 的 effect（面板挂着时）和 `apply()` 里的一个 effect（读
-`serviceOf("uiSession")?.sessionStatus`，服务晚到就 `hostCtx.inject` 等它）。后者是**独立弹窗**
+`serviceProperty("uiSession", "sessionStatus")`，服务晚到就 `hostCtx.inject` 等它；0.2.x 之外还要挡 0.3.0 的守卫句柄，属性读只能走这个读取器）。后者是**独立弹窗**
 模式下唯一能发布的地方：那里根本没有面板组件挂载过。
 
 窗口那一侧两条路一起走，因为它们的失效方式不一样。一条是节拍：它在 `apply()` 里起一个定时器，

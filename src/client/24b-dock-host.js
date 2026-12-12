@@ -93,8 +93,11 @@
      *
      * Both services come through `serviceOf`, which answers null instead of
      * throwing when a service is declared but not activated (an older DSH, or a
-     * build without the right sidebar at all). Anything else here is a host that
-     * does not have the tab API, and the answer to that is the same null.
+     * build without the right sidebar at all). The two methods are read through
+     * `serviceProperty`: on DSH 0.3.0 an undeclared service arrives as a guard
+     * whose property read throws 「cannot get property "…" without inject」, and a
+     * `typeof tabs.register` here would take `apply()` down with it. Anything
+     * else is a host without the tab API, and the answer to that is the same null.
      *
      * @returns {typeof dockSeat}
      */
@@ -103,10 +106,12 @@
       if (!ctx) return null;
       const tabs = serviceOf("sidebarRightTabs");
       const right = serviceOf("sidebarRight");
-      if (!tabs || typeof tabs.register !== "function") return null;
-      if (!right || typeof right.openTab !== "function") return null;
+      const registerTab = serviceProperty("sidebarRightTabs", "register");
+      const openTab = serviceProperty("sidebarRight", "openTab");
+      if (!tabs || typeof registerTab !== "function") return null;
+      if (!right || typeof openTab !== "function") return null;
       try {
-        const offType = tabs.register({
+        const offType = registerTab.call(tabs, {
           id: DOCK_TYPE_ID,
           kind: DOCK_KIND,
           // A visited body stays mounted through hiding and Session changes:
@@ -120,7 +125,7 @@
           name: "sidebar.right.pane.tab",
           key: DOCK_TYPE_ID,
         }, DockBody);
-        dockSeat = { right, tabs, offType, offBody };
+        dockSeat = { right, tabs, openTab, offType, offBody };
         return dockSeat;
       } catch {
         // A host that answers the shape but refuses the registration is treated
@@ -221,7 +226,7 @@
       }
       try {
         // One tab per kind in each pane: a second press reveals the same one.
-        seat.right.openTab(DOCK_KIND);
+        seat.openTab.call(seat.right, DOCK_KIND);
       } catch (error) {
         // No Session on screen is the ordinary refusal: the column belongs to a
         // conversation, so there is nothing to dock beside yet.

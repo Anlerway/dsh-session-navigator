@@ -115,9 +115,10 @@
       if (removed.length > 0 && applyDshRemovals(removed)) return;
       const pull = async () => {
         const sessions = serviceOf("sessions");
+        const refresh = serviceProperty("sessions", "refresh");
         // A rejected pull is DSH's own business (offline transport, superseded
         // generation); the write the caller asked for already landed.
-        await Promise.resolve(typeof sessions?.refresh === "function" ? sessions.refresh() : undefined).catch(() => {});
+        await Promise.resolve(typeof refresh === "function" ? refresh.call(sessions) : undefined).catch(() => {});
       };
       await pull();
       setTimeout(() => {
@@ -153,13 +154,17 @@
     function applyDshRemovals(ids) {
       if (windowHost()) return false;
       const sessions = serviceOf("sessions");
-      if (typeof sessions?.handleSessionRemoved !== "function") return false;
+      // `sessions` is optional, so on 0.3.0 it arrives as a guard: reading the
+      // method on it throws, and `typeof sessions?.x` does not protect us —
+      // `serviceProperty` is the read that answers null instead.
+      const handleSessionRemoved = serviceProperty("sessions", "handleSessionRemoved");
+      if (typeof handleSessionRemoved !== "function") return false;
       const removed = new Set();
       let applied = false;
       for (const id of Array.isArray(ids) ? ids : []) {
         if (typeof id !== "string" || !id) continue;
         try {
-          sessions.handleSessionRemoved(id);
+          handleSessionRemoved.call(sessions, id);
           removed.add(id);
           applied = true;
         } catch {
@@ -244,8 +249,7 @@
      */
     function canRefreshDsh() {
       if (windowHost()) return false;
-      const sessions = serviceOf("sessions");
-      return typeof sessions?.refresh === "function";
+      return typeof serviceProperty("sessions", "refresh") === "function";
     }
 
     /**

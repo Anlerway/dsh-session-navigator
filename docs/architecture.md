@@ -254,7 +254,9 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
 
 ## 5. Client 半体：`apply(ctx)` 注册了什么
 
-`lib/client.js` 的 `apply(ctx)`。`inject = ["slots", "locale", "uiWorkspace"]`。
+`lib/client.js` 的 `apply(ctx)`。`inject = ["slots", "locale", "uiWorkspace", "uiSession"]`。
+
+0.3.0 起宿主会**强制**这份清单：读一个没写进去的服务的属性会抛 `cannot get property "…" without inject`，而那句抛错一旦穿出 `apply()`，整个插件就等于没装（设置页只说「本页面的插件未能完成同步」）。所以进清单的只有四处硬需求，`shortcuts` / `sessions` / `hostBridge` / `sidebarRightTabs` / `sidebarRight` 这些可选服务一律不写——缺一个就会让插件停在 PENDING。它们走 `serviceOf(name)` 取句柄、`serviceProperty(name, key)` 读属性：后者把守卫句柄的那一抛接成 `null`，于是「这版 DSH 没有这个服务」和「服务还在等激活」都只是少一个功能，不是加载失败。`test/service-handle.test.mjs` 把一个「读属性即抛」的 Proxy 当页面递进去，专门盯这条。
 
 **插槽**（order 决定与 DSH 自带条目的相对位置）：
 
@@ -274,7 +276,7 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
   `reveal` / `window-open` / `window-closed` / `changed` / `theme-changed` / `lang-changed`；
 - 词典注册：`ctx.locale.register(NS, LOCALE_TABLES)`，`LOCALE_TABLES` 按语言码装十种语言的 `settings`（见 [i18n.md](i18n.md)）。
 
-**右侧栏**（`src/client/24b-dock-host.js`）以 tab 类型注册，不走插槽：`ctx.sidebarRightTabs.register({ id: "dsh-session-navigator", kind: "session-navigator", keepMounted: true, title })` 定义，`ctx.slots.register({ name: "sidebar.right.pane.tab", key: "dsh-session-navigator" }, DockBody)` 给正文。标题是 thunk（`() => T("会话浏览器")`），正文用宿主注入的 `useTabInfo` 拿到 `tab.actions.close()` 关自己：右侧栏不给正文 tabId，「关掉我」只能从钩子来。`keepMounted: true` 让面板的滚动、选中与导航穿过隐藏和会话切换活下来。右侧栏按会话存放，没有会话时 `openTab` 拒绝，`launchExplorer` 据此退回浮窗并把原因写进 `launchHint`（宿主没有 `sidebarRightTabs` 时同理，0.2.x 就是这种情况）。这两个服务走 `serviceOf` 与 `ctx.inject(["sidebarRightTabs"])` 探测，**不写进** `inject` 列表，老宿主会一直 PENDING。
+**右侧栏**（`src/client/24b-dock-host.js`）以 tab 类型注册，不走插槽：`ctx.sidebarRightTabs.register({ id: "dsh-session-navigator", kind: "session-navigator", keepMounted: true, title })` 定义，`ctx.slots.register({ name: "sidebar.right.pane.tab", key: "dsh-session-navigator" }, DockBody)` 给正文。标题是 thunk（`() => T("会话浏览器")`），正文用宿主注入的 `useTabInfo` 拿到 `tab.actions.close()` 关自己：右侧栏不给正文 tabId，「关掉我」只能从钩子来。`keepMounted: true` 让面板的滚动、选中与导航穿过隐藏和会话切换活下来。右侧栏按会话存放，没有会话时 `openTab` 拒绝，`launchExplorer` 据此退回浮窗并把原因写进 `launchHint`（宿主没有 `sidebarRightTabs` 时同理，0.2.x 就是这种情况）。这两个服务走 `serviceOf` 与 `ctx.inject(["sidebarRightTabs"])` 探测，**不写进** `inject` 列表，老宿主会一直 PENDING；`register` / `openTab` 两个方法用 `serviceProperty` 读再 `call` 回去（守卫句柄上的属性读会抛，见本节开头）。
 
 三种打开方式共用一次关闭：×、Esc、点遮罩、再按一次 `panel.open` 都走 `requestPanelClose(reason)`，docked 先关 tab 再关面板（留下空栏等于没关），浮窗只关面板。`panelStore` 是单例，所以浮窗与 docked 互斥：`DockBody` 挂载时把浮窗遮罩层按下去，卸载时复位。
 

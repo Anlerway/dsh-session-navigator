@@ -915,7 +915,10 @@
         let registry = null;
         for (const name of ["workspaces", "workspaceRegistry"]) {
           const service = serviceOf(name);
-          if (service && typeof service.create === "function") {
+          // Probed, not declared: on 0.3.0 an undeclared service is a guard whose
+          // property read throws, so `typeof service.create` would escape `apply()`.
+          const create = serviceProperty(name, "create");
+          if (service && typeof create === "function") {
             registry = service;
             break;
           }

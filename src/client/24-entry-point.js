@@ -106,7 +106,7 @@
           };
           const adopt = () => {
             if (observable) return true;
-            const source = serviceOf("uiSession")?.sessionStatus ?? null;
+            const source = serviceProperty("uiSession", "sessionStatus");
             if (!source || typeof source.subscribe !== "function") return false;
             observable = source;
             try {
