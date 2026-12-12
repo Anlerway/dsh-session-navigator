@@ -209,6 +209,18 @@ test("a reveal that the shell API refuses falls through to the next opener", asy
   assert.deepEqual(calls, [{ path: liveLog, select: true }]);
 });
 
+test("the reveal script returns instead of exiting, so a warm agent survives it", async () => {
+  // A warm agent calls this script with `&` inside one long-lived PowerShell
+  // session: `exit` there ends that session and every request behind it, so the
+  // early-outs have to `return`.
+  const { WINDOWS_REVEAL_SCRIPT } = await import("../src/host/actions.js");
+  const code = WINDOWS_REVEAL_SCRIPT.split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+  assert.doesNotMatch(code, /\bexit\b/);
+  assert.match(code, /'#R:none#'; return \}/);
+});
+
 test("复制文件夹地址 answers the workspace's directory without touching the OS", async () => {
   const { workspaceDirPath } = await import("../src/host/actions.js");
   const dir = join("C:", "work", "gamma");

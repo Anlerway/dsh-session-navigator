@@ -59,3 +59,13 @@ test("a warmed reveal agent does not keep its parent process alive", { skip: !wi
   assert.equal(result.code, 0, "the warm-up exited with " + result.code + ": " + result.stderr);
   assert.match(result.stdout, /warmed/, "the script did not reach its own last line");
 });
+
+test("one request is one line, and a returned guard leaves the agent alive", { skip: !windows && "reveal-agent.js only spawns on Windows" }, async () => {
+  const { revealWithAgent } = await import("../src/host/reveal-agent.js");
+  // The guard shape the Windows reveal script uses: answer, then `return`. A
+  // second request proves the process is still the same warm one — with `exit`
+  // there the agent would be gone and this would reject.
+  const script = "if ($true) { '#R:behind#'; return }";
+  assert.equal(await revealWithAgent(script, join("C:", "work", "alpha"), ""), "behind");
+  assert.equal(await revealWithAgent(script, join("C:", "work", "beta"), ""), "behind");
+});

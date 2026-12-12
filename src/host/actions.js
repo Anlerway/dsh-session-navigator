@@ -211,10 +211,12 @@ async function openNatively(path, select) {
 
 /** The Windows script that opens the folder, selects the file, brings the window forward and reports whether a window is really there: `explorer.exe /select` returns 1 even when it does nothing, and a spawned process is no evidence a human saw anything. Paths ride in `DSH_REVEAL_DIR`/`DSH_REVEAL_NAME`, never spliced into code. */
 export const WINDOWS_REVEAL_SCRIPT = `
+# "return", never "exit": the warm agent runs this script inside one long-lived session, and "exit"
+# would take that session down with it.
 $ErrorActionPreference = 'SilentlyContinue'
 $dir = $env:DSH_REVEAL_DIR
 $name = $env:DSH_REVEAL_NAME
-if (-not $dir) { '#R:none#'; exit 0 }
+if (-not $dir) { '#R:none#'; return }
 $url = ([uri]$dir).AbsoluteUri
 $shell = New-Object -ComObject Shell.Application
 $win = @($shell.Windows()) | Where-Object { $_.LocationURL -eq $url } | Select-Object -First 1
@@ -227,7 +229,7 @@ if (-not $win) {
     $win = @($shell.Windows()) | Where-Object { $_.LocationURL -eq $url } | Select-Object -First 1
   }
 }
-if (-not $win) { '#R:none#'; exit 0 }
+if (-not $win) { '#R:none#'; return }
 if ($name) {
   $item = $win.Document.ParseName($name)
   if ($item) { $win.Document.SelectItem($item, 1) | Out-Null }
@@ -272,10 +274,14 @@ async function revealOnWindows(target, select) {
   }
   const dir = select ? dirname(target) : target;
   const name = select ? basename(target) : "";
+  // Second choice: the warm agent, already running because opening the panel started it. One
+  // request is one stdin line; `none` means it found no window, every other word means one is on
+  // screen (`focused`/`behind` say whether it reached the front).
   try {
+    const state = await revealWithAgent(WINDOWS_REVEAL_SCRIPT, dir, name);
     return { ok: state !== "none", via: "powershell", detail: state };
   } catch {
-    // Fall through to the one-shot path below.
+    // The agent is gone or wedged; the one-shot path below still works.
   }
   const encoded = Buffer.from(WINDOWS_REVEAL_SCRIPT, "utf16le").toString("base64");
   const result = await new Promise((resolve) => {
