@@ -25,13 +25,19 @@ package.json
 │    └─ - insert: [{ id: session-navigator, name: 'dsh-session-navigator', config: {} }]
 │         → Cordis 按包名 import，取 name / inject / apply
 │           (src/index.js 的 name / inject / apply)
-└─ dsh.client.inject = "@deepseek-ai/dsh-client-ui-slots"
-   dsh.client.platform = "web"
+├─ dsh.client.inject = ["@deepseek-ai/dsh-client-ui-slots",
+│                       "@deepseek-ai/dsh-client-ui-primitives"]
+└─ dsh.client.platform = "web"
      → 渲染进程把 lib/client.js 当作 out-of-tree client 模块执行
 ```
 
 `cordis.patch.yml` 只做**增量 insert**，不覆盖任何已发布的行（补丁会替换目标行的整个
 `config`，覆盖是危险的）。
+
+`lib/client.js` 真正 `require` 的只有 `@deepseek-ai/dsh-client-ui-primitives`（外加宿主的
+`react`），所以它必须出现在 `inject` 里；`…-ui-slots` 是插槽系统的宿主包，本包的 client
+半体建在它的 slot 之上，一并声明。两者在运行时里都写着 `immediately: true`，因此今天少写
+一个也照样能跑——但那是借了别人的加载时机，不是声明。
 
 ## 2. Host 半体：`apply(ctx)` 做了七件事
 
