@@ -2,7 +2,7 @@
 import { deleteWorkspace, renameSession } from "../host/actions.js";
 import { moveSessions } from "../host/move.js";
 import { emptyTrash, purgeSessions, restoreSessions, trashSessions } from "../host/trash.js";
-import { badRequest, trashClosure, withBoundChildren } from "../routes/shared.js";
+import { assertStandalone, badRequest, trashClosure, withBoundChildren } from "../routes/shared.js";
 import { requireIdArray, requireText } from "../validate.js";
 
 export const maintenanceRoutes = {

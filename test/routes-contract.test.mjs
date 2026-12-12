@@ -445,6 +445,18 @@ const BAD_BODIES = [
   { label: "not even an object", text: JSON.stringify("nope") },
 ];
 
+/** Sentences only a broken build produces: a handler that threw instead of refusing. */
+const JS_FAULT = /is not defined|is not a function|not a constructor|Cannot read propert|Cannot set propert|of undefined/;
+
+/**
+ * A refusal has a reason; a JavaScript runtime failure has a stack behind it. The sweep used to accept any 4xx, so a
+ * route that called an identifier it never imported passed as "refused the body" — this is the line that failed then.
+ */
+function assertNotAJsFault(where, answer) {
+  if (answer.json.ok === true) return;
+  assert.doesNotMatch(String(answer.json.error), JS_FAULT, where + ": the handler threw a JavaScript error: " + answer.json.error);
+}
+
 test("every write route answers a body it cannot use in the envelope", async () => {
   const keys = Object.keys(ROUTES).filter((key) => !key.startsWith("GET ") && !NO_PROBE.has(key));
   assert.ok(keys.length >= 50, "only " + keys.length + " write routes were found; the sweep is not seeing the table");
@@ -453,6 +465,7 @@ test("every write route answers a body it cannot use in the envelope", async () 
       const where = key + " [" + body.label + "]";
       const answer = await callRoute(key, { body: body.text });
       assertEnvelope(where, answer);
+      assertNotAJsFault(where, answer);
       if (answer.json.ok === true) {
         assert.ok(
           EMPTY_BODY_IS_A_REQUEST.has(key),
@@ -494,6 +507,7 @@ test("every read route answers a placeholder id without a server fault", async (
       continue;
     }
     assertEnvelope(key, answer);
+    assertNotAJsFault(key, answer);
     assert.ok(answer.status < 500, key + ": status " + answer.status + " for a placeholder id");
   }
 });

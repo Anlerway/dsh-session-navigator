@@ -90,6 +90,7 @@ bad-request`：一个写错的头不该变成"最后写入者赢"。
 | `component-disk-full` | 507 | 磁盘不足 |
 | `disk-full` | 507 | 同上的通用码（写文件时 `ENOSPC`） |
 | `io-error` | 500 | 数据目录读不了（`ENOENT`/`EACCES`/`EIO`… 被翻译成这个，不再冒充 `bad-request`） |
+| `internal-error` | 500 | 代码自己炸了（`ReferenceError`/`TypeError`/`SyntaxError`）：同样是「不再冒充 `bad-request`」，客户端不该被告诉是自己请求写错了 |
 | `move-incomplete` / `move-rollback-failed` | 500 | 跨卷拷贝不完整、回滚没做完——会话**没有**被删，见 `move.js` |
 | `trash-rollback-failed` | 500 | 删除搬完文件后 DSH 拒绝解绑登记，且搬不回去——payload 在回收站里，可以恢复 |
 | `update-unreachable` | 502 | 连不上 GitHub，或答复不是 release JSON（更新检查，见 §4.11） |

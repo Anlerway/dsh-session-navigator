@@ -377,6 +377,11 @@ export const ERROR_CODES = {
     zh: "DSH 没有返回复制出来的会话",
     en: "DSH did not return the forked session",
   },
+  "internal-error": {
+    status: 500,
+    zh: "插件内部出错，不是你的操作有问题",
+    en: "The plugin failed internally; the request itself was fine",
+  },
   "io-error": {
     status: 500,
     zh: "读写数据文件失败，请检查磁盘和权限",

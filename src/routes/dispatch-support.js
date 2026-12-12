@@ -59,11 +59,16 @@ export function assertSameOrigin(req, rawBody = false) {
  * @returns {string} */
 export function errorCodeOf(err) {
   const code = typeof err?.code === "string" ? err.code : "";
-  if (code === "") return "bad-request";
+  // An error the engine itself raised (an identifier nobody imported, a call on `undefined`) is our bug: answering 400
+  // would tell the client its request was malformed and hide the fault behind a message nobody reads.
+  if (code === "") return ENGINE_FAULTS.has(err?.name) ? "internal-error" : "bad-request";
   // A Node errno string is not plugin vocabulary: reporting it as is would call a permissions problem a malformed request, so it is mapped to a code the client knows.
   if (FS_ERROR_CODES.has(code)) return code === "ENOSPC" ? "disk-full" : "io-error";
   return code;
 }
+
+/** Fault names only a broken build produces, never a caller. */
+const ENGINE_FAULTS = new Set(["ReferenceError", "SyntaxError", "TypeError"]);
 
 /** Errnos that mean the file system said no rather than the request was wrong. */
 const FS_ERROR_CODES = new Set([
