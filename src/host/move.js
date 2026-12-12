@@ -84,22 +84,27 @@ function inside(root, target) {
 /**
  * Bring the registry's header index up to date for one session.
  *
- * `attachSession` validates the stored cwd against the workspace path and reads
- * it from that index, which is otherwise cached until a restart. Without this
- * refresh a move would fail its own validation with the *old* cwd.
+ * The index caches each session's header, and for a session that is not live the
+ * host answers from that cache instead of re-reading the log
+ * (workspace/src/index.ts:1019-1035). A move that leaves it behind leaves the
+ * registry naming the old cwd, so `attachSession` (entity.ts:123-163) and the
+ * host's own listings would reject the session it just moved.
  *
  * @param {any} registry
  * @param {any} header
  */
 async function reindex(registry, header) {
-  if (typeof registry.indexHeader === "function") {
-    await registry.indexHeader(header);
-    return;
-  }
-  if (typeof registry.replaceHeaderIndex === "function" && typeof registry.listStoredHeaders === "function") {
-    const headers = await registry.listStoredHeaders();
-    await registry.replaceHeaderIndex([...headers.filter((entry) => entry?.id !== header.id), header]);
-  }
+  // One entry point: the whole list, with every cwd resolved by the host
+  // (workspace/src/index.ts:949). The per-session `indexHeader(header, cwd)`
+  // beside it is private and wants an already-resolved cwd (`cwd.status`,
+  // index.ts:977) that a caller holding a header cannot build; calling it with
+  // the header alone throws inside the host, which is what turned every move into
+  // "move-rollback-failed" — the rollback reindexes through this same function.
+  // A host without the list API is left alone: its cache goes stale there, the
+  // move itself still lands.
+  if (typeof registry.replaceHeaderIndex !== "function" || typeof registry.listStoredHeaders !== "function") return;
+  const headers = await registry.listStoredHeaders();
+  await registry.replaceHeaderIndex([...headers.filter((entry) => entry?.id !== header.id), header]);
 }
 
 /**

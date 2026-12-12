@@ -95,7 +95,6 @@ function fakeRegistry(workspaces) {
   return {
     entities,
     list: () => entities,
-    async indexHeader() {},
     async enqueueOperation(operation) {
       return operation();
     },

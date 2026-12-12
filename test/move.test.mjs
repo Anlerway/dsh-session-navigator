@@ -108,8 +108,17 @@ function fakeRegistry(workspaces) {
     },
     failAttach: false,
     list: () => entities,
-    async indexHeader(header) {
-      this.headers.set(header.id, header);
+    // `indexHeader(header, cwd)` is private in the host and needs a resolved cwd
+    // (`cwd.status`); the plugin has no business calling it. Reaching for it fails
+    // the move here instead of only on a machine whose host is that shape.
+    async indexHeader() {
+      throw new TypeError("indexHeader is private; the list API is the one to call");
+    },
+    async listStoredHeaders() {
+      return [...this.headers.values()];
+    },
+    async replaceHeaderIndex(headers) {
+      this.headers = new Map(headers.map((entry) => [entry.id, entry]));
     },
     async enqueueOperation(operation) {
       return operation();
@@ -263,6 +272,36 @@ test("moving a session rewrites cwd and swaps the registry accounting", async ()
     assert.deepEqual(registry.find("w-source").record.sessionIds, []);
     assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
     assert.equal(registry.headers.get("s1").cwd, targetPath);
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("the registry index is refreshed through the host's list API", async () => {
+  const box = await sandbox();
+  try {
+    const targetPath = join(box.root, "target-workspace");
+    await mkdir(targetPath, { recursive: true });
+    const registry = fakeRegistry([
+      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
+      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
+    ]);
+    // A running host has already indexed this session, so its cache names the old
+    // cwd — and for a session that is not live the host answers from that cache
+    // (workspace/src/index.ts:1025-1026) until it restarts.
+    registry.headers.set("s1", { id: "s1", cwd: "C:\\work\\source" });
+    registry.headers.set("s2", { id: "s2", cwd: "C:\\work\\elsewhere" });
+    const api = apiWith(box.home, registry);
+    await writeSession(box.home, "proj", "s1");
+
+    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
+
+    assert.equal(result.results[0].moved, true);
+    // The double's `indexHeader` throws, so a successful move proves the plugin
+    // never reached for the private per-session call. The replacement list has to
+    // carry the untouched sessions too, or the refresh would erase them.
+    assert.equal(registry.headers.get("s1").cwd, targetPath, "the index follows the payload");
+    assert.equal(registry.headers.get("s2").cwd, "C:\\work\\elsewhere", "other sessions keep their entry");
   } finally {
     await box.cleanup();
   }

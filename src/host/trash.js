@@ -153,28 +153,87 @@ function payloadOf(paths, trashId) {
   }
 }
 
-
+/** The file name a trashed session's projection-cache row travels under. */
+const PROJCACHE_COPY = "session.navigator.projcache.json";
 
 /**
- * Drop DSH's own projection cache record for one session.
+ * Keep DSH's projection cache row for one session inside the payload, then drop
+ * the live one.
  *
- * The cache holds one JSON per session — a fold shortcut the host hydrates from
- * when a client asks about an id. Trashing the payload without dropping its row
- * leaves the host able to answer for a session whose directory is in the bin: the
- * client re-opens a row that resolves to nothing (无效), and a blank session
- * created again under the same id starts from a projection whose payload does not
- * exist. The row is derived data — losing it costs one replay, never a session —
- * so this is best effort and never refuses a delete.
+ * The row is a fold shortcut the host hydrates from when a client asks about an
+ * id: trashing the payload without dropping it leaves the host able to answer
+ * for a session whose directory is in the bin — a row that resolves to nothing
+ * (无效) — and a blank session created again under the same id starts from a
+ * projection whose payload does not exist. That is why it has to go.
+ *
+ * It is also the only place the *name* the user gave a session lives between
+ * restarts: the host folds it from the event log and folds it again only when it
+ * opens the session. Dropping it on delete therefore loses the title, and the
+ * restore brings back a session the panel can only call by its cwd or id — the
+ * bug this fixes. So the row travels with the payload instead.
+ *
+ * Copy first, then drop the original: a crash in between leaves a stale copy,
+ * never a lost row. The copy sits inside the payload directory so a bin entry
+ * stays one self-contained directory — emptying, moving or hand-deleting it
+ * takes the row with it, and DSH's scanner only looks for the log file name, so
+ * the extra file is invisible to it. Best effort throughout: a row that cannot
+ * be read costs one replay and a title until the session is opened, never a
+ * session.
  *
  * @param {any} api
  * @param {string} id
+ * @param {string} payloadDir
  * @returns {Promise<void>}
  */
-async function forgetProjcacheRecord(api, id) {
+async function stashProjcacheRecord(api, id, payloadDir) {
+  const source = join(projcacheDir(dshHomeOf(api)), `${id}.json`);
   try {
-    await rm(join(projcacheDir(dshHomeOf(api)), `${id}.json`), { force: true });
+    await cp(source, join(payloadDir, PROJCACHE_COPY), { force: true });
+  } catch {
+    /* a session DSH never folded has no row to keep */
+  }
+  try {
+    await rm(source, { force: true });
   } catch {
     /* a stale row is a replay, not a failure */
+  }
+}
+
+/**
+ * Put the stashed row back, or drop it when the host already rebuilt one.
+ *
+ * Called right after the payload leaves the bin, because the copy travelled
+ * with it: moving it onto the cache path is also what keeps the session
+ * directory clean. A row the host folded while the session sat in the bin is
+ * newer than the copy and wins; an entry trashed by a version that kept no copy
+ * has none, and its title comes back the next time the session is opened.
+ *
+ * @param {any} api
+ * @param {string} id
+ * @param {string} sessionDir
+ * @returns {Promise<void>}
+ */
+async function restoreProjcacheRecord(api, id, sessionDir) {
+  const copy = join(sessionDir, PROJCACHE_COPY);
+  const target = join(projcacheDir(dshHomeOf(api)), `${id}.json`);
+  try {
+    if (!(await exists(copy))) return;
+    if (await exists(target)) {
+      await rm(copy, { force: true });
+      return;
+    }
+    await mkdir(dirname(target), { recursive: true });
+    try {
+      await rename(copy, target);
+    } catch (err) {
+      // The cache lives under the DSH home like the sessions tree, so a rename is
+      // the normal path; EXDEV means an install that spread them across volumes.
+      if (/** @type {any} */ (err)?.code !== "EXDEV") throw err;
+      await cp(copy, target, { force: true });
+      await rm(copy, { force: true });
+    }
+  } catch {
+    /* a title that returns on the next open, never a failed restore */
   }
 }
 
@@ -379,7 +438,10 @@ export async function trashSessions(api, ids) {
       // same event DSH would have emitted had there been an instance to dispose.
       if (!detachedLive) announceSessionRemoved(api.ctx, id);
       await sweepGhostDir(from);
-      await forgetProjcacheRecord(api, id);
+      // Now that the payload is in the bin for good, the title travels with it:
+      // see stashProjcacheRecord. Every rollback window above is closed, so a row
+      // dropped here is one the restore can still bring back.
+      await stashProjcacheRecord(api, id, to);
 
       await api.documents.trash.mutate((draft) => {
         const stored = draft.entries?.[id];
@@ -489,6 +551,10 @@ export async function restoreSessions(api, ids) {
         throw codedError("target-exists", `${target} already exists`);
       }
       await moveDir(from, target);
+      // The row the delete stashed travelled inside that directory; put it back
+      // before anything that can fail, so a session that comes back keeps the
+      // name the panel had for it.
+      await restoreProjcacheRecord(api, id, target);
 
       // A restore is the inverse of the delete down to the registry: without the
       // attach the session comes back to the panel (which reads the disk) but not

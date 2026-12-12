@@ -14,7 +14,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -150,6 +150,127 @@ test("trashing drops DSH's projection-cache row for that session only", async ()
     assert.deepEqual(result.trashed, ["s1"]);
     assert.equal(existsSync(join(cacheDir, "s1.json")), false, "the deleted session's row goes with it");
     assert.equal(existsSync(join(cacheDir, "s2.json")), true, "a sibling keeps its row");
+  } finally {
+    await box.cleanup();
+  }
+});
+
+/** The file name the delete stashes a projection row under inside the payload. */
+const ROW_COPY = "session.navigator.projcache.json";
+
+/**
+ * Write the row DSH folds for a session — the only place its *title* lives
+ * between restarts (the row panel renders a session name from).
+ *
+ * @param {string} home
+ * @param {string} id
+ * @param {string} title
+ */
+async function writeProjcacheRow(home, id, title) {
+  const dir = join(home, "storages", "session_projcache", "sessions");
+  await mkdir(dir, { recursive: true });
+  const row = { version: 7, record: { rows: { title: { val: title, at: 1_700_000_000_000 } } } };
+  await writeFile(join(dir, id + ".json"), JSON.stringify(row));
+  return row;
+}
+
+test("trashing keeps the session projection row beside the payload", async () => {
+  const box = await sandbox();
+  try {
+    const api = fakeApi({
+      home: box.home,
+      dataDir: box.dataDir,
+      sessions: [{ id: "s1", title: "first", workspaceId: "w1" }],
+    });
+    const row = await writeProjcacheRow(box.home, "s1", "first");
+    const cacheDir = join(box.home, "storages", "session_projcache", "sessions");
+    await writeSession(box.home, "proj", "s1");
+
+    await trashSessions(api, ["s1"]);
+    const entry = (await api.documents.trash.read()).entries.s1;
+    const payload = trashTargetDir(api.paths, entry.trashId);
+    // The live row must go — a row outliving its session is the 无效 ghost — but
+    // it is also the session name, so the copy has to be in the bin with it.
+    assert.equal(existsSync(join(cacheDir, "s1.json")), false);
+    assert.equal(await readFile(join(payload, ROW_COPY), "utf8"), JSON.stringify(row));
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("restoring puts the session name back, not just its bytes", async () => {
+  const box = await sandbox();
+  try {
+    const api = fakeApi({
+      home: box.home,
+      dataDir: box.dataDir,
+      sessions: [{ id: "s1", title: "first", workspaceId: "w1" }],
+    });
+    const row = await writeProjcacheRow(box.home, "s1", "first");
+    const dir = await writeSession(box.home, "proj", "s1");
+
+    await trashSessions(api, ["s1"]);
+    const result = await restoreSessions(api, ["s1"]);
+    assert.deepEqual(result.restored, ["s1"]);
+
+    const cacheDir = join(box.home, "storages", "session_projcache", "sessions");
+    const restored = JSON.parse(await readFile(join(cacheDir, "s1.json"), "utf8"));
+    assert.deepEqual(restored, row, "the folded title the panel showed comes back");
+    assert.deepEqual(await readdir(dir), [LOG], "the copy does not stay in the session directory");
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("a row DSH folded while the session sat in the bin wins over the copy", async () => {
+  const box = await sandbox();
+  try {
+    const api = fakeApi({
+      home: box.home,
+      dataDir: box.dataDir,
+      sessions: [{ id: "s1", title: "first", workspaceId: "w1" }],
+    });
+    await writeProjcacheRow(box.home, "s1", "first");
+    const dir = await writeSession(box.home, "proj", "s1");
+
+    await trashSessions(api, ["s1"]);
+    // A host that folds the session again for any reason writes a fresher row
+    // than the copy we kept; that one is the truth about the session.
+    const fresh = await writeProjcacheRow(box.home, "s1", "rebuilt");
+
+    await restoreSessions(api, ["s1"]);
+    const cacheDir = join(box.home, "storages", "session_projcache", "sessions");
+    assert.deepEqual(JSON.parse(await readFile(join(cacheDir, "s1.json"), "utf8")), fresh);
+    assert.deepEqual(await readdir(dir), [LOG]);
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("an entry trashed without a kept row still restores", async () => {
+  const box = await sandbox();
+  try {
+    const api = fakeApi({
+      home: box.home,
+      dataDir: box.dataDir,
+      sessions: [{ id: "s1", title: "first", workspaceId: "w1" }],
+    });
+    const dir = await writeSession(box.home, "proj", "s1");
+
+    // An entry from a version that moved the payload but kept no row: the
+    // restore must not care, and the name returns when DSH opens the session.
+    await trashSessions(api, ["s1"]);
+    const entry = (await api.documents.trash.read()).entries.s1;
+    await rm(join(trashTargetDir(api.paths, entry.trashId), ROW_COPY), { force: true });
+
+    const result = await restoreSessions(api, ["s1"]);
+    assert.deepEqual(result.restored, ["s1"]);
+    assert.equal(existsSync(join(dir, LOG)), true);
+    assert.deepEqual(await readdir(dir), [LOG]);
+    assert.equal(
+      existsSync(join(box.home, "storages", "session_projcache", "sessions", "s1.json")),
+      false,
+    );
   } finally {
     await box.cleanup();
   }
