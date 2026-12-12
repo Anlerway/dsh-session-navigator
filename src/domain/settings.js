@@ -104,12 +104,17 @@ export const CUSTOM_FILE = /^wallpaper\.[a-z0-9]{2,5}$/;
  *
  *   panel    — 浮窗: the in-page overlay, no extra process, always available.
  *   detached — 独立弹窗: the Electron window, which needs the Electron component.
+ *   docked   — 右侧栏: a tab in DSH's own right sidebar, so the explorer stands
+ *              beside the conversation instead of over it. It needs a host that
+ *              ships the right sidebar; a launch on any other host falls back to
+ *              浮窗 and says so.
  *
  * 浮窗 is the default because it cannot fail: the detached window needs a
- * component that may not be installed, and a launch that lands nowhere is the
- * worst answer for a button that looks ready.
+ * component that may not be installed, the right sidebar does not exist on every
+ * DSH release, and a launch that lands nowhere is the worst answer for a button
+ * that looks ready.
  */
-export const OPEN_MODES = Object.freeze(["panel", "detached"]);
+export const OPEN_MODES = Object.freeze(["panel", "detached", "docked"]);
 
 /**
  * How the five buttons in DSH's conversation header are labelled.

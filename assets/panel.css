@@ -119,6 +119,40 @@
 .se-shell[data-sizing="percent"][data-size="p85"]{--se-w:85vw;--se-h:85vh}
 .se-shell[data-sizing="percent"][data-size="p100"]{--se-w:100vw;--se-h:100vh}
 
+/* 右侧栏. In docked mode the panel is drawn inside a pane DSH owns. The pane
+   already gives it a box and a stacking context, so the window-level framing
+   below (fixed placement, centring, the app-chrome clearance cap, the shadow) is
+   wrong there and is switched off here instead of being re-implemented as a
+   second shell. The border and radius go too: the pane clips, and a second edge
+   inside it would read as a frame drawn twice. Presets do not apply either — a
+   dock fills its pane by definition, which is also why Panel writes neither
+   data-size nor data-sizing in this mode. */
+.se-shell.se-dock{
+  position: relative;
+  inset: auto;
+  margin: 0;
+  z-index: auto;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* The element a docked panel is drawn into — DSH's tab body, or the container a
+   companion plugin handed to mountPanel. The explorer's 100% needs a parent that
+   has a size, and this is that parent. */
+.se-dock{
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 右侧栏: the host already draws a title row with its own close button, so a
+   second × two rows below it reads as a mistake. 独立窗口 stays — detaching is
+   still something you do from a docked panel. */
+.se-shell.se-dock .wbtn.close{display:none}
+
 /* 最大化. The panel is already a fixed layer, so maximising is "fill the
    viewport with a small breathing margin", not a separate window (that is P6's
    独立窗口). The rule comes after the presets so it wins over the size
@@ -202,10 +236,10 @@
 .se-shell .search:focus-within{border-color:var(--sm-accent)}
 .se-shell .search input{flex:1;min-width:0;border:0;background:transparent;color:var(--sm-text);font:inherit;font-size:12.5px;outline:none;}
 .se-shell .search input::placeholder{color:var(--sm-text-3)}
-.se-shell .body{flex:1;min-height:0;display:flex;position:relative}
+.se-shell .body{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
 .se-shell .pane-tree{flex:0 0 260px;width:260px;min-width:200px;max-width:360px; display:flex;flex-direction:column;overflow:auto;padding:8px 10px 12px; border-right:1px solid var(--sm-border-soft);}
 .se-shell .pane-list{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-.se-shell .pane-detail{flex:0 0 320px;width:320px;display:flex;flex-direction:column;overflow:auto; border-left:1px solid var(--sm-border-soft); background:color-mix(in oklab, var(--sm-text) 2.5%, transparent);}
+.se-shell .pane-detail{flex:0 0 var(--detail-width,320px);width:var(--detail-width,320px);min-width:0;display:flex;flex-direction:column;overflow:auto; border-left:1px solid var(--sm-border-soft); background:color-mix(in oklab, var(--sm-text) 2.5%, transparent);}
 .se-shell .rsz{flex:0 0 4px;width:4px;cursor:col-resize;background:transparent;position:relative;z-index:3}
 .se-shell .rsz:hover{background:color-mix(in oklab, var(--sm-accent) 45%, transparent)}
 .se-shell .tsep{height:1px;margin:5px 10px;background:var(--sm-border-soft)}
@@ -257,13 +291,13 @@
    col-fill claimed the leftover width, so that empty half still behaved like
    part of the row.
    The sum has to name exactly the columns the row draws: a narrower pane hides
-   some of them (data-cw="mid" drops 状态; "slim" also drops 标签 and 大小), so
-   each mode subtracts its own. --w-name-used carries the 110px floor the name
-   column enforces below, which the drag clamp (64px) can otherwise undercut —
-   the sum must follow the drawn column, not the stored number. */
+   some of them (data-cw="mid" drops 备注 and 状态; "slim" also drops 标签 and
+   大小), so each mode subtracts its own. --w-name-used carries the 110px floor
+   the name column enforces below, which the drag clamp (64px) can otherwise
+   undercut — the sum must follow the drawn column, not the stored number. */
 .se-shell .pane-list{--w-name-used:max(110px, var(--w-name));--list-w:calc(var(--w-check) + var(--w-name-used) + var(--w-tags) + var(--w-note) + var(--w-date) + var(--w-size) + var(--w-status) + 12px);}
-.se-shell .pane-list[data-cw="mid"]{--list-w:calc(var(--w-check) + var(--w-name-used) + var(--w-tags) + var(--w-note) + var(--w-date) + var(--w-size) + 12px)}
-.se-shell .pane-list[data-cw="slim"]{--list-w:calc(var(--w-check) + var(--w-name-used) + var(--w-note) + var(--w-date) + 12px)}
+.se-shell .pane-list[data-cw="mid"]{--list-w:calc(var(--w-check) + var(--w-name-used) + var(--w-tags) + var(--w-date) + var(--w-size) + 12px)}
+.se-shell .pane-list[data-cw="slim"]{--list-w:calc(var(--w-check) + var(--w-name-used) + var(--w-date) + 12px)}
 .se-shell:not([data-view="icons"]) .pane-list .row,
 .se-shell:not([data-view="icons"]) .pane-list .rowph{width:var(--list-w)}
 .se-shell .col-check{flex:0 0 var(--w-check);width:var(--w-check);padding-left:12px}
@@ -288,7 +322,12 @@
 /* While a column is being dragged the whole list shows the resize cursor, so
    the pointer does not flicker back to an arrow when it leaves the strip. */
 .se-shell .pane-list[data-resizing="1"],.se-shell .pane-list[data-resizing="1"] *{cursor:col-resize !important;user-select:none}
-.se-shell .pane-list[data-cw="slim"] .col-tags,.se-shell .pane-list[data-cw="slim"] .col-status,.se-shell .pane-list[data-cw="slim"] .col-size,.se-shell .pane-list[data-cw="mid"] .col-status{display:none}
+.se-shell .pane-list[data-cw="mid"] .col-note{display:none}
+.se-shell .pane-list[data-cw="mid"] .col-status{display:none}
+.se-shell .pane-list[data-cw="slim"] .col-tags{display:none}
+.se-shell .pane-list[data-cw="slim"] .col-note{display:none}
+.se-shell .pane-list[data-cw="slim"] .col-size{display:none}
+.se-shell .pane-list[data-cw="slim"] .col-status{display:none}
 /* The only scrolling surface of the list. overscroll-behavior keeps a flick at
    the end of a long list from dragging the page behind it, and the height is
    never derived from the row count: rows keep their height and the body scrolls
@@ -384,6 +423,12 @@
 .se-shell .dclose{width:26px;height:26px;flex:0 0 26px;display:grid;place-items:center;border-radius:4px; border:0;background:transparent;color:var(--sm-text-3);cursor:pointer;}
 .se-shell .dclose:hover{background:color-mix(in oklab, var(--sm-text) 10%, transparent);color:var(--sm-text)}
 .se-shell[data-bp="wide"] .dclose{display:none}
+/* 列 / 卡片: the mode toggle sits next to 关闭, so it has to survive the rule
+   above — in wide the column needs no close (Esc closes it whole), but switching
+   to a card is exactly what a wide pane wants to offer. */
+.se-shell .dclose.dmode{display:grid}
+.se-shell .pane-detail.det-float .dclose{display:grid}
+.se-shell .dclose.dmode.icon-float{color:var(--sm-text-2)}
 .se-shell .det-body{padding:10px 14px;display:flex;flex-direction:column;gap:2px}
 .se-shell .kv{display:flex;gap:10px;padding:4px 0;font-size:12.5px;align-items:baseline}
 .se-shell .kv .k{flex:0 0 62px;color:var(--sm-text-3);font-size:11.5px}
@@ -557,14 +602,31 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
    the right edge (see data-flip on the menu) it opens to the left instead. */
 .se-shell .ctxmenu[data-flip="1"] .mi.has-sub>.submenu{left:auto;right:100%}
 .se-shell .mi.has-sub:hover{background:color-mix(in oklab, var(--sm-text) 9%, transparent)}
-.se-shell[data-bp="mid"] .pane-detail{position:absolute;right:0;top:0;bottom:0;width:330px;z-index:8; box-shadow:-14px 0 34px rgba(0,0,0,.32); background:color-mix(in oklab, var(--sm-tint) 92%, transparent); backdrop-filter:blur(28px) saturate(1.4); transform:translateX(100%);transition:transform .18s ease;}
-.se-shell[data-bp="mid"] .pane-detail.open{transform:none}
-.se-shell[data-bp="mid"] .rsz-detail{display:none}
-.se-shell[data-bp="mid"] .col-tags{display:none}
+.se-shell[data-bp="mid"] .pane-detail{position:absolute;left:min(calc(var(--nav-width,260px) + 6px), 42%);right:0;top:0;bottom:0;width:auto;max-width:none;z-index:8; box-shadow:-14px 0 34px rgba(0,0,0,.32); background:color-mix(in oklab, var(--sm-tint) 92%, transparent); backdrop-filter:blur(28px) saturate(1.4); transform:translateX(102%);transition:transform .18s ease;}
+/* The drawer is the pane's box for as long as it is one, so the column width
+   rides on --detail-width inline (src/client/12-detail-pane.js) and has to be
+   overridden here rather than re-styled: an inline basis of 320px inside a
+   810px dock is exactly the card that used to sit over the tree. 中档 keeps the
+   list on screen — the drawer covers its right shoulder, not all of it. */
+.se-shell[data-bp="mid"] .pane-detail{right:0;left:auto;width:min(var(--detail-width,320px),62%) !important;min-width:240px;flex-basis:auto !important}
+.se-shell[data-bp="mid"][data-detail="on"] .pane-detail{transform:none}
 .se-shell[data-bp="narrow"] .pane-tree{flex:0 0 196px;width:196px;min-width:196px;padding:8px 8px 12px;}
-.se-shell[data-bp="narrow"] .pane-detail{position:absolute;left:0;right:0;bottom:0;top:auto;height:52%;width:auto;z-index:8; transform:translateY(100%);transition:transform .18s ease; box-shadow:0 -14px 34px rgba(0,0,0,.32); background:color-mix(in oklab, var(--sm-tint) 94%, transparent);}
-.se-shell[data-bp="narrow"] .pane-detail.open{transform:none}
-.se-shell[data-bp="narrow"] .col-tags,.se-shell[data-bp="narrow"] .col-note,.se-shell[data-bp="narrow"] .col-date{display:none}
+.se-shell[data-bp="narrow"] .pane-detail{position:absolute;left:min(calc(var(--nav-width,260px) + 6px), 42%);right:0;bottom:0;top:auto;height:52%;width:auto !important;flex-basis:auto !important;max-width:none;z-index:8; transform:translateY(102%);transition:transform .18s ease; box-shadow:0 -14px 34px rgba(0,0,0,.32); background:color-mix(in oklab, var(--sm-tint) 94%, transparent);}
+.se-shell[data-bp="narrow"][data-detail="on"] .pane-detail{transform:none}
+/* 卡片: the pane floats over the body at its own size. Inline left/top/width/
+   height come from the drag and resize handlers, so everything here only paints
+   the frame — and position:absolute keeps it inside the body, where the
+   handlers' frame math lives. The 102% slide of the drawer above would push it
+   off screen, hence the reset. */
+.se-shell .pane-detail.det-float{position:absolute;flex:none;width:auto;max-width:calc(100% - 24px);max-height:calc(100% - 24px);height:auto;z-index:9;transform:none !important;transition:none; overflow:hidden;border:1px solid var(--sm-border);border-radius:8px;box-shadow:0 18px 48px rgba(0,0,0,.45); background:color-mix(in oklab, var(--sm-tint) 96%, transparent);backdrop-filter:blur(18px) saturate(1.3);}
+.se-shell .pane-detail.det-float .det-head{cursor:grab;user-select:none}
+.se-shell .pane-detail.det-float .det-head:active{cursor:grabbing}
+.se-shell .det-grip{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;z-index:10; background:linear-gradient(135deg, transparent 55%, color-mix(in oklab, var(--sm-accent) 40%, transparent) 55%);border-bottom-right-radius:8px}
+.se-shell .det-grip:hover{background:linear-gradient(135deg, transparent 45%, color-mix(in oklab, var(--sm-accent) 70%, transparent) 45%)}
+.se-shell .det-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.se-shell .pane-detail.det-float .det-head{background:color-mix(in oklab, var(--sm-tint) 96%, transparent);border-bottom-left-radius:8px;border-bottom-right-radius:8px}
+.se-shell .pane-detail.det-float .det-scroll{padding-bottom:4px}
+.se-shell[data-bp="narrow"] .rsz-detail{display:none}
 .se-shell[data-bp="narrow"] .cmdbar .cmd{font-size:0;gap:0;padding:0 8px}
 .se-shell[data-bp="narrow"] .cmdbar .cmd>span[data-i]{display:block}
 .se-shell[data-bp="narrow"] .cmdbar .sep{margin:0 3px}
@@ -737,7 +799,7 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
 .se-shell *{box-sizing: border-box;}
 .se-shell[data-detail="off"] .pane-detail,
 .se-shell[data-detail="off"] .rsz-detail{display:none}
-.se-shell .rsz-detail{flex:0 0 4px;width:4px;cursor:col-resize;background:transparent;position:relative;z-index:3}
+.se-shell .rsz-detail{flex:0 0 6px;width:6px;cursor:col-resize;background:transparent;position:relative;z-index:3}
 .se-shell .rsz-detail:hover{background:color-mix(in oklab, var(--sm-accent) 45%, transparent)}
 
 /* ── sidebar entry ────────────────────────────────────────────────────────
@@ -1189,3 +1251,9 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
 .se-shell .trow:hover .pin,
 .se-shell .row:hover .chk,
 .se-shell .det-head:hover .det-title-edit{transition:none}
+
+/* 抽屉的手柄 (mid): the drawer sits above the row, so its edge handle is
+   positioned against the body — at the drawer's left edge — and above the
+   drawer's z-index. Only when the details are open: a hidden drawer has no edge
+   to grab, and the rule must not out-rank [data-detail="off"]. */
+.se-shell[data-bp="mid"][data-detail="on"] .rsz-detail{display:block;position:absolute;top:0;bottom:0;right:min(var(--detail-width,320px),62%);width:6px;margin-right:-3px;z-index:9}

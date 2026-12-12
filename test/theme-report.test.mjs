@@ -123,9 +123,9 @@ test("before the shell mounts the body palette is read, not the empty root", asy
 
 test("the panel reports again once its shell exists", () => {
   const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
-  const panel = source.slice(source.indexOf("function Panel({ t })"));
+  const panel = source.slice(source.indexOf("function Panel("));
   assert.match(
-    panel.slice(0, 2000),
+    panel.slice(0, 4000),
     /useEffect\(\(\) => \{\n\s+reportTheme\(\);\n\s+\}, \[\]\);/,
     "Panel re-reports the palette on mount",
   );

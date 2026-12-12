@@ -54,7 +54,7 @@
           // Same for 默认打开方式: the settings page can change it while the
           // panel is open, and the next launch must read the new answer.
           const mode = data?.settings?.shell?.open?.mode;
-          if (mode === "panel" || mode === "detached") openMode.mode = mode;
+          openMode.mode = normalizeOpenMode(mode);
           // And 入口位置: a settings write while the panel was closed still
           // has to reach the footer the moment the panel next loads.
           const entry = data?.settings?.shell?.entry?.mode;

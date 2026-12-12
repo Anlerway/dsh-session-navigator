@@ -48,7 +48,12 @@
     }
 
     // ── Panel ──────────────────────────────────────────────────────────────
-    function Panel({ t }) {
+    function Panel({ t, host }) {
+      // 右侧栏 mounts this same tree inside a DSH tab instead of the
+      // viewport-wide overlay: no scrim, no fixed frame, and the pane that holds
+      // the tab is what gives the panel its size. Everything below branches on
+      // this one word, so the two mounts cannot drift into two panels.
+      const docked = host === "dock";
       // Every T() below reads this. A saved 界面语言 outranks DSH's translator;
       // a translator that does not know our namespace answers with the key
       // itself, which normalizes to "" and leaves the panel as it was.
@@ -235,6 +240,21 @@
       const [expandedChildren, setExpandedChildren] = useState(() => new Set());
       const [navWidth, setNavWidth] = useState(Number(stored.navWidth) || 260);
       const [detailWidth, setDetailWidth] = useState(Number(stored.detailWidth) || 320);
+      // 列 or 卡片: docked, the details are the third column and --detail-width
+      // sizes them; floating, the same pane is a card with its own geometry that
+      // the user drags and resizes. A null x/y means "pinned to the corner until
+      // first moved", so the card opens somewhere sensible at any pane size
+      // without measuring the body during the first render.
+      const [detailMode, setDetailMode] = useState(stored.detailMode === "float" ? "float" : "dock");
+      const [detailBox, setDetailBox] = useState(() => {
+        const box = stored.detailBox && typeof stored.detailBox === "object" ? stored.detailBox : null;
+        return {
+          x: Number.isFinite(box?.x) ? box.x : null,
+          y: Number.isFinite(box?.y) ? box.y : null,
+          w: Math.max(280, Number(box?.w) || 420),
+          h: Math.max(220, Number(box?.h) || 480),
+        };
+      });
       const [colWidths, setColWidths] = useState(() => ({
         name: 260, tags: 116, note: 150, updated: 104, size: 74, status: 78,
         ...(stored.colWidths && typeof stored.colWidths === "object" ? stored.colWidths : {}),
@@ -292,8 +312,28 @@
       // the ids it touched.
       const undoStack = useRef([]);
       const [now, setNow] = useState(() => Date.now());
-      const [bp, setBp] = useState("wide");
+      // Laid out by measured width, not by media query: the panel is a surface
+      // whose width is independent of the window it sits in (浮窗, 右侧栏, a
+      // resized pane). The thresholds are not fixed numbers either — 三栏 as
+      // soon as the three panes *fit*, because a fixed 1000px went to a drawer
+      // while the body already had room for tree + list + details, and left the
+      // list buried under it. List keeps 320px before the drawer is deserved.
+      const [shellWidth, setShellWidth] = useState(0);
       const shellRef = useRef(null);
+      const detailRoom = showDetail && detailMode === "dock" ? detailWidth : 0;
+      // 右侧栏 width is the shell's own width, and a tab there spends it on
+      // three columns before it deserves a drawer: 240px of list still shows
+      // names, while 320 kept a 875px tab in 抽屉 that could not be widened at
+      // all (the handle sat under the drawer).
+      const listFloor = host === "dock" ? 240 : 320;
+      const bp =
+        shellWidth <= 0
+          ? "wide"
+          : shellWidth >= navWidth + detailRoom + listFloor + 12
+            ? "wide"
+            : shellWidth >= 560
+              ? "mid"
+              : "narrow";
       const searchRef = useRef(null);
 
       // The feed itself lives in a hook (13b-hook-live-refresh.js): the first
@@ -368,6 +408,11 @@
           showDetail,
           navWidth,
           detailWidth,
+          // 卡片 geometry belongs to the layout, not to the tab: the mode and
+          // the card's box are what the user tuned, and they should come back
+          // with the window they come back in.
+          detailMode,
+          detailBox,
           colWidths,
           expanded: [...expanded],
           foldedBands: [...foldedBands],
@@ -386,7 +431,7 @@
           layoutTimer.current = 0;
           flushLayout();
         }, 150);
-      }, [scope, history, cursor, checked, view, sortKey, sortDir, showDetail, navWidth, detailWidth, colWidths, expanded, foldedBands, filter, searchScopes, tabs, activeTab, componentReady, flushLayout]);
+      }, [scope, history, cursor, checked, view, sortKey, sortDir, showDetail, navWidth, detailWidth, detailMode, detailBox, colWidths, expanded, foldedBands, filter, searchScopes, tabs, activeTab, componentReady, flushLayout]);
 
       // Closing the panel unmounts everything: the last gesture must land before
       // the timer does, or resizing the detail pane and closing straight after
@@ -434,8 +479,7 @@
         const element = shellRef.current;
         if (!element || typeof ResizeObserver === "undefined") return;
         const observer = new ResizeObserver(() => {
-          const width = element.getBoundingClientRect().width;
-          setBp(width >= 1000 ? "wide" : width >= 760 ? "mid" : "narrow");
+          setShellWidth(element.getBoundingClientRect().width);
         });
         observer.observe(element);
         return () => observer.disconnect();
@@ -1034,8 +1078,9 @@
               return;
             }
             // Escape is the user dismissing the panel, and in a window that is
-            // the user dismissing the window.
-            panelStore.set(false, "user");
+            // the user dismissing the window. In 右侧栏 it is the user closing
+            // the tab, which is the same gesture one level out.
+            requestPanelClose("user");
           },
           "panel.search": () => searchRef.current?.focus(),
           // 新建文件夹 makes the folder where the user is standing — the same
@@ -1101,10 +1146,16 @@
         event.preventDefault();
         const startX = event.clientX;
         const startWidth = side === "tree" ? navWidth : detailWidth;
+        // 详情列: capped by the room the list still needs (320) so that dragging
+        // the details wider squeezes the list and stops there, instead of
+        // crossing the three-column threshold and flipping the very pane being
+        // dragged into a drawer.
+        const bodyWidth = event.currentTarget?.parentElement?.getBoundingClientRect().width || 0;
+        const detailCeiling = bodyWidth > 0 ? Math.floor(bodyWidth - navWidth - listFloor - 12) : 520;
         const move = (moveEvent) => {
           const delta = moveEvent.clientX - startX;
           if (side === "tree") setNavWidth(Math.max(180, Math.min(420, startWidth + delta)));
-          else setDetailWidth(Math.max(240, Math.min(520, startWidth - delta)));
+          else setDetailWidth(Math.max(240, Math.min(Math.min(520, detailCeiling), startWidth - delta)));
         };
         const up = () => {
           window.removeEventListener("mousemove", move);
@@ -1113,6 +1164,98 @@
         window.addEventListener("mousemove", move);
         window.addEventListener("mouseup", up);
       }, [navWidth, detailWidth]);
+
+      // 双击归位: a pane dragged past usefulness has no visible way back, and the
+      // stored width survives restarts, so the handle itself answers "put it
+      // back the way it was".
+      const resetPane = useCallback((side) => {
+        if (side === "tree") setNavWidth(260);
+        else setDetailWidth(320);
+      }, []);
+
+      // 详情卡片: the body is the frame. A card dragged past its edge is gone,
+      // and a card wider than the body covers the list it is describing, so both
+      // gestures stay inside it and the size floor keeps the header usable.
+      const frameOf = (element) => {
+        const rect = element?.closest?.(".body")?.getBoundingClientRect?.();
+        return rect && rect.width > 0 ? { width: rect.width, height: rect.height } : null;
+      };
+      const dragDetail = useCallback((event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const frame = frameOf(event.currentTarget);
+        if (!frame) return;
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const start = {
+          x: detailBox.x ?? Math.max(0, frame.width - detailBox.w - 12),
+          y: detailBox.y ?? Math.max(0, frame.height - detailBox.h - 12),
+        };
+        // The card never leaves the body: its own size is the limit, so the
+        // right and bottom edges stop it there instead of letting it slide out
+        // with only a corner on screen.
+        const reachX = Math.max(0, frame.width - detailBox.w);
+        const reachY = Math.max(0, frame.height - detailBox.h);
+        const move = (moveEvent) => {
+          setDetailBox((box) => ({
+            ...box,
+            x: Math.min(Math.max(0, start.x + moveEvent.clientX - startX), reachX),
+            y: Math.min(Math.max(0, start.y + moveEvent.clientY - startY), reachY),
+          }));
+        };
+        const up = () => {
+          window.removeEventListener("mousemove", move);
+          window.removeEventListener("mouseup", up);
+        };
+        window.addEventListener("mousemove", move);
+        window.addEventListener("mouseup", up);
+      }, [detailBox]);
+      const resizeDetailCard = useCallback((event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const frame = frameOf(event.currentTarget);
+        if (!frame) return;
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const startW = detailBox.w;
+        const startH = detailBox.h;
+        const origin = {
+          x: detailBox.x ?? Math.max(0, frame.width - detailBox.w - 12),
+          y: detailBox.y ?? Math.max(0, frame.height - detailBox.h - 12),
+        };
+        const move = (moveEvent) => {
+          setDetailBox({
+            x: origin.x,
+            y: origin.y,
+            w: Math.min(Math.max(280, startW + moveEvent.clientX - startX), Math.max(280, frame.width - origin.x)),
+            h: Math.min(Math.max(220, startH + moveEvent.clientY - startY), Math.max(220, frame.height - origin.y)),
+          });
+        };
+        const up = () => {
+          window.removeEventListener("mousemove", move);
+          window.removeEventListener("mouseup", up);
+        };
+        window.addEventListener("mousemove", move);
+        window.addEventListener("mouseup", up);
+      }, [detailBox]);
+      // 切换: 列 → 卡片 keeps whatever was on screen, and 卡片 → 列 hands the
+      // width back to --detail-width. Both directions force the pane visible:
+      // the toggle is a request to see the details, not to hide them.
+      const toggleDetailMode = useCallback(() => {
+        setShowDetail(true);
+        setDetailMode((mode) => (mode === "float" ? "dock" : "float"));
+      }, [setShowDetail]);
+      const detailCardStyle =
+        detailMode === "float"
+          ? {
+              left: detailBox.x === null ? undefined : `${detailBox.x}px`,
+              top: detailBox.y === null ? undefined : `${detailBox.y}px`,
+              right: detailBox.x === null ? "12px" : undefined,
+              bottom: detailBox.x === null ? "12px" : undefined,
+              width: `${detailBox.w}px`,
+              height: `${detailBox.h}px`,
+            }
+          : null;
 
       // Every confirmation and prompt is a DSH dialog, rendered by one host at
       // the end of the shell. `dialogs.confirm()` resolves false when the user

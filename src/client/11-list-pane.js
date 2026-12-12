@@ -545,6 +545,11 @@
       // 框选: the box the drag paints into.
       const selRectRef = useRef(null);
       const [colMode, setColMode] = useState("full");
+      // 窗格宽度 itself, not just its density: the column widths are dragged
+      // to taste, and the sum of them can outgrow the pane once the panel is
+      // narrower than the window it was laid out in (右侧栏 is the everyday
+      // case). The stored widths stay untouched; only the name column gives way.
+      const [paneWidth, setPaneWidth] = useState(0);
       const hasSelection = checked.size > 0;
       // 可视部分加载: a few thousand sessions is ~58k elements, and the panel
       // rerenders on every keystroke, tick and summary tick. A row outside the
@@ -574,6 +579,7 @@
         const observer = new ResizeObserver(() => {
           const width = element.getBoundingClientRect().width;
           setColMode(width >= 660 ? "full" : width >= 480 ? "mid" : "slim");
+          setPaneWidth(width);
         });
         observer.observe(element);
         return () => observer.disconnect();
@@ -988,8 +994,34 @@
           rows: bandFolded("archived") ? null : rowsOf(archived),
         });
       }
+      // 窗格宽度：列宽是拖出来存的，合计不一定塞得进现在的窗格——右侧栏
+      // 里列表只有六百多像素，full 档的 748px 会让行比视图还宽，横向滚动一
+      // 出现，表头（不滚）和行（滚了）就错开。所以名字列让出超出的那截：
+      // 勾选 32、行右内边距 12、表头左右 32 是固定开销，其余可见列按 colMode
+      // 照算，名字列留 110 的下限；拖出来的宽度仍原样存在设置里，窗格一变宽
+      // 就回来。全选那一行、表头和行都只认 --w-name，所以它们一起让。
+      const LIST_CHECK_WIDTH = 32;
+      const LIST_ROW_PADDING = 12;
+      const LIST_HEADER_CHROME = 32;
+      const LIST_NAME_FLOOR = 110;
+      const otherColumns =
+        colMode === "slim"
+          ? colWidths.updated
+          : colMode === "mid"
+            ? colWidths.tags + colWidths.updated + colWidths.size
+            : colWidths.tags + colWidths.note + colWidths.updated + colWidths.size + colWidths.status;
+      const nameFits =
+        paneWidth > 0
+          ? Math.max(
+              LIST_NAME_FLOOR,
+              Math.min(
+                colWidths.name,
+                Math.floor(paneWidth - LIST_HEADER_CHROME - LIST_CHECK_WIDTH - LIST_ROW_PADDING - otherColumns),
+              ),
+            )
+          : colWidths.name;
       const style = {
-        "--w-name": `${colWidths.name}px`,
+        "--w-name": `${nameFits}px`,
         "--w-tags": `${colWidths.tags}px`,
         "--w-note": `${colWidths.note}px`,
         "--w-date": `${colWidths.updated}px`,

@@ -12,6 +12,13 @@
      */
     const openMode = { mode: "panel", readAt: 0 };
 
+    // Kept in step with OPEN_MODES in src/domain/settings.js. An answer this
+    // build does not know — a newer host's fourth mode, or a hand-edited file —
+    // lands on 浮窗 instead of reaching the launch path as an unknown word.
+    const OPEN_MODE_WORDS = ["panel", "detached", "docked"];
+    /** @param {any} mode @returns {string} */
+    const normalizeOpenMode = (mode) => (OPEN_MODE_WORDS.includes(mode) ? mode : "panel");
+
     // Kept in step with ENTRY_MODES in src/domain/settings.js. The client
     // bundle cannot import the domain module, so the words are repeated here
     // — the same way OPEN_MODES is repeated at its use site. `off` is 全部
@@ -486,7 +493,7 @@
       try {
         const payload = await apiGet("/settings");
         const mode = payload?.settings?.shell?.open?.mode;
-        openMode.mode = mode === "detached" ? "detached" : "panel";
+        openMode.mode = normalizeOpenMode(mode);
         // The same document carries 会话界面按钮样式; reading it here means the
         // strip learns the current choice on its first launch and on every
         // panel launch, without a second round trip.
@@ -586,12 +593,18 @@
     /**
      * Launch the explorer where 默认打开方式 says.
      *
-     * 独立弹窗 needs the Electron component. When it is missing or the window
-     * refuses to open, fall back to 浮窗 and say why — an entry point that
+     * Each mode has one fallback, and every fallback is 浮窗: the detached window
+     * needs the Electron component, 右侧栏 needs a host that ships it, and either
+     * answer can be "no" on a DSH release older than the key itself. A refused
+     * launch names its reason instead of landing nowhere — an entry point that
      * swallows its own failure looks identical to a broken one.
      */
     async function launchExplorer() {
       const mode = await refreshOpenMode();
+      if (mode === "docked" && openDockSurface()) return;
+      // A docked tab left open from an earlier launch would paint a second
+      // explorer over the overlay; the mode change means it is done.
+      closeDockSurface();
       if (mode === "detached") {
         try {
           await apiSend("POST", "/detached/open", { lang: uiLang() }, { ifMatch: false });

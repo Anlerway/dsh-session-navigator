@@ -24,7 +24,10 @@
         if (!hit) return;
         event.preventDefault();
         if (hit === "panel.open") {
-          if (panelStore.getSnapshot()) panelStore.set(false, "user");
+          // 右侧栏 closes by closing its tab; the overlay closes by closing
+          // itself. One word decides which, so the shortcut keeps meaning
+          // "the explorer" in every mode.
+          if (panelStore.getSnapshot()) requestPanelClose("user");
           else void launchExplorer();
           return;
         }
@@ -45,6 +48,9 @@
       hostCtx = ctx;
       installStyle();
       ctx.effect?.(() => installGlobalKeymap(), "session-navigator: global shortcuts");
+      // 右侧栏 is a tab type, not a slot: register it once, here, so a restored
+      // docked tab has a body to render before anyone presses anything.
+      installDockHost(ctx);
 
       /**
        * Commands from the detached window.

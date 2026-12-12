@@ -637,7 +637,11 @@
       const hideBlank = settings.list.hideBlank !== false;
       // Absent on a document written before 默认打开方式 existed; 浮窗 is the
       // default everywhere else, so it is the default shown here too.
-      const openChoice = shell.open?.mode === "detached" ? "detached" : "panel";
+      const openChoice = normalizeOpenMode(shell.open?.mode);
+      // 右侧栏 is DSH's own service: a build without it cannot show the chip as
+      // offerable, and the row says why instead of letting the user pick an
+      // answer that would only fall back at launch time.
+      const canDock = dockAvailable();
       // 会话界面按钮样式 and the per-button switches are read by FeatureGroup
       // straight off `shell.header`, which normalisation has already made safe.
       // 入口位置 — absent on a document written before the key existed; the
@@ -679,12 +683,21 @@
                   title: componentReady ? t("setOpenDetachedHint") : t("setOpenDetachedBlocked"),
                   disabled: !componentReady,
                 },
+                {
+                  value: "docked",
+                  label: t("setOpenDocked"),
+                  title: canDock ? t("setOpenDockedHint") : t("setOpenDockedBlocked"),
+                  disabled: !canDock,
+                },
               ],
               onPick: (mode) => save({ shell: { open: { mode } } }),
             }),
           ),
           openChoice === "detached" && !componentReady
             ? h("div", { className: "se-set-warn" }, t("setOpenDetachedBlocked"))
+            : null,
+          openChoice === "docked" && !canDock
+            ? h("div", { className: "se-set-warn" }, t("setOpenDockedBlocked"))
             : null,
           // 入口位置 — where the launcher is drawn, not where it opens. The ball
           // is a second surface for the same press, so it belongs beside 默认打开

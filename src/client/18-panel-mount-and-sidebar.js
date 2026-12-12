@@ -3,13 +3,13 @@
       // the fixed/percent preset. 独立窗口 is a separate browser window, not
       // another way to paint this card, so there is nothing to branch on here.
       const modalFrame = frameSizeOf(settings?.shell?.modal ?? null);
-      // The size always comes from settings. There is no maximise mode: a
-      // full-screen panel with no visible way back is a trap.
+      // The size always comes from settings — except in 右侧栏, where the host's
+      // pane owns the frame: the tab is 100% of what it is given, and a stored
+      // viewport size has no meaning inside a column.
       const shellStyle = {
         "--nav-width": `${navWidth}px`,
         "--detail-width": `${detailWidth}px`,
-        width: modalFrame.width,
-        height: modalFrame.height,
+        ...(docked ? {} : { width: modalFrame.width, height: modalFrame.height }),
       };
 
       // The bin has its own vocabulary: everything that acts on a live session
@@ -19,14 +19,16 @@
       const shell = h(
           "div",
           {
-            className: "se-shell",
+            className: "se-shell" + (docked ? " se-dock" : ""),
             ref: shellRef,
             "data-bp": bp,
             "data-view": view,
             "data-detail": showDetail ? "on" : "off",
             "data-material": "auto",
-            "data-size": modalSize,
-            "data-sizing": sizing,
+            // 右侧栏: the preset vocabulary sizes a floating card; a tab body has
+            // its own frame, so neither attribute is emitted there.
+            "data-size": docked ? undefined : modalSize,
+            "data-sizing": docked ? undefined : sizing,
             style: shellStyle,
           },
           staleBuild
@@ -143,7 +145,10 @@
                   type: "button",
                   className: "wbtn close",
                   title: T("关闭"),
-                  onClick: () => panelStore.set(false, "user"),
+                  // 右侧栏: closing means closing the tab the host gave us, so
+                  // the column does not keep an empty frame behind a panel that
+                  // looks closed.
+                  onClick: () => requestPanelClose("user"),
                 },
                 h(Icon, { name: "x", size: 13 }),
               ),
@@ -489,7 +494,9 @@
       );
 
       // One surface: the scrim (invisible at the default dim=0) behind the card.
-      return portalFragment([scrim, shell]);
+      // 右侧栏 renders in place: the tab body is already in the page, so a
+      // portal to the page root would only move the panel out of its own pane.
+      return docked ? shell : portalFragment([scrim, shell]);
     }
 
     /**
@@ -551,7 +558,7 @@
                 {
                   type: "button",
                   className: "act",
-                  onClick: () => panelStore.set(false, "user"),
+                  onClick: () => requestPanelClose("user"),
                 },
                 T("关闭"),
               ),
@@ -1038,6 +1045,15 @@
         panelStore.getSnapshot,
         panelStore.getSnapshot,
       );
+      // 右侧栏: a docked panel is open in DSH's own column, and the overlay has
+      // to know or the explorer would be painted twice. Subscribed rather than
+      // read at render, because the dock mounts a tick after `open` flips and
+      // nothing else would re-render this component on that second change.
+      const dockOnScreen = useSyncExternalStore(
+        dockOnScreenStore.subscribe,
+        dockMounted,
+        dockMounted,
+      );
       const entry = useSyncExternalStore(
         entryMode.subscribe,
         entryMode.snapshot,
@@ -1094,7 +1110,7 @@
               // with no obvious way to tell which one is live.
               onClick: () => {
                 if (open) {
-                  panelStore.set(false, "user");
+                  requestPanelClose("user");
                   return;
                 }
                 void launchExplorer();
@@ -1127,7 +1143,7 @@
                     return;
                   }
                   if (open) {
-                    panelStore.set(false, "user");
+                    requestPanelClose("user");
                     return;
                   }
                   void launchExplorer();
@@ -1143,7 +1159,14 @@
               ),
             )
           : null,
-        open ? h(PanelBoundary, null, h(Panel, { t })) : null,
+        // 右侧栏: a docked panel is drawn by the host's own pane, so the
+        // overlay stands down while one is on screen — otherwise the same
+        // explorer would be painted twice, once over the conversation it is
+        // supposed to stand beside.
+        open && !dockOnScreen ? h(PanelBoundary, null, h(Panel, { t })) : null,
+        // 挂载容器: a companion plugin's element, filled through the same tree
+        // so no second React root has to exist anywhere.
+        h(DockPortal, { t }),
         // 更新说明: mounted with the entry, so an announcement lands when
         // DSH starts rather than waiting for the panel to be opened. It portals
         // to the page root: the sidebar clips its own subtree.

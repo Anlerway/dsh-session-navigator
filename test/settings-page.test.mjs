@@ -117,12 +117,14 @@ test("入口位置 offers 左下角 / 悬浮球 / 全部 / 全部关闭, and sav
   assert.ok(openGroup(tree), "the group is on the page");
 
   const chips = collect(openGroup(tree), byClass("se-set-chip"));
-  // The two launch modes stay first: 入口位置 says where the launcher is
-  // drawn, not where it opens, so it follows them in the same group.
-  assert.deepEqual(chips.map(textOf), ["setOpenPanel", "setOpenDetached", "setEntrySidebar", "setEntryBall", "setEntryBoth", "setEntryOff"]);
-  assert.match(chips[2].props.className, /\bon\b/, "左下角 is the shape an upgraded install already has");
+  // The three launch modes stay first: 入口位置 says where the launcher is
+  // drawn, not where it opens, so it follows them in the same group. 右侧栏 is
+  // offered whether or not this build can host it — an unavailable chip says so
+  // in its tooltip, which is how the user learns what the mode needs.
+  assert.deepEqual(chips.map(textOf), ["setOpenPanel", "setOpenDetached", "setOpenDocked", "setEntrySidebar", "setEntryBall", "setEntryBoth", "setEntryOff"]);
+  assert.match(chips[3].props.className, /\bon\b/, "左下角 is the shape an upgraded install already has");
 
-  chips[3].props.onClick();
+  chips[4].props.onClick();
   await new Promise((resolve) => setTimeout(resolve, 10));
   const write = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.ok(write, "the click writes immediately");
@@ -131,8 +133,8 @@ test("入口位置 offers 左下角 / 悬浮球 / 全部 / 全部关闭, and sav
 
   const after = await driver.settle(() => page(driver, api, t));
   const afterChips = collect(openGroup(after), byClass("se-set-chip"));
-  assert.match(afterChips[3].props.className, /\bon\b/, "悬浮球 is now the chosen chip");
-  assert.doesNotMatch(afterChips[2].props.className, /\bon\b/);
+  assert.match(afterChips[4].props.className, /\bon\b/, "悬浮球 is now the chosen chip");
+  assert.doesNotMatch(afterChips[3].props.className, /\bon\b/);
 
   // 物理效果 sits in the same group and is on unless the document says no.
   const switches = collect(openGroup(after), byClass("se-set-switch"));
@@ -157,9 +159,9 @@ test("a document that already chose 全部 renders both entry shapes", async () 
     collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupOpen")),
     byClass("se-set-chip"),
   );
-  assert.match(chips[4].props.className, /\bon\b/, "全部 is what the document says");
-  assert.doesNotMatch(chips[2].props.className, /\bon\b/);
+  assert.match(chips[5].props.className, /\bon\b/, "全部 is what the document says");
   assert.doesNotMatch(chips[3].props.className, /\bon\b/);
+  assert.doesNotMatch(chips[4].props.className, /\bon\b/);
 });
 
 test("悬浮球样式 offers five faces, and saves the pick alone", async () => {

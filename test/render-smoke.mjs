@@ -1253,6 +1253,15 @@ const detailProps = {
   onArchive: noop, onFork: noop, onRename: noop, onRestore: noop, onDelete: noop,
 };
 console.log("DetailPane (session) ok:", Boolean(render({ type: DetailPane, props: { ...detailProps, session, node: null } })));
+// 列 / 卡片: one class, one inline box and a second button in the header apart.
+const asCard = render({ type: DetailPane, props: { ...detailProps, session, node: null, floating: true, cardStyle: { left: "40px", width: "420px", height: "480px" }, onToggleMode: noop, onDragStart: noop, onResizeStart: noop } });
+const cardRoot = findAll(asCard, (cls) => cls.includes("det-float"))[0];
+if (!cardRoot || cardRoot.props.style.width !== "420px") throw new Error("a card must wear det-float and take its box");
+if (findAll(asCard, (cls) => cls.split(" ").includes("det-grip")).length !== 1) throw new Error("a card must carry one grip, not a column");
+if (findAll(asCard, (cls) => cls.split(" ").includes("dmode"))[0]?.props.title !== "停靠回右侧") throw new Error("a card must offer 停靠回右侧");
+const columnDetail = render({ type: DetailPane, props: { ...detailProps, session, node: null } });
+if (findAll(columnDetail, (cls) => cls.split(" ").includes("dmode"))[0]?.props.title !== "浮动为卡片") throw new Error("a column must offer 浮动为卡片");
+console.log("DetailPane 列 / 卡片 ok: det-float, box, grip, toggle titles");
 // AI 字段 lives right under 备注 in the pane that has a session.
 // With nothing stored it still draws its heading and the one command that can
 // change that — a session without fields must not look like a broken pane.
@@ -1400,37 +1409,9 @@ console.log("CommandMenu data-flip ok:", nearEdge.props["data-flip"] === "1");
 const dialogsHosted = (dialog) =>
   render({ type: DialogHost, props: { dialog, promptRef: { current: null }, onSettle: noop } });
 
-const plainConfirm = dialogsHosted({
-  kind: "confirm",
-  title: "删除文件夹",
-  message: "内容会移动到上一级。",
-  confirmLabel: "删除",
-  cancelLabel: "取消",
-  danger: true,
-  resolve: noop,
-});
-const riskConfirm = dialogsHosted({
-  kind: "confirm",
-  title: "永久删除",
-  message: "不可撤销。",
-  confirmLabel: "永久删除",
-  cancelLabel: "取消",
-  danger: true,
-  acknowledge: "我明白此操作不可撤销",
-  resolve: noop,
-});
-const promptDialog = dialogsHosted({
-  kind: "prompt",
-  title: "新建文件夹",
-  message: "",
-  placeholder: "新建文件夹",
-  value: "新建文件夹",
-  confirmLabel: "创建",
-  cancelLabel: "取消",
-  maxLength: 64,
-  validate: null,
-  resolve: noop,
-});
+const plainConfirm = dialogsHosted({ kind: "confirm", title: "删除文件夹", message: "内容会移动到上一级。", confirmLabel: "删除", cancelLabel: "取消", danger: true, resolve: noop,});
+const riskConfirm = dialogsHosted({ kind: "confirm", title: "永久删除", message: "不可撤销。", confirmLabel: "永久删除", cancelLabel: "取消", danger: true, acknowledge: "我明白此操作不可撤销", resolve: noop,});
+const promptDialog = dialogsHosted({ kind: "prompt", title: "新建文件夹", message: "", placeholder: "新建文件夹", value: "新建文件夹", confirmLabel: "创建", cancelLabel: "取消", maxLength: 64, validate: null, resolve: noop,});
 console.log("DialogHost confirm ok:", Boolean(plainConfirm));
 console.log("DialogHost risk ok:", Boolean(riskConfirm));
 console.log("DialogHost prompt ok:", Boolean(promptDialog));

@@ -274,11 +274,50 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
   `reveal` / `window-open` / `window-closed` / `changed` / `theme-changed` / `lang-changed`；
 - 词典注册：`ctx.locale.register(NS, LOCALE_TABLES)`，`LOCALE_TABLES` 按语言码装十种语言的 `settings`（见 [i18n.md](i18n.md)）。
 
-**导出**：`apply` / `inject` / `panelStore` / `SettingsSection`。
+**右侧栏**（`src/client/24b-dock-host.js`）以 tab 类型注册，不走插槽：`ctx.sidebarRightTabs.register({ id: "dsh-session-navigator", kind: "session-navigator", keepMounted: true, title })` 定义，`ctx.slots.register({ name: "sidebar.right.pane.tab", key: "dsh-session-navigator" }, DockBody)` 给正文。标题是 thunk（`() => T("会话浏览器")`），正文用宿主注入的 `useTabInfo` 拿到 `tab.actions.close()` 关自己：右侧栏不给正文 tabId，「关掉我」只能从钩子来。`keepMounted: true` 让面板的滚动、选中与导航穿过隐藏和会话切换活下来。右侧栏按会话存放，没有会话时 `openTab` 拒绝，`launchExplorer` 据此退回浮窗并把原因写进 `launchHint`（宿主没有 `sidebarRightTabs` 时同理，0.2.x 就是这种情况）。这两个服务走 `serviceOf` 与 `ctx.inject(["sidebarRightTabs"])` 探测，**不写进** `inject` 列表，老宿主会一直 PENDING。
 
-浮窗本体是 `Panel`（`src/client/14-panel-open-tabs-filter.js`，1,142 行，内部按功能分段），
-它被 portal 到 `<body>` 上的固定层——侧栏有 `overflow: hidden`，原地渲染会被裁掉
-（同一段的注释）。状态与副作用已经拆进九个 `use*` hook，见 `src/client/13e` 到 `13i`。
+三种打开方式共用一次关闭：×、Esc、点遮罩、再按一次 `panel.open` 都走 `requestPanelClose(reason)`，docked 先关 tab 再关面板（留下空栏等于没关），浮窗只关面板。`panelStore` 是单例，所以浮窗与 docked 互斥：`DockBody` 挂载时把浮窗遮罩层按下去，卸载时复位。
+
+**导出**：`apply` / `inject` / `panelStore` / `SettingsSection` / `mountPanel` / `unmountPanel`。
+
+`mountPanel(el)` 是给第三方插件的第二种落点：把面板画进它自己的容器（同一棵树、不在 `<body>` 上再起一个 React root），返回 `{ unmount }`；`unmountPanel(el)` 等价于句柄的 `unmount`。容器里的面板与 docked 同形——无遮罩、固定框架关掉、100% 填满。
+
+浮窗本体是 `Panel`（`src/client/14-panel-open-tabs-filter.js`，内部按功能分段），
+默认被 portal 到 `<body>` 上的固定层——侧栏有 `overflow: hidden`，原地渲染会被裁掉
+（同一段的注释）。它还有一个 `host` 参数：`host === "dock"` 时遮罩不画、固定框架与尺寸预设
+不输出、`return shell` 而不是 portal，整个树由右侧栏的 tab 或 `mountPanel` 的容器给尺寸；
+两种挂载因此是同一个 Panel，不会漂成两个。状态与副作用已经拆进九个 `use*` hook，
+见 `src/client/13e` 到 `13i`。
+
+**窄宽**：右侧栏只有六百多像素，所以面板不按窗口、按自己的宽度决定三档（`data-bp`，
+`src/client/14-panel-open-tabs-filter.js`）。三档的边界跟着「三栏塞不塞得下」算：
+`宽 = shellWidth >= navWidth + 可见详情宽 + 320 + 12`（列表保底 320，详情关着就不算），
+`中 = >= 560`，其余窄——窗格变宽、或把左树拖窄一点，就该回到三栏并排，而不是继续用抽屉。
+列表保底在右侧栏里算 240（那边本来就是贴着对话的窄格，875px 的 tab 用 320 会被错判成抽屉，
+抽屉一盖，它的宽度手柄就没法点）。
+中档起详情面板改成抽屉：`.pane-detail` 绝对定位，`data-detail="on"` 时才滑进来（`"mid"` 从右、
+`"narrow"` 从下），中档抽屉的宽就是 `--detail-width`（上限 62%、下限 240），手柄贴在抽屉左缘、
+压在抽屉之上——抽屉盖住原来的列位置后，手柄若还留在行里就再也点不到。不盖左树也不吞掉整张列表，
+`src/client/12-detail-pane.js` 只管开关，类名由 shell 的属性驱动，不再给面板自己加
+`open`。列密度同理只认数据（`data-cw`，`src/client/11-list-pane.js`：≥660 full、≥480 mid、
+其余 slim），不再由断点另藏一遍列——两套规则各藏各的，`--list-w` 却仍把藏起来的列算进合计，
+行就比视图宽了。列宽是拖出来存的，合计塞不下时只压名字列（`11-list-pane.js` 的
+`nameFits`）：勾选 32、行右内边距 12、表头左右 32 是固定开销，名字列留 110 下限，存着的宽度
+不动，窗格一宽就恢复。表头、全选行和行都只认 `--w-name`，所以一起让。
+
+左树与详情栏的宽度是拖出来的（`--nav-width` / `--detail-width`，手柄 `.rsz` / `.rsz-detail`，
+双击归位），存进设置；绘制时按 body 的 55% 封顶，免得一根拖到 420px 把列表挤没。
+
+详情栏有列和卡片两态（`detailMode`，切换按钮在关闭左侧，`src/client/12-detail-pane.js`
+的 `.dmode`）。列态就是上面那第三条；卡片态 `.det-float` 绝对定位在 body 里，位置和大小由
+drag / grip 两个手势改 `detailBox`（下限 280×220，上限到 body 边缘，标题栏既是拖动把手也
+保留按钮的点击），两样都跟 `detailMode` 一起写进 layout，下次打开原样回来。卡片滚的是它自己的正文：`.det-scroll`
+夹在标题和手柄之间，`overflow:auto`，卡片本身 `overflow:hidden`。手柄若锚在会滚的盒子里，
+会跟着内容滑出右下角。关闭按钮在卡片里保留，列态在宽档不显示关闭（Esc 关整个面板），
+卡片浮在列表上，必须能单独关掉。卡片态时
+`detailRoom` 记 0——列表是卡片底下的那一层，不该为盖在上面的东西让宽。中档的
+抽屉贴右、宽 `min(360px, 62%)`；窄档的抽屉从下沿起，左边界 `min(calc(var(--nav-width) + 6px), 42%)`
+——两者都只盖列表，不盖左树。
 
 ### 5.1 面板与独立窗口的多语言：两套机制，一条链路
 
@@ -290,8 +329,8 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
   「显示中文」，页面上不会印出 key。插值统一 `{0}` / `{1}`，和设置页的 `{size}` 风格互不干扰。
 
 两节都来自同一份数据文件：`assets/i18n/<code>.json`，十种语言（`zh` / `en` / `ja` / `ko` / `de` /
-`fr` / `es` / `ru` / `pt` / `zh-hant`），构建时内联进 `lib/client.js` 的 `DICTS`。`settings` 的 311 个具名键注册给
-DSH 的 locale 服务，`panel` 的 473 条以中文原文为键，`zh.json` 的值与键逐条相同。词典怎么放、
+`fr` / `es` / `ru` / `pt` / `zh-hant`），构建时内联进 `lib/client.js` 的 `DICTS`。`settings` 的 306 个具名键注册给
+DSH 的 locale 服务，`panel` 的 481 条以中文原文为键，`zh.json` 的值与键逐条相同。词典怎么放、
 清单有几份副本、加一门语言要动哪些文件，见 [i18n.md](i18n.md)。
 
 `T` 读模块级的 `panelLang`，而 `Panel` 每次渲染都从 props 的翻译器刷新它：

@@ -14,7 +14,7 @@ npm run test:render      # node test/render-smoke.mjs
 测试全部用 `node:test` + `node:assert`，没有第三方测试框架、没有 DOM 实现依赖——
 `render-smoke` 自带一个极小的假 document。
 
-## 1. 九十七个测试文件，各自钉住什么
+## 1. 九十八个测试文件，各自钉住什么
 
 | 文件 | 行数 | 钉住的东西 |
 |---|---|---|
@@ -31,8 +31,8 @@ npm run test:render      # node test/render-smoke.mjs
 | `test/theme.test.mjs` | 104 | 主题 store 只交出窗口用的 token，且拒绝注入 |
 | `test/theme-report.test.mjs` | 132 | 面板**上报**的那一半：DSH 把调色板声明在 `body` 上、值是 `var()` 引用 |
 | `test/bridge.test.mjs` | 143 | 总线的边界：容量、30 秒时效、游标、坏订阅者 |
-| `test/keymap.test.mjs` | 159 | 快捷键的规则层：命令 id 唯一、每条缺省和弦都是规范写法且可绑定、组序固定、「在独立窗口中打开」在面板组、新建文件夹在操作组；和弦语法的别名与拒绝；`mod` 与 `ctrl` 在 Mac 上是两个键、在 Windows 上是同一个键；冲突按表序裁决，输家报 `{ id, chord, resolved, owner }`；覆盖、`null` 解绑与坏值回退；`normalizeKeyBindings` 丢掉未知 id、写不成和弦的值和重复缺省的覆盖；录制语义（裸 Delete 解绑、只按修饰键不算、Esc 本身可录）与显示（`Ctrl+Shift+K` / `⌘⇧K` / `⇧D` / `Esc` / `↑`） |
-| `test/keymap-client.test.mjs` | 142 | bundle 里那份同构拷贝与 `src/domain/keymap.js` 逐条对得上：命令表、和弦语法（17 个样本 × 两个平台）、`keymapBindings` 与 `resolveBindings`（7 张覆盖表 × 两个平台）、`keymapHit` 只认自己那张表的 id、`keymapRecord` 的三种结局（解绑 / 忽略 / 和弦，Esc 落在和弦里） |
+| `test/keymap.test.mjs` | 167 | 快捷键的规则层：命令 id 唯一、每条缺省和弦都是规范写法且可绑定、组序固定、「在独立窗口中打开」在面板组、新建文件夹在操作组；和弦语法的别名与拒绝；`mod` 与 `ctrl` 在 Mac 上是两个键、在 Windows 上是同一个键；冲突按表序裁决，输家报 `{ id, chord, resolved, owner }`；覆盖、`null` 解绑与坏值回退；`normalizeKeyBindings` 丢掉未知 id、写不成和弦的值和重复缺省的覆盖；录制语义（裸 Delete 解绑、只按修饰键不算、Esc 本身可录）与显示（`Ctrl+Shift+K` / `⌘⇧K` / `⇧D` / `Esc` / `↑`） |
+| `test/keymap-client.test.mjs` | 146 | bundle 里那份同构拷贝与 `src/domain/keymap.js` 逐条对得上：命令表、和弦语法（17 个样本 × 两个平台）、`keymapBindings` 与 `resolveBindings`（7 张覆盖表 × 两个平台）、`keymapHit` 只认自己那张表的 id、`keymapRecord` 的三种结局（解绑 / 忽略 / 和弦，Esc 落在和弦里） |
 | `test/settings.test.mjs` | 475 | 设置文档的默认值、合并、归一化；日期格式、大小单位、搜索索引的开关都是封闭词表；入口位置、物理效果与悬浮球样式的五个候选各自独立（缺 physics 的旧文档按开处理，非布尔不被强制转换）；独立窗口的 GPU 加速默认开，只认布尔值。旧文档里的 `search.indexCache` 作为未知键被丢弃，不生效；`keys.bindings` 是整体替换而不是逐键合并（`{}` 才是恢复默认，逐键合并只能解绑、回不到默认），未知命令与重复缺省的覆盖都被丢掉 |
 | `test/settings-page.test.mjs` | 983 | 设置页真实渲染：打开方式（默认打开方式与入口位置的四选一（含全部关闭）、物理效果开关只写自己的键、悬浮球样式五选一）、搜索索引组（**只剩「空闲时自动建立」一个开关**、进度、重建/删除、失败文案）、AI 字段组（模型与强度都是从宿主目录画出来的 `<select>`、换模型要清掉强度、三个「生成哪几项」开关各自保存、一键补齐的三种答案：入队 / 没活干 / 被拒、累计花费是 token 不是钱）、「关于」组（只剩检查更新、说明与两处链接）、数据目录组（清理缓存在这一组）、危险操作组（DELETE 才亮红按钮）、十三组的先后顺序（功能入口排第三、快捷键组排在搜索索引之后）、显示格式、写请求的 body；Electron 组件的借用：扫描 chip 排在 install 后面、扫出来的候选行、借用走 POST，不用 PUT（借用不是设置）、借用态显示路径，不显示体积、点「断开借用」只发一次 remove |
 | `test/keymap-settings.test.mjs` | 107 | 快捷键组真实渲染：两个分组默认折起来，展开后 12 个 chip（四条面板命令 + 八条操作命令；首条是 panel.open 的 Ctrl+Shift+E、次条 Esc、第四条是 session.detach 的 Shift+D、第五条是 folder.new 的 Ctrl+Shift+N），只展开「面板功能」时 4 个、改过的和弦替换缺省标签、输掉冲突的那条标成未绑定并在 title 里点名赢家、没有覆盖时「恢复默认」置灰、按下它 PUT 的 body 恰好是 `{ keys: { bindings: {} } }` 且页面重新画出 Ctrl+C |
@@ -62,6 +62,7 @@ npm run test:render      # node test/render-smoke.mjs
 | `test/detached-window.test.mjs` | 737 | 独立窗口的页面、路由、冒充 DSH 的 shim，以及 `?lang=` 决定的那一半文案；借用那条路的三个接口：launcher 把 `appDir` 当第一个参数、Host 的 runtime thunk 带上 `appDir`、`GET /component/scan` 与 `component-borrow-invalid` → 400；旧 key 的 Chromium profile 在启动前被扫掉；五条 /ui/ball-*.png 与五张 assets/ball/*.png 都在；浮窗几何：固定预设按 `--dsh-frame-overlay-top` 对称收口，百分比预设从 `--dsh-frame-top-clearance` 铺到底边；默认开硬件加速，`DSH_SE_DISABLE_GPU=1` 才退回软件渲染；设置里的 GPU 开关在 spawn 前读，查不到可用 GPU 时 Host 把 `shell.window.gpu` 写成 false，下次启动不再重试 |
 | `test/detached-wallpaper.test.mjs` | 484 | 独立窗口借来的壁纸：media token 只有问过 inventory 才存在（宿主内存里那张表，重启就失效）、image / video / Scene 三种画法（Scene 退成宿主已经渲染好的那帧；video 由 canvas 重画，画布位图按窗口像素封顶（DPR 上限 2），有 `requestVideoFrameCallback` 时只在解码器出新帧才重绘，没有就退回 30 fps 的 rAF/定时器预算；窗口隐藏或视频暂停时停泵、默认 look 不挂 filter 层）、换壁纸只能靠轮询，且读的是整个 `/wallpaper-engine/settings`（id 在 `core`、亮度在 `appearance`，一次请求要两样）、DSH 没有壁纸插件时一层都不留、`?wallpaper=0` 连请求都不发；本插件的设置各管一段（关掉连问都不问、自定义图优先、三个百分比分别落在图片 / 面板 / 黑蒙版上：模糊度只算自己那层且不与插件的模糊相加，磨砂度写进面板的 `--panel-alpha`、0 时连底栏的 tint 一起消失，壁纸暗度写进 `--se-wallpaper-dim` 由 `::after` 那层读） |
 | `test/client-launch.test.mjs` | 1000 | 两个入口对着 stub 宿主跑；独立窗口只画侧栏按钮、不画悬浮球；入口位置的三种形态（左下角 / 悬浮球 / 全部，球浮在浮窗之上并且也能把浮窗关掉）；球有自己的 2147483000 穿透层、球身 inline pointer-events:auto；球面五种头像（folder / deepseek / chatgpt / claude / grok）按设置切换、非法值回落 folder；球可拖动：4px 内算点击、拖完的落点写进 localStorage、下一次挂载从落点长出来，且贴边时被 clamp 回来；`ballStep` 按 dsh-pet 0.3.8 的参数钉物理：1400 px/s² 重力、0.78 弹性、只有地面摩擦、落地后静止不抖；抛掷速度按最近 150ms 的手势采样、软上限钳到 3600 px/s（末尾 1px 修正不会吃掉抛掷，松手前停顿也不算抛）；只有超过 500 px/s 的抛掷才启动物理，轻轻放下时球停在原处、不启动帧循环；物理开关关闭时也松手即停；系统要求减少动态效果时抛掷仍然飞，只省略挤压动画；两条"线上才炸"的路径 |
+| `test/dock-host.test.mjs` | 96 | 右侧栏这一个落点：宿主有 `sidebarRightTabs` 时注册一个 tab 类型（id 即插槽 key、`keepMounted`、标题是 thunk、正文经 `sidebar.right.pane.tab` 交出）；`openDockSurface()` 调到 `openTab`，`panelStore` 随之说"开着"；宿主没有服务、或 `openTab` 拒绝，都退回浮窗并把原因写进 hint；卸载时注销一次；`mountPanel` 要容器、返回的 `unmount` 幂等、`unmountPanel` 等价 |
 | `test/component-dialog.test.mjs` | 198 | 缺 Electron 组件时点开的是安装器而不是一句话：弹窗的 kind 是 panel、正文就是设置页那个 ComponentPanel（下载 chip、借用扫描都在），打开独立窗口先 settle 再收面板 |
 | `test/row-rename.test.mjs` | 185 | 列表行必须打开自己的重命名编辑器，别行的编辑器不算 |
 | `test/row-rail.test.mjs` | 169 | 子会话引导线的几何：必须落在上面那个折叠箭头的中心（深度 0 与非 0 是两条式子） |

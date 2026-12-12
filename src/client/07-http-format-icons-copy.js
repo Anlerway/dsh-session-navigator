@@ -251,6 +251,11 @@
       grid: '<rect class="accent" x="2.4" y="2.4" width="4.6" height="4.6" rx="1.2"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1.2"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1.2"/><rect x="9" y="9" width="4.6" height="4.6" rx="1.2"/>',
       list: '<path d="M3 4h10M3 8h10M3 12h10"/>',
       details: '<rect x="2.4" y="3.2" width="11.2" height="9.6" rx="2.2"/><path class="accent" d="M2.4 6.6h11.2"/><path d="M9.4 6.6v6.2"/>',
+      // 浮动 / 停靠: the same frame twice, once with the pane as a card laid over
+      // it and once with the pane filling its right edge — the two states of the
+      // toggle, drawn as the states rather than as arrows between them.
+      float: '<rect x="2.2" y="2.4" width="11.6" height="11.2" rx="1.8"/><rect class="accent" x="5.6" y="6.2" width="7.4" height="6" rx="1.2"/>',
+      dock: '<rect x="2.2" y="2.4" width="11.6" height="11.2" rx="1.8"/><path class="accent" d="M9.7 2.4v11.2"/>',
       more: '<circle cx="3.4" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="12.6" cy="8" r="1.15" fill="currentColor" stroke="none"/>',
       check: '<path d="M3.2 8.4l3.1 3.1 6.5-6.6"/>',
       x: '<path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/>',

@@ -583,7 +583,7 @@
             onDropOnQuick: dropOnQuickAccess,
             sessionsById,
           }),
-          h("div", { className: "rsz", onMouseDown: (event) => resizePane(event, "tree") }),
+          h("div", { className: "rsz", title: T("拖动调整左侧宽度（双击归位）"), onMouseDown: (event) => resizePane(event, "tree"), onDoubleClick: () => resetPane("tree") }),
           h(ListPane, {
             sessions: filteredInScope,
             sessionsById,
@@ -638,8 +638,18 @@
             onBlankContextMenu: (event) => openContextMenu(event, { kind: "blank" }),
             onHint: setHint,
           }),
-          h("div", { className: "rsz rsz-detail", onMouseDown: (event) => resizePane(event, "detail") }),
+          detailMode === "dock"
+            ? h("div", { className: "rsz rsz-detail", title: T("拖动调整详情宽度（双击归位）"), onMouseDown: (event) => resizePane(event, "detail"), onDoubleClick: () => resetPane("detail") })
+            : null,
           h(DetailPane, {
+            // 列 or 卡片: the same pane, laid out as the third column or as a card
+            // over the body. Only the card needs its geometry and its handles; the
+            // column is sized by --detail-width like any other pane.
+            floating: detailMode === "float",
+            cardStyle: detailCardStyle,
+            onToggleMode: toggleDetailMode,
+            onDragStart: dragDetail,
+            onResizeStart: resizeDetailCard,
             session: current,
             // With no session selected, the detail pane describes the container
             // the user picked (or, failing that, the one they are standing in),
@@ -689,13 +699,17 @@
       // The scrim and the shell are siblings: the scrim paints behind the shell
       // and only exists when settings.shell.modal.dim is above zero. With the
       // default settings (dim = 0) it renders nothing at all, so a wallpaper is
-      // never darkened (hard constraint 10).
-      const scrim = h("div", {
-        className: "se-scrim",
-        "data-clickable": closeOnBackdrop && modalDim > 0 ? "1" : "0",
-        style: { "--se-dim": String(modalDim) },
-        onClick: closeOnBackdrop && modalDim > 0 ? () => panelStore.set(false, "user") : undefined,
-      });
+      // never darkened (hard constraint 10). 右侧栏 draws none of it: the tab
+      // stands beside the conversation rather than over it, and a backdrop there
+      // would darken the very pane the mode exists to keep in view.
+      const scrim = docked
+        ? null
+        : h("div", {
+            className: "se-scrim",
+            "data-clickable": closeOnBackdrop && modalDim > 0 ? "1" : "0",
+            style: { "--se-dim": String(modalDim) },
+            onClick: closeOnBackdrop && modalDim > 0 ? () => requestPanelClose("user") : undefined,
+          });
 
       /**
        * The 排序 menu: a field section and a direction section.

@@ -1,4 +1,8 @@
     // ── Detail pane ────────────────────────────────────────────────────────
+    // 列 vs 卡片: docked, the pane is a column whose width rides on
+    // --detail-width (the .rsz-detail handle writes it). Floating, the same
+    // pane is a card the user can move and resize, so the geometry is inline and
+    // the column basis does not apply.
     const paneStyle = { flexBasis: "var(--detail-width)", width: "var(--detail-width)" };
 
     /**
@@ -75,6 +79,11 @@
       onCopyNodePath,
       onRevealDir,
       onApplied,
+      floating = false,
+      cardStyle = null,
+      onToggleMode,
+      onDragStart,
+      onResizeStart,
     }) {
       const [editing, setEditing] = useState(false);
       const [draft, setDraft] = useState("");
@@ -152,11 +161,24 @@
         setNewTag("");
       };
 
+      // 列 or 卡片: one set of classes and one style for both shapes, so the
+      // empty state and the filled pane never disagree about which one they are.
+      const rootClass = "pane-detail" + (floating ? " det-float" : "");
+      const rootStyle = floating ? cardStyle ?? {} : paneStyle;
+      const grip = floating
+        ? h("div", { className: "det-grip", title: T("拖动调整卡片大小"), onMouseDown: (event) => onResizeStart?.(event) })
+        : null;
+
       if (!session && !node) {
         return h(
           "aside",
-          { className: "pane-detail", style: paneStyle },
+          {
+            className: rootClass,
+            style: rootStyle,
+            onMouseDown: floating ? (event) => onDragStart?.(event) : undefined,
+          },
           h(Empty, { icon: "details", title: T("选中一项查看详情"), hint: T("可多选后批量操作") }),
+          grip,
         );
       }
 
@@ -187,7 +209,18 @@
 
       const head = h(
         "div",
-        { className: "det-head" },
+        {
+          className: "det-head",
+          // In card mode the header is the handle: the card has no titlebar of
+          // its own, and a free-floating card the user cannot move is just a
+          // column with a shadow. Buttons and fields keep their own clicks.
+          onMouseDown: floating
+            ? (event) => {
+                if (event.target.closest("button,input,textarea,a")) return;
+                onDragStart?.(event);
+              }
+            : undefined,
+        },
         h(
           "div",
           { className: "det-ic" },
@@ -254,6 +287,12 @@
               )
             : null,
         ),
+        h("button", {
+          type: "button",
+          className: "dclose dmode",
+          title: floating ? T("停靠回右侧") : T("浮动为卡片"),
+          onClick: onToggleMode,
+        }, h(Icon, { name: floating ? "dock" : "float", size: 13 })),
         h("button", { className: "dclose", title: T("关闭"), onClick: onClose }, h(Icon, { name: "x", size: 13 })),
       );
 
@@ -549,10 +588,11 @@
           : null,
       );
 
-      return h(
-        "aside",
-        { className: "pane-detail", style: paneStyle },
-        head,
+      // The card scrolls its body, not itself: a grip anchored to a scrolling
+      // box rides the content off the bottom-right corner. So the children
+      // become one list and the card gets a scroller between head and grip —
+      // in column mode the same list is spread back out, unchanged.
+      const body = [
         session ? sessionBody : nodeBody,
         tagSection,
         session
@@ -777,6 +817,13 @@
               sessionActions,
             )
           : nodeActions,
+      ];
+      return h(
+        "aside",
+        { className: rootClass, style: rootStyle },
+        head,
+        floating ? h("div", { className: "det-scroll" }, ...body) : body,
+        grip,
       );
     }
 

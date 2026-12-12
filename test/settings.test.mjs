@@ -50,7 +50,9 @@ test("defaults keep the panel plain: 浮窗, fixed medium, no scrim", () => {
   // 默认打开方式 defaults to 浮窗: the detached window needs the browser
   // component, and a launch that lands nowhere is worse than a modest one.
   assert.equal(settings.shell.open.mode, "panel");
-  assert.deepEqual([...OPEN_MODES], ["panel", "detached"]);
+  // 浮窗, 独立弹窗 and 右侧栏 — the third lands in DSH's own sidebar, and a
+  // build without one falls back at launch rather than at save time.
+  assert.deepEqual([...OPEN_MODES], ["panel", "detached", "docked"]);
   // The retired "native modal" axis is gone too: it lived on shell.modal.
   assert.equal("presentation" in settings.shell.modal, false);
   assert.equal(settings.dataDir.current, null);
@@ -63,8 +65,8 @@ test("normalizeSettings always returns a complete document", () => {
   assert.deepEqual(normalizeSettings("nonsense"), defaultSettings());
 });
 
-test("默认打开方式 is a closed vocabulary of two launch modes", () => {
-  // Both real modes survive.
+test("默认打开方式 is a closed vocabulary of three launch modes", () => {
+  // Every real mode survives a round trip.
   for (const mode of OPEN_MODES) {
     assert.equal(normalizeSettings({ shell: { open: { mode } } }).shell.open.mode, mode);
   }

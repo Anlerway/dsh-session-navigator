@@ -1,7 +1,7 @@
 # 开发文档
 
 这套文档是**照代码写的**，不是照设计稿写的。每一条规则都指到具体的文件与符号（函数名、常量名、
-路由键）。行号一次插入就会错，所以不写行号；计数会随代码漂，所以「九十七个测试文件」「93 条路由」
+路由键）。行号一次插入就会错，所以不写行号；计数会随代码漂，所以「九十八个测试文件」「93 条路由」
 这类数字也由 `scripts/check-docs.mjs` 现算现比，对不上就红。
 
 ## 读的顺序
@@ -16,7 +16,7 @@
 | [component.md](component.md) | Electron 组件：状态机、镜像、校验、发布、清扫 | 改安装流程 |
 | [i18n.md](i18n.md) | 十种语言的词典、清单的几份副本、`uiLang()` 与 `aiLang()`、插件自己的界面语言（`ui.lang`）、加一门语言的步骤 | 改界面文案或加语言 |
 | [changelog/](changelog/README.md) | 十种语言的更新说明：一版一文，十份一起改，条目数由测试对齐 | 发版前后写「更新了什么」 |
-| [testing.md](testing.md) | 九十七个测试文件各钉住什么、怎么跑 | 提交之前 |
+| [testing.md](testing.md) | 九十八个测试文件各钉住什么、怎么跑 | 提交之前 |
 
 ## 三条最容易被违反的约定
 
@@ -55,20 +55,20 @@ src/
                       reset（清除数据，唯一不可逆的操作）
   component/          Electron 组件：layout、state、downloader、install、manager
   detached/           Electron helper：launcher、main.cjs、preload.cjs
-  client/             面板源码：37 个分片与 manifest.json（构建输入）
+  client/             面板源码：38 个分片与 manifest.json（构建输入）
 lib/
-  client.js           面板与设置页的产物，由那 37 个分片拼成（gitignore，不入库）
+  client.js           面板与设置页的产物，由那 38 个分片拼成（gitignore，不入库）
 scripts/              零依赖闸门：build-client（拼接与 --check）、lint、check-docs、
                       check-prose、check-file-size、check-i18n
 assets/detached/      独立窗口的页面：index.html、window.css、shim.js（不自带 UI）
 assets/panel.css      面板样式（构建期内联）
 assets/i18n/          每种语言一份词典（构建期内联）
 assets/vendor/        自带 React 18.3.1 UMD 构建（无构建步骤的前提）
-test/                 97 个测试文件 + render-smoke
+test/                 98 个测试文件 + render-smoke
 ```
 
 `client.js` 是**刻意的**单文件产物：DSH 只给一个 `window.__ModuleLoader__.load({ id, factory })` 入口，
-它必须自带全部代码。源在 `src/client/` 的 37 个分片里，由 `scripts/build-client.mjs` 顺序拼接
+它必须自带全部代码。源在 `src/client/` 的 38 个分片里，由 `scripts/build-client.mjs` 顺序拼接
 （零依赖，没有打包器）。产物**不进仓库**：CI 跑测试前构建，`npm test` 走 `pretest`，`prepack`
 构建进 tarball；本地想确认磁盘上的产物是否还跟得上分片，用 `--check`。
 

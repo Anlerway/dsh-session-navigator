@@ -144,6 +144,10 @@
     "note": "`Entry point`: `function apply(ctx)`, every slot registration and service lookup the plugin makes."
   },
   {
+    "file": "24b-dock-host.js",
+    "note": "`右侧栏`: the docked host — the tab registration, the tab body, the single close, and `mountPanel` for a container a companion plugin owns."
+  },
+  {
     "file": "25-module-exports.js",
     "note": "The export block (`apply`, `inject`, `panelStore`, `SettingsSection`) and the closing `}, });` of the loader call."
   }
