@@ -348,6 +348,23 @@ test("the scrim is clamped to [0, MAX_DIM]", () => {
   assert.equal(MAX_DIM, 0.8);
 });
 
+test("使用引导 keeps the version it asked at, and nothing else", () => {
+  // An empty string is the fresh install *and* every document written before
+  // 1.3.0: both must still be offered the tour.
+  assert.equal(defaultSettings().shell.guide.seen, "");
+  assert.equal(normalizeSettings({}).shell.guide.seen, "");
+  assert.equal(normalizeSettings({ shell: { guide: { seen: "  1.3.0  " } } }).shell.guide.seen, "1.3.0");
+  // A hand-edited file cannot grow the document.
+  assert.equal(normalizeSettings({ shell: { guide: { seen: "9".repeat(40) } } }).shell.guide.seen.length, 24);
+  // Anything that is not a string is not a version: ask again.
+  assert.equal(normalizeSettings({ shell: { guide: { seen: 42 } } }).shell.guide.seen, "");
+  assert.equal(normalizeSettings({ shell: { guide: { seen: null } } }).shell.guide.seen, "");
+  // A patch merges without disturbing the groups around it.
+  const merged = mergeSettings(defaultSettings(), { shell: { guide: { seen: "1.3.0" } } });
+  assert.equal(merged.shell.guide.seen, "1.3.0");
+  assert.equal(merged.shell.modal.dim, defaultSettings().shell.modal.dim);
+});
+
 test("the GPU switch is a boolean and defaults to on", () => {
   assert.equal(defaultSettings().shell.window.gpu, true);
   assert.equal(normalizeSettings({ shell: { window: { gpu: false } } }).shell.window.gpu, false);

@@ -1421,3 +1421,120 @@ body.se-sbtree-dragging,body.se-sbtree-dragging .se-sbtree-row{cursor:grabbing}
 .se-hdr-seat{display:inline-flex;align-items:center}
 .se-hdr-toggle{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:none;color:inherit;opacity:.72;cursor:pointer}
 .se-hdr-toggle:hover{opacity:1;background:color-mix(in oklab, currentColor 10%, transparent)}
+
+/* ── 使用引导 ────────────────────────────────────────────────────────────────
+   The first-run tour, drawn inside DSH's own Modal. Every rule is scoped to
+   .se-shell: the modal is a body-level portal, the panel's frame is nowhere near
+   it, and an unscoped selector here would leak into the host's page.
+   The 如何切换 picture is drawn rather than photographed — the host moves its
+   header between releases, and a screenshot would be stale within a month. */
+.se-shell .se-guide{display:flex;flex-direction:column;gap:12px;font-size:12.5px;line-height:1.55;color:var(--sm-text-2)}
+.se-shell .se-guide-dots{display:flex;align-items:center;gap:4px}
+.se-shell .se-guide-dot{width:18px;height:2px;border-radius:1px;background:var(--sm-border);transition:background .16s ease}
+.se-shell .se-guide-dot.is-on{background:color-mix(in oklab, var(--sm-accent) 85%, transparent)}
+.se-shell .se-guide-head{display:flex;flex-direction:column;gap:5px}
+.se-shell .se-guide-title{font-size:13.5px;font-weight:600;color:var(--sm-text)}
+.se-shell .se-guide-body{margin:0}
+.se-shell .se-guide-note{margin:8px 0 0;font-size:11.5px;line-height:1.5;color:var(--sm-text-3)}
+.se-shell .se-guide-err{margin:0;font-size:11.5px;color:var(--dsw-alias-state-error-primary,#f25a5a)}
+.se-shell .se-guide-welcome{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.se-shell .se-guide-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--sm-border);background:color-mix(in oklab, var(--sm-accent) 12%, transparent);color:var(--sm-accent)}
+.se-shell .se-guide-mark img{display:block;width:24px;height:24px;border-radius:5px}
+.se-shell .se-guide-choices{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.se-shell .se-guide-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.se-shell .se-guide-choice{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border:1px solid var(--sm-border);border-radius:7px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:border-color .14s ease, background .14s ease}
+.se-shell .se-guide-choice:hover{border-color:color-mix(in oklab, var(--sm-accent) 55%, var(--sm-border))}
+.se-shell .se-guide-choice.is-active{border-color:var(--sm-accent);background:color-mix(in oklab, var(--sm-accent) 10%, transparent)}
+.se-shell .se-guide-choice[disabled]{opacity:.6;cursor:default}
+.se-shell .se-guide-choice-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.se-shell .se-guide-choice-title{font-size:12.5px;color:var(--sm-text)}
+.se-shell .se-guide-choice.is-active .se-guide-choice-title{color:var(--sm-accent)}
+.se-shell .se-guide-choice-hint{font-size:11px;line-height:1.45;color:var(--sm-text-3)}
+.se-shell .se-guide-choice-mark{flex:none;display:grid;place-items:center;width:16px;height:16px;color:var(--sm-accent)}
+.se-shell .se-guide-gap{flex:1 1 auto}
+.se-shell .se-guide-chip{height:26px;padding:0 12px;border:1px solid var(--sm-border);border-radius:6px;background:none;color:var(--sm-text-2);font:inherit;font-size:12px;cursor:pointer}
+.se-shell .se-guide-chip:hover{background:color-mix(in oklab, var(--sm-text) 8%, transparent);color:var(--sm-text)}
+.se-shell .se-guide-chip.primary{border-color:transparent;background:var(--sm-accent);color:#fff}
+.se-shell .se-guide-chip.primary:hover{background:color-mix(in oklab, var(--sm-accent) 88%, #000)}
+.se-shell .se-guide-chip.quiet{padding:0 4px;border-color:transparent;background:none;color:var(--sm-text-3)}
+.se-shell .se-guide-chip.quiet:hover{color:var(--sm-text-2);background:none}
+.se-shell .se-guide-chip[disabled]{opacity:.55;cursor:default}
+
+/* 如何切换 — the drawn picture. A dashed accent ring marks the two places the
+   switch appears: the host's 工作区 header button and the panel's own row. */
+.se-shell .se-guide-art{display:flex;gap:12px;align-items:stretch;margin-top:10px;padding:10px;border:1px solid var(--sm-border);border-radius:8px;background:color-mix(in oklab, var(--sm-text) 3%, transparent)}
+.se-shell .se-guide-art-rail{flex:none;display:flex;flex-direction:column;gap:2px;width:158px;padding:6px;border-radius:6px;background:var(--sm-surface);border:1px solid var(--sm-border-soft)}
+.se-shell .se-guide-art-head{display:flex;align-items:center;gap:6px;padding:0 2px 4px}
+.se-shell .se-guide-art-caption{flex:1;font-size:10.5px;color:var(--sm-text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se-shell .se-guide-art-btn{flex:none;display:grid;place-items:center;width:18px;height:18px;border-radius:4px;color:var(--sm-text-3)}
+.se-shell .se-guide-art-btn.is-hot{border:1px dashed color-mix(in oklab, var(--sm-accent) 70%, transparent);background:color-mix(in oklab, var(--sm-accent) 14%, transparent);color:var(--sm-accent)}
+.se-shell .se-guide-art-row{display:flex;align-items:center;gap:5px;height:22px;padding:0 4px;border-radius:4px;font-size:11px;color:var(--sm-text-2)}
+.se-shell .se-guide-art-row.is-active{background:color-mix(in oklab, var(--sm-accent) 16%, transparent);color:var(--sm-accent)}
+.se-shell .se-guide-art-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-shell .se-guide-art-legend{display:flex;flex-direction:column;justify-content:center;gap:8px;flex:1;min-width:0}
+.se-shell .se-guide-art-item{display:flex;align-items:flex-start;gap:6px;font-size:11.5px;line-height:1.5;color:var(--sm-text-2)}
+.se-shell .se-guide-art-dot{flex:none;display:grid;place-items:center;width:14px;height:14px;margin-top:1px;border-radius:50%;background:color-mix(in oklab, var(--sm-accent) 18%, transparent);color:var(--sm-accent);font-size:9px;line-height:1}
+
+/* 每一步都有自己的一张图。图里没有字：字在标题、选项和字典里，图上只用形状
+   说清楚「在哪、多大、和谁比」——形状因此跟着主题色走，也不必为十种语言各画一份。 */
+.se-shell .se-guide-scene{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.se-shell .se-guide-scene-win{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--sm-border);border-radius:8px;background:color-mix(in oklab, var(--sm-surface) 55%, transparent)}
+.se-shell .se-guide-scene-title{display:block;height:3px}
+.se-shell .se-guide-line{display:block;height:4px;border-radius:2px;background:color-mix(in oklab, var(--sm-text-3) 42%, transparent)}
+.se-shell .se-guide-scene-title .se-guide-line{height:3px}
+.se-shell .se-guide-scene-split{display:flex;align-items:stretch;gap:8px;min-height:66px}
+.se-shell .se-guide-rail{flex:none;display:flex;flex-direction:column;gap:5px;width:76px;padding:2px 7px 2px 0;border-right:1px solid var(--sm-border-soft)}
+.se-shell .se-guide-rail-cap{display:block;height:3px;width:56%;border-radius:2px;background:color-mix(in oklab, var(--sm-text-3) 55%, transparent)}
+.se-shell .se-guide-rail-row{display:flex;align-items:center;gap:4px;color:var(--sm-text-3)}
+.se-shell .se-guide-rail-row .se-guide-line{height:3px}
+.se-shell .se-guide-rail-row.is-first{color:var(--sm-accent)}
+.se-shell .se-guide-rail-row.is-first .se-guide-line{background:color-mix(in oklab, var(--sm-accent) 55%, transparent)}
+.se-shell .se-guide-scene-panel{display:flex;flex-direction:column;justify-content:center;gap:6px;flex:1;min-width:0;padding:2px 4px}
+.se-shell .se-guide-scene-row{display:grid;grid-template-columns:repeat(3, 1fr);gap:8px;margin-top:10px}
+.se-shell .se-guide-scene-row.is-two{grid-template-columns:repeat(2, 1fr)}
+.se-shell .se-guide-card{display:flex;flex-direction:column;gap:6px;padding:7px;border:1px solid var(--sm-border);border-radius:8px;background:color-mix(in oklab, var(--sm-surface) 40%, transparent);transition:border-color .14s ease,background .14s ease}
+.se-shell .se-guide-card.is-pick{border-color:var(--sm-accent);background:color-mix(in oklab, var(--sm-accent) 10%, transparent)}
+.se-shell .se-guide-card-cap{font-size:10.5px;line-height:1.25;text-align:center;color:var(--sm-text-3)}
+.se-shell .se-guide-card.is-pick .se-guide-card-cap{color:var(--sm-accent)}
+.se-shell .se-guide-shot{position:relative;height:64px;border:1px solid var(--sm-border-soft);border-radius:6px;background:color-mix(in oklab, #000 16%, var(--sm-surface));overflow:hidden}
+/* 浮层 / 独立窗口 / 停靠：同一块屏幕，三种落法。
+   浮层是 DSH 窗口上再压一个窗口，独立窗口是两块并排的窗口——画成虚线框读者看不出
+   它们其实是两个图层，所以这里画的是窗口本身，而不是窗口的位子。 */
+.se-shell .se-guide-shot::after{content:"";position:absolute;border:1px dashed color-mix(in oklab, var(--sm-accent) 62%, transparent);background:color-mix(in oklab, var(--sm-accent) 15%, transparent);border-radius:3px}
+.se-shell .se-guide-shot.is-dock::before{content:"";position:absolute;inset:5px;border:1px solid var(--sm-border);border-radius:3px;background:color-mix(in oklab, #000 22%, var(--sm-surface))}
+.se-shell .se-guide-shot.is-dock::after{inset:5px 5px 5px 62%;border-style:solid;border-color:color-mix(in oklab, var(--sm-accent) 78%, transparent);background:color-mix(in oklab, var(--sm-accent) 18%, var(--sm-surface));border-radius:3px}
+.se-shell .se-guide-shot.is-over::after,.se-shell .se-guide-shot.is-pair::after{content:none}
+.se-shell .se-guide-win{position:relative;border:1px solid var(--sm-border);border-radius:3px;background:color-mix(in oklab, #000 22%, var(--sm-surface));overflow:hidden}
+.se-shell .se-guide-win-bar{display:block;height:6px;border-bottom:1px solid var(--sm-border-soft);background:color-mix(in oklab, var(--sm-text) 10%, transparent)}
+.se-shell .se-guide-shot.is-over{display:grid;place-items:center;padding:5px}
+.se-shell .se-guide-shot.is-over .se-guide-win.is-host{width:78%;height:64%}
+.se-shell .se-guide-shot.is-over .se-guide-win.is-inner{position:absolute;right:7px;bottom:7px;width:54%;height:44%;border-color:color-mix(in oklab, var(--sm-accent) 82%, transparent);background:color-mix(in oklab, var(--sm-accent) 18%, var(--sm-surface));box-shadow:0 2px 9px color-mix(in oklab, #000 38%, transparent)}
+.se-shell .se-guide-shot.is-pair{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px}
+.se-shell .se-guide-shot.is-pair .se-guide-win{width:40%;height:56%}
+.se-shell .se-guide-shot.is-pair .se-guide-win.is-second{border-color:color-mix(in oklab, var(--sm-accent) 78%, transparent);background:color-mix(in oklab, var(--sm-accent) 16%, var(--sm-surface))}
+/* 入口：侧栏里的方按钮与右下角的球 */
+.se-shell .se-guide-shot.is-entry::after{content:none}
+.se-shell .se-guide-hit{position:absolute;display:block}
+/* 侧栏入口是栏底的一整条，画成小方钮读者会去侧栏顶上找 */
+.se-shell .se-guide-shot.is-rail::before{content:"";position:absolute;inset:5px auto 5px 5px;width:calc(34% + 9px);border-right:1px solid var(--sm-border-soft);background:color-mix(in oklab, var(--sm-text) 5%, transparent);border-radius:3px}
+.se-shell .se-guide-side{position:absolute;left:10px;top:10px;display:flex;flex-direction:column;gap:4px;width:26%}
+.se-shell .se-guide-side .se-guide-line{height:3px}
+.se-shell .se-guide-hit.is-wide{left:9px;bottom:9px;width:30%;height:9px;border:1px dashed var(--sm-accent);border-radius:3px;background:color-mix(in oklab, var(--sm-accent) 24%, transparent)}
+.se-shell .se-guide-hit.is-ball{right:14px;bottom:12px;width:22px;height:22px;border-radius:50%;background:var(--sm-accent);box-shadow:0 2px 7px color-mix(in oklab, #000 34%, transparent)}
+/* 侧边栏：一张扁平列表，一张缩进过的树 */
+.se-shell .se-guide-shot.is-list::after{content:none}
+.se-shell .se-guide-shot.is-list{display:flex;flex-direction:column;justify-content:center;gap:5px;padding:8px 7px}
+.se-shell .se-guide-li{display:flex;align-items:center;gap:4px;color:var(--sm-text-3)}
+.se-shell .se-guide-li .se-guide-line{height:3px}
+.se-shell .se-guide-li.is-in{margin-left:11px}
+.se-shell .se-guide-shot.is-tree .se-guide-li.is-in{color:color-mix(in oklab, var(--sm-accent) 70%, var(--sm-text-3))}
+/* 透明校正：同一张壁纸，一块糊、一块干净 */
+.se-shell .se-guide-shot.is-wall::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg, #5b6b8c 0 7px, #7d8dab 7px 14px)}
+.se-shell .se-guide-shot.is-wall::after{content:none}
+.se-shell .se-guide-sheet{position:absolute;inset:15% 13%;display:flex;flex-direction:column;justify-content:center;gap:5px;padding:6px;border-radius:4px}
+.se-shell .se-guide-shot.is-wall .se-guide-sheet{background:color-mix(in oklab, var(--sm-text) 10%, transparent)}
+.se-shell .se-guide-shot.is-wall .se-guide-line{background:color-mix(in oklab, #fff 62%, transparent)}
+.se-shell .se-guide-shot.is-clean .se-guide-sheet{border:1px solid var(--sm-border);background:color-mix(in oklab, #15161a 94%, transparent)}
+.se-shell .se-guide-shot.is-clean .se-guide-line{background:color-mix(in oklab, #fff 44%, transparent)}
+
+

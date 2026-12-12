@@ -1265,5 +1265,7 @@
       // The notes layer (更新说明) covers the panel the way a dialog does, and
       // Escape (or Ctrl+Z, or F2) belongs to whichever surface is on top. It
       // lives with the sidebar entry, not here, so the panel has to ask it.
-      dialogOpenRef.current = Boolean(dialogs.open) || notesLayer.open;
+      // 使用引导 is the same shape and wins outright: while the tour is up nothing
+      // else in the plugin should answer a key.
+      dialogOpenRef.current = Boolean(dialogs.open) || notesLayer.open || guideLayer.open;
 

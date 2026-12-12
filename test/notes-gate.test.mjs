@@ -123,3 +123,22 @@ test("the announcement is a host dialog, and does not land on the first frame", 
   assert.match(gate, /setTimeout\(/, "the announcement fires on the first frame again");
   assert.match(gate, /NOTES_DELAY_MS/);
 });
+
+// The tour owns the first launch. On a fresh install both dialogs want the
+// screen in the same second, and the notes must not win: they announce what the
+// tour is still asking about. The hand-off is one flag, and losing it puts two
+// modals back on top of each other — something only a live page would notice.
+test("the notes wait for the tour to finish before announcing", () => {
+  const source = read("lib/client.js");
+  const gate = source.slice(source.indexOf("function NotesGate"), source.indexOf("// ── 关于"));
+  assert.match(gate, /guideLayer\.open \|\| waiting/, "the announcement no longer steps aside for the tour");
+  assert.match(gate, /!guideLayer\.settled/, "a tour that is still deciding is not waited for");
+  assert.match(gate, /GUIDE_HANDOFF_MS/, "a settings read that never answers would silence the notes for good");
+  assert.match(gate, /GUIDE_POLL_MS/, "the wait has to look again, not sleep until the deadline");
+
+  const tourStart = source.indexOf("function GuideGate");
+  assert.notEqual(tourStart, -1, "the tour gate is gone");
+  const tour = source.slice(tourStart, tourStart + 4000);
+  const flips = tour.match(/guideLayer\.settled = true;/g) ?? [];
+  assert.ok(flips.length >= 3, "settled must flip on close, on 'nothing to ask', and on a failed read");
+});

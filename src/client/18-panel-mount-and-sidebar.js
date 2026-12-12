@@ -1171,6 +1171,10 @@
         // DSH starts rather than waiting for the panel to be opened. It portals
         // to the page root: the sidebar clips its own subtree.
         h(NotesGate, { t }),
+        // 使用引导: mounted with the entry for the same reason — a first launch
+        // has to be asked where the plugin should live before the panel is ever
+        // opened. It asks once per version and stands down for good afterwards.
+        h(GuideGate),
         // Always mounted, so 取消/删除 asked for from DSH's own row menu lands
         // on a host that outlives the menu that asked.
         h(DialogChannel),

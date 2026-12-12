@@ -88,6 +88,10 @@
     "note": "`useKeymap`, `keymapRecord`: one keydown listener per surface, and what a press means while the settings recorder is waiting."
   },
   {
+    "file": "13j-onboarding.js",
+    "note": "`GuideGate` / `GuideWizard`: the first-run tour, the three choices it writes, the 如何切换 picture, and the `guideLayer` flag the panel's keyboard guard reads."
+  },
+  {
     "file": "13h-hook-context-menu.js",
     "note": "`useContextMenu`: the row context menu's target resolution, the item list, and the one-render delay that lets a right-click select its row first."
   },

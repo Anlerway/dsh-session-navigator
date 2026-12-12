@@ -427,8 +427,21 @@
         let cancelled = false;
         // Deliberately late: see NOTES_DELAY_MS. The timer is also what keeps a
         // sidebar remount in the first frames from starting a second request.
-        const timer = setTimeout(() => {
+        // 使用引导 goes first: it is mounted beside this gate and, on a fresh
+        // install, both want the screen in the same second. Two modals at once is
+        // not a welcome, so this one steps aside until the tour is done — closed
+        // by the user, or decided it has nothing to ask (`settled`). A tour still
+        // on screen keeps it waiting however long that takes; `GUIDE_HANDOFF_MS`
+        // only covers a settings read that never answers.
+        let timer = 0;
+        const startedAt = Date.now();
+        const attempt = () => {
           if (cancelled || notesLayer.asked) return;
+          const waiting = !guideLayer.settled && Date.now() - startedAt < GUIDE_HANDOFF_MS;
+          if (guideLayer.open || waiting) {
+            timer = setTimeout(attempt, GUIDE_POLL_MS);
+            return;
+          }
           notesLayer.asked = true;
           apiGet(notesPath(t))
             .then((data) => {
@@ -440,7 +453,8 @@
             .catch(() => {
               /* nothing recorded: the next launch asks again */
             });
-        }, NOTES_DELAY_MS);
+        };
+        timer = setTimeout(attempt, NOTES_DELAY_MS);
         return () => {
           cancelled = true;
           clearTimeout(timer);

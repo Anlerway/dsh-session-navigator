@@ -11,6 +11,8 @@
  *       open:   { mode },                 <- 默认打开方式: 浮窗 or 独立弹窗
  *       header: { style },                <- 会话界面按钮样式: 自动 or 仅显示图标
  *       entry:  { mode, physics },       <- 入口位置: 左下角 or 悬浮球 or 全部; 物理效果
+ *       guide:  { seen },                 <- 使用引导: the version whose tour was finished
+ *       guide:  { seen },                 <- 使用引导: the version whose tour was finished
  *       modal:  { sizing, size, percent, dim, closeOnBackdrop },
  *       window: { gpu, alwaysOnTop, bounds }, <- rendering and geometry of 独立窗口
  *     },
@@ -288,6 +290,16 @@ export function defaultSettings() {
       // and settles, which is what a ball is expected to do. The ball wears the
       // folder until the user picks another face (see BALL_STYLES).
       entry: { mode: "sidebar", physics: true, style: "folder" },
+      // 使用引导 — the version whose tour was last finished (see GUIDE_VERSION in
+      // the client). "" means never, which is both a fresh install and a document
+      // written before this key existed: the 1.2.x → 1.3.0 upgrade sees the tour
+      // once, exactly like a first launch.
+      guide: { seen: "" },
+      // 使用引导 — the version whose tour was last finished (see GUIDE_VERSION in
+      // the client). "" means never, which is both a fresh install and a document
+      // written before this key existed: the 1.2.x → 1.3.0 upgrade sees the tour
+      // once, exactly like a first launch.
+      guide: { seen: "" },
       // 会话右键菜单 — the rows this plugin adds to DSH's own session menu.
       // `hidden` is the opt-out list (see MENU_ACTION_KEYS): a row is shown
       // unless the user turns it off, so a later build's row is visible.
@@ -442,6 +454,22 @@ export function mergeSettings(current, patch) {
     // 会话右键菜单 — a row list replaced whole, like the keymap: the client
     // always sends the full opt-out list, and a row-by-row merge would make a
     // row it once hid impossible to show again.
+    // 使用引导 — one version string, merged like `entry`: the tour writes it on
+    // its own and must not disturb a 视图 choice saved beside it.
+    if (incoming.shell.guide && typeof incoming.shell.guide === "object") {
+      shell.guide = {
+        ...(shell.guide && typeof shell.guide === "object" ? shell.guide : {}),
+        ...incoming.shell.guide,
+      };
+    }
+    // 使用引导 — one version string, merged like `entry`: the tour writes it on
+    // its own and must not disturb a 视图 choice saved beside it.
+    if (incoming.shell.guide && typeof incoming.shell.guide === "object") {
+      shell.guide = {
+        ...(shell.guide && typeof shell.guide === "object" ? shell.guide : {}),
+        ...incoming.shell.guide,
+      };
+    }
     if (incoming.shell.menu && typeof incoming.shell.menu === "object") {
       shell.menu = { hidden: incoming.shell.menu.hidden ?? [] };
     }
@@ -577,6 +605,11 @@ export function normalizeSettings(raw) {
   // 悬浮球样式 — the stems are a closed set; a hand-edited value falls back to
   // the folder rather than asking the route for an image that does not exist.
   if (BALL_STYLES.includes(entry.style)) out.shell.entry.style = entry.style;
+
+  // 使用引导 — a version string, never shown: it is only compared, and only a
+  // sane-sized one is kept so a hand-edited file cannot grow the document.
+  const guide = shell.guide && typeof shell.guide === "object" ? shell.guide : {};
+  if (typeof guide.seen === "string") out.shell.guide.seen = guide.seen.trim().slice(0, 24);
 
   const menu = shell.menu && typeof shell.menu === "object" ? shell.menu : {};
   out.shell.menu.hidden = onlyKnownKeys(menu.hidden, MENU_ACTION_KEYS);

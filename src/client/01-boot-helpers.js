@@ -196,6 +196,19 @@
      */
     const NOTES_DELAY_MS = 3000;
 
+    /**
+     * How long the notes wait for 使用引导 to make up its mind.
+     *
+     * A fresh install wants both: the tour asks first, the notes then announce
+     * what got installed. The gate below watches `guideLayer` for that hand-off,
+     * and this is only the deadline for a settings read that never answers —
+     * without it, a broken document could silence the notes forever.
+     */
+    const GUIDE_HANDOFF_MS = 10000;
+
+    /** How often the notes peek at the tour while it is still deciding. */
+    const GUIDE_POLL_MS = 400;
+
     // One frozen empty array for defaulted list props: a fresh `[]` on every
     // render would break the memo dependencies of every component that gets it.
     const EMPTY_LIST = Object.freeze([]);
