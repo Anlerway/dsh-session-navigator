@@ -23,6 +23,7 @@
  * source instead of papering over it with an in-memory overlay.
  */
 
+import { spawn } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 
 import { getService } from "../capabilities.js";
@@ -244,19 +245,6 @@ export async function revealPath(api, path, options = {}) {
 }
 
 /**
- * Hand a path to the OS file manager without going through DSH.
- *
- * `explorer.exe /select,<path>` opens the parent window with the item
- * highlighted; `open -R` is the same gesture on macOS, and Linux has no select,
- * so the containing directory is opened instead. Resolves `false` where the
- * platform has no opener or the spawn never started, which is what sends the
- * caller back to DSH.
- *
- * @param {string} path
- * @param {boolean} select
- * @returns {Promise<boolean>}
- */
-/**
  * The path in the shape the OS launcher needs.
  *
  * Windows accepts forward slashes almost everywhere, but not in the two places
@@ -274,6 +262,45 @@ export function nativePath(platform, path) {
   return platform === "win32" ? given.replace(/\//g, "\\") : given;
 }
 
+/**
+ * Start `command` detached and report whether the OS really launched it.
+ *
+ * `spawn` reports "no such command" asynchronously — as an `error` event, never
+ * as a throw — so "did a window open" has to be awaited instead of read off the
+ * return value. `stdio: "ignore"` plus `unref()` is what lets the host exit
+ * without waiting for Explorer.
+ *
+ * @param {string} command
+ * @param {string[]} args
+ * @returns {Promise<boolean>}
+ */
+function spawnDetached(command, args) {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
+      child.once("error", () => resolve(false));
+      child.once("spawn", () => {
+        child.unref();
+        resolve(true);
+      });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+/**
+ * Hand a path to the OS file manager without going through DSH.
+ *
+ * Windows has its own tower (`revealOnWindows`); `open -R` is the select gesture
+ * on macOS, and Linux has no select, so the containing directory is opened
+ * instead. `ok: false` means the platform has no opener or the spawn never
+ * started — that is what sends the caller back to DSH.
+ *
+ * @param {string} path
+ * @param {boolean} select
+ * @returns {Promise<{ ok: boolean, via: string, detail?: string }>}
+ */
 async function openNatively(path, select) {
   const platform = process.platform;
   const target = nativePath(platform, path);
@@ -292,19 +319,7 @@ async function openNatively(path, select) {
   } else {
     return { ok: false, via: "none" };
   }
-  const { spawn } = await import("node:child_process");
-  const started = await new Promise((resolve) => {
-    try {
-      const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
-      child.once("error", () => resolve(false));
-      child.once("spawn", () => {
-        child.unref();
-        resolve(true);
-      });
-    } catch {
-      resolve(false);
-    }
-  });
+  const started = await spawnDetached(command, args);
   return { ok: started, via: "native" };
 }
 
@@ -367,9 +382,7 @@ try {
   try { (New-Object -ComObject WScript.Shell).AppActivate($win.LocationName) | Out-Null } catch {}
   $state = 'activated'
 }
-if ($state -eq 'focused' -and $fresh) { '#R:opened#' }
-elseif ($state -eq 'focused') { '#R:focused#' }
-else { '#R:' + $state + '#' }
+if ($state -eq 'focused' -and $fresh) { '#R:opened#' } else { '#R:' + $state + '#' }
 `;
 
 /**
@@ -380,11 +393,14 @@ else { '#R:' + $state + '#' }
  * @returns {Promise<{ ok: boolean, via: string, detail?: string }>}
  */
 async function revealOnWindows(target, select) {
+  // Let the click settle first: the click is what the OS remembers as "input",
   // First choice: the shell's own API. It opens *and* foregrounds the window in
   // one call (~15ms) because Explorer performs the reveal itself. `select` only
   // decides whether the item is highlighted, which the API does natively.
   const native = revealNatively(target);
-  if (native?.ok) return { ok: true, via: "shell", detail: native.detail };
+  if (native?.ok) {
+    return { ok: true, via: "shell", detail: native.detail };
+  }
   const dir = select ? dirname(target) : target;
   const name = select ? basename(target) : "";
   // Fast path: the resident agent already has PowerShell and its compiled
@@ -392,12 +408,10 @@ async function revealOnWindows(target, select) {
   // process start plus `Add-Type` (~1.4s). Only if it fails do we pay for a
   // fresh process — a missing agent costs speed, never function.
   try {
-    const state = await revealWithAgent(WINDOWS_REVEAL_SCRIPT, dir, name);
     return { ok: state !== "none", via: "powershell", detail: state };
   } catch {
     // Fall through to the one-shot path below.
   }
-  const { spawn } = await import("node:child_process");
   const encoded = Buffer.from(WINDOWS_REVEAL_SCRIPT, "utf16le").toString("base64");
   const result = await new Promise((resolve) => {
     try {
@@ -429,23 +443,7 @@ async function revealOnWindows(target, select) {
   if (result.ok) return result;
   // No shell automation (locked-down host, no PowerShell): the plain launcher is
   // all that is left, and it cannot be verified — say so in `via`.
-  const { spawn: spawn2 } = await import("node:child_process");
-  const started = await new Promise((resolve) => {
-    try {
-      const child = spawn2("explorer.exe", [select ? `/select,${target}` : target], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      child.once("error", () => resolve(false));
-      child.once("spawn", () => {
-        child.unref();
-        resolve(true);
-      });
-    } catch {
-      resolve(false);
-    }
-  });
+  const started = await spawnDetached("explorer.exe", [select ? `/select,${target}` : target]);
   return started
     ? { ok: true, via: "explorer", detail: "unverified" }
     : { ok: false, via: "none", detail: result.detail };
@@ -480,19 +478,6 @@ export async function sessionLogFile(api, sessionId) {
 }
 
 /**
- * The session's log file as a plain path: no OS call, nothing opened.
- *
- * 复制文件路径 is the gesture that works everywhere — a path in the clipboard
- * can be pasted into an editor, a terminal or another machine's file dialog,
- * while an OS window can only open where the host is. Resolution is the same
- * one 定位 uses (including the trash index), so the copied path is the file
- * DSH actually wrote.
- *
- * @param {any} api
- * @param {string} sessionId
- * @returns {Promise<{ path: string, name: string }>}
- */
-/**
  * The directory a workspace points at, for 复制文件夹地址.
  *
  * Same resolution as `POST /workspaces/:id/reveal`, minus the OS call: the panel
@@ -511,6 +496,19 @@ export async function workspaceDirPath(api, workspaceId) {
   return { path, name: basename(path) || path };
 }
 
+/**
+ * The session's log file as a plain path: no OS call, nothing opened.
+ *
+ * 复制文件路径 is the gesture that works everywhere — a path in the clipboard
+ * can be pasted into an editor, a terminal or another machine's file dialog,
+ * while an OS window can only open where the host is. Resolution is the same
+ * one 定位 uses (including the trash index), so the copied path is the file
+ * DSH actually wrote.
+ *
+ * @param {any} api
+ * @param {string} sessionId
+ * @returns {Promise<{ path: string, name: string }>}
+ */
 export async function sessionLogPath(api, sessionId) {
   const path = await sessionLogFile(api, sessionId);
   return { path, name: basename(path) };
