@@ -5,7 +5,9 @@
 
     /** The wire half of a container move: one request per node, because the host route takes a single
      * id. Module scope, not a closure, because the sidebar rail moves containers too and owns its own
-     * refresh; one shared description, not a copy that drifts. @param {string[]} nodeIds @param {string} parentId */
+     * refresh; one shared description, not a copy that drifts.
+     * @param {string[]} nodeIds
+     * @param {string} parentId */
     async function sendNodeMoves(nodeIds, parentId) {
       for (const id of nodeIds) {
         if (!id || id === parentId) continue;
@@ -23,7 +25,9 @@
 
       /** Move several containers under one parent: one request per node, but a single `mutate`, so one
        * refresh and one toast instead of N of each; a one-item batch stays on `moveNodeTo`, which
-       * carries the single-container toast. @param {string | string[]} nodeIds @param {string} parentId */
+       * carries the single-container toast.
+       * @param {string | string[]} nodeIds
+       * @param {string} parentId */
       const moveNodesTo = useCallback(
         (nodeIds, parentId) => {
           const list = (Array.isArray(nodeIds) ? nodeIds : [nodeIds]).filter((id) => id && id !== parentId);

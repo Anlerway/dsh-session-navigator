@@ -109,7 +109,11 @@ export function addSpend(spend, usage, ok) {
   };
 }
 
-/** Coerce a stored ledger into the exact shape the client may rely on. @param {any} raw @returns {any} */
+/**
+ * Coerce a stored ledger into the exact shape the client may rely on.
+ * @param {any} raw
+ * @returns {any}
+ */
 function normalizeSpend(raw) {
   const out = emptySpend();
   if (!raw || typeof raw !== "object") return out;
@@ -360,7 +364,8 @@ const ENGLISH_DESCRIPTION_RULE = `- description: 1 to 3 sentences, ${DESCRIPTION
 const ENGLISH_TAGS_RULE = `- tags: 3 to ${TAG_LIMIT} of them, each at most ${TAG_MAX_LENGTH} characters. Name the technology, module or kind of task (for example "session export", "plugin settings"). No #, no duplicates, no people or company names.`;
 
 /** The field list as zh prose: items joined by a comma, the last one preceded by "and".
- * @param {string[]} wanted @returns {string} */
+ * @param {string[]} wanted
+ * @returns {string} */
 function chineseList(wanted) {
   const names = wanted.map((field) => (field === "title" ? "标题" : field === "description" ? "描述" : "标签"));
   if (names.length <= 1) return names[0] ?? "标题";
@@ -368,7 +373,8 @@ function chineseList(wanted) {
 }
 
 /** `a title, a description and tags` — the same field list in English.
- * @param {string[]} wanted @returns {string} */
+ * @param {string[]} wanted
+ * @returns {string} */
 function englishList(wanted) {
   const names = wanted.map((field) => (field === "title" ? "a title" : field === "description" ? "a description" : "tags"));
   if (names.length <= 1) return names[0] ?? "a title";
@@ -659,7 +665,8 @@ export function cleanTags(value) {
 }
 
 /** `2024-05-06` — a date in the prompt is context, not precision: the model only needs the day.
- * @param {number|null} at epoch ms @returns {string} */
+ * @param {number|null} at epoch ms
+ * @returns {string} */
 function formatDay(at) {
   if (!Number.isFinite(at) || at <= 0) return "";
   const date = new Date(at);
@@ -667,19 +674,30 @@ function formatDay(at) {
   return date.toISOString().slice(0, 10);
 }
 
-/** @param {any} value @param {number} limit @returns {string} the flattened text, clipped to the limit */
+/**
+ * @param {any} value
+ * @param {number} limit
+ * @returns {string} the flattened text, clipped to the limit
+ */
 function textOf(value, limit) {
   if (typeof value !== "string") return "";
   return clip(value.trim().replace(/\s+/g, " "), limit);
 }
 
-/** @param {string} text @param {number} limit @returns {string} */
+/**
+ * @param {string} text
+ * @param {number} limit
+ * @returns {string}
+ */
 function clip(text, limit) {
   if (text.length <= limit) return text;
   return `${text.slice(0, Math.max(0, limit - 1))}…`;
 }
 
-/** @param {any} value @returns {number} */
+/**
+ * @param {any} value
+ * @returns {number}
+ */
 function countOf(value) {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }

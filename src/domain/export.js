@@ -63,7 +63,10 @@ export function maskedSeqs(events) {
 
 // Reported, not applied: a pruned event is still part of what was said, and hiding it is how an
 // export ends up missing whole stretches of a long session. The count goes into the export header.
-/** @param {any[]} events @returns {Set<number>} */
+/**
+ * @param {any[]} events
+ * @returns {Set<number>}
+ */
 function prunedSeqs(events) {
   /** @type {Set<number>} */
   const pruned = new Set();
@@ -116,7 +119,10 @@ export function blocksOf(content) {
 // Two carriers, split by who wrote the event: the model's own messages keep their blocks in
 // `data.message.content` (`assistant/message`, `tool/result`, `system/message`), while events DSH
 // constructs — `user/message`, `tool/ptc-dispatch` — put them straight on `data.content`.
-/** @param {any} data @returns {any[]} */
+/**
+ * @param {any} data
+ * @returns {any[]}
+ */
 function contentBlocksOf(data) {
   const content = data?.message?.content ?? data?.content ?? null;
   if (Array.isArray(content)) return content;
@@ -126,7 +132,10 @@ function contentBlocksOf(data) {
 
 // Every one of 268,208 real events stamps itself with `time`; the 120 without a stamp are
 // `session` headers, which never reach a turn.
-/** @param {any} event @returns {number | null} */
+/**
+ * @param {any} event
+ * @returns {number | null}
+ */
 function atOf(event) {
   const time = event?.time;
   return Number.isFinite(time) ? Number(time) : null;
@@ -134,7 +143,10 @@ function atOf(event) {
 
 // `tool/call.arguments` is always a JSON *string*; keeping the raw text as well means a log that
 // holds malformed JSON still exports what it holds.
-/** @param {any} raw @returns {{ raw: any, value: any }} */
+/**
+ * @param {any} raw
+ * @returns {{ raw: any, value: any }}
+ */
 function argumentsOf(raw) {
   if (typeof raw !== "string") return { raw, value: raw ?? null };
   try {
@@ -146,7 +158,11 @@ function argumentsOf(raw) {
 
 // A blocked list reading the tool-call label forty times in a row says nothing about what the agent was
 // doing; the command or path does.
-/** @param {any} args @param {number} [limit] @returns {string} */
+/**
+ * @param {any} args
+ * @param {number} [limit]
+ * @returns {string}
+ */
 function toolHint(args, limit = 72) {
   const value = args && typeof args === "object" ? args : null;
   if (!value) return "";
@@ -160,7 +176,11 @@ function toolHint(args, limit = 72) {
   return "";
 }
 
-/** @param {string} text @param {number} limit @returns {string} */
+/**
+ * @param {string} text
+ * @param {number} limit
+ * @returns {string}
+ */
 function clip(text, limit) {
   const flat = String(text).replace(/\s+/g, " ").trim();
   const points = Array.from(flat);
@@ -168,7 +188,12 @@ function clip(text, limit) {
   return points.length <= limit ? flat : `${points.slice(0, limit).join("")}…`;
 }
 
-/** @param {string} role @param {number | null} at @param {number | null} seq @returns {any} */
+/**
+ * @param {string} role
+ * @param {number | null} at
+ * @param {number | null} seq
+ * @returns {any}
+ */
 function blankTurn(role, at, seq) {
   return { role, at, seq, text: "", reasoning: "", images: 0, parts: [], tools: [] };
 }
@@ -359,7 +384,10 @@ export function turnsOf(events) {
   return collectTurns(events).turns;
 }
 
-/** @param {any} value @returns {string} */
+/**
+ * @param {any} value
+ * @returns {string}
+ */
 function stamp(value) {
   if (!Number.isFinite(value) || value <= 0) return "";
   const date = new Date(value);
@@ -369,7 +397,13 @@ function stamp(value) {
 
 // An export that silently drops 1400 injected context messages looks identical to one that lost
 // them to a bug; saying the counts out loud is what makes the difference checkable.
-/** @param {{ system: number, developer: number, context: number, contextKinds: [string, number][], orphanResults: number }} omitted @param {number} compacted @param {number} replaced @param {number} checkpoints @returns {string[]} */
+/**
+ * @param {{ system: number, developer: number, context: number, contextKinds: [string, number][], orphanResults: number }} omitted
+ * @param {number} compacted
+ * @param {number} replaced
+ * @param {number} checkpoints
+ * @returns {string[]}
+ */
 function omissionFacts(omitted, compacted, replaced, checkpoints) {
   const facts = [];
   if (omitted.context > 0) {

@@ -13,7 +13,12 @@ const DSH_HOME_ENV = "DSH_HOME";
 /** Default directory name under the user's home. */
 const DSH_HOME_DIR_NAME = ".dsh";
 
-/** Resolve the DSH home directory: configured path, then `$DSH_HOME`, then `~/.dsh`. @param {NodeJS.ProcessEnv} [env] @param {string} [configured] explicit override, highest precedence @returns {string} absolute path */
+/**
+ * Resolve the DSH home directory: configured path, then `$DSH_HOME`, then `~/.dsh`.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {string} [configured] explicit override, highest precedence
+ * @returns {string} absolute path
+ */
 export function dshHome(env = process.env, configured) {
   const candidate = typeof configured === "string" && configured.trim() ? configured.trim() : env?.[DSH_HOME_ENV];
   if (typeof candidate === "string" && candidate.trim() !== "") {

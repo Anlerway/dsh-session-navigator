@@ -7,7 +7,9 @@ import { liveSessions } from "./sources/live.js";
 const name = PLUGIN_ID;
 
 /** Write one line through the plugin's logger, never throwing: logging must not break a request.
- * @param {any} ctx @param {"info" | "warn" | "error"} level @param {string} message */
+ * @param {any} ctx
+ * @param {"info" | "warn" | "error"} level
+ * @param {string} message */
 export function log(ctx, level, message) {
   try {
     const logger = typeof ctx.logger === "function" ? ctx.logger(name) : ctx.logger;

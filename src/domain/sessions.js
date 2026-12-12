@@ -29,7 +29,11 @@ export function displayTitleOf(session) {
 // `createdAt` + the log format are the identity witness: a mismatch means the cache belongs to a
 // recycled id (or a rewritten log) and is dropped, not merged. `cwd` is deliberately not compared
 // — a cross-workspace move rewrites it and DSH rewrites the cache a moment later.
-/** @param {object} identity cache `record.identity` @param {object} header session header @returns {boolean} */
+/**
+ * @param {object} identity cache `record.identity`
+ * @param {object} header session header
+ * @returns {boolean}
+ */
 function identityMatches(identity, header) {
   if (!identity || !header) return false;
   if (Number.isFinite(identity.createdAt) && Number.isFinite(header.createdAt) && identity.createdAt !== header.createdAt) return false;
@@ -69,7 +73,10 @@ export function buildSessionView(input) {
 
   // The label a workspace id is shown under: `workspaceLabel` translates DSH's literal
   // "default-workspace" id into the user-facing name and passes every other title through.
-  /** @param {string | null} workspaceId @returns {string | null} */
+    /**
+   * @param {string | null} workspaceId
+   * @returns {string | null}
+   */
   const titleOfWorkspace = (workspaceId) =>
     workspaceId
       ? workspaceLabel(
@@ -204,7 +211,10 @@ export function buildSessionView(input) {
   // the ancestor chain — one fact instead of a write per child. A child archived on its own stays archived.
   /** @type {Map<string, boolean>} */
   const archivedUp = new Map();
-  /** @param {object} session @returns {boolean} */
+    /**
+   * @param {object} session
+   * @returns {boolean}
+   */
   const isArchivedUp = (session) => {
     if (session.archived) return true;
     const memo = archivedUp.get(session.id);
@@ -231,7 +241,11 @@ export function buildSessionView(input) {
 
 // Listing order: pinned first, then most recent activity, then title. Archived sessions keep their position in
 // the array — the UI greys them out and sinks them, never hiding them.
-/** @param {object} a @param {object} b @returns {number} */
+/**
+ * @param {object} a
+ * @param {object} b
+ * @returns {number}
+ */
 function compareSessions(a, b) {
   if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
   const delta = (b.activityAt ?? 0) - (a.activityAt ?? 0);

@@ -47,7 +47,8 @@ export function createPendingDrafts(options = {}) {
   let settling = false;
 
 /** Remember that the next session in `workspaceId` belongs in `parent`; one intent per folder, so a second click supersedes the first.
- * @param {{ parent: string, workspaceId: string, known?: Iterable<string> }} request @returns {{ parent: string, workspaceId: string, since: number, expiresAt: number }}
+ * @param {{ parent: string, workspaceId: string, known?: Iterable<string> }} request
+ * @returns {{ parent: string, workspaceId: string, since: number, expiresAt: number }}
  */
   function arm(request) {
     const parent = typeof request?.parent === "string" ? request.parent : "";
@@ -175,7 +176,10 @@ export function createPendingDrafts(options = {}) {
 }
 
 /** Whether `session` is the draft an intent waits for; another workspace, a trashed/archived session, a subagent, an existing placement or a session older than the click all disqualify it.
- * @param {any} session @param {PendingIntent} intent @param {Record<string, string>} placed session id → container node id @returns {boolean}
+ * @param {any} session
+ * @param {PendingIntent} intent
+ * @param {Record<string, string>} placed session id → container node id
+ * @returns {boolean}
  */
 function isCandidate(session, intent, placed) {
   if (!session || typeof session.id !== "string" || session.id === "") return false;
@@ -190,7 +194,10 @@ function isCandidate(session, intent, placed) {
   return created >= intent.since - SLACK_MS;
 }
 
-/** @param {PendingIntent} intent @returns {{ parent: string, workspaceId: string, since: number, expiresAt: number }} */
+/**
+ * @param {PendingIntent} intent
+ * @returns {{ parent: string, workspaceId: string, since: number, expiresAt: number }}
+ */
 function publicView(intent) {
   return {
     parent: intent.parent,
@@ -200,7 +207,10 @@ function publicView(intent) {
   };
 }
 
-/** @param {any} error @returns {string} */
+/**
+ * @param {any} error
+ * @returns {string}
+ */
 function messageOf(error) {
   return String(error?.message ?? error);
 }

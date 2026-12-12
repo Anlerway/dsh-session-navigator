@@ -7,7 +7,10 @@
     // Kept in step with OPEN_MODES in src/domain/settings.js; an unknown answer — a newer host's fourth
     // mode, a hand-edited file — lands on the floating panel instead of reaching the launch path as unknown.
     const OPEN_MODE_WORDS = ["panel", "detached", "docked"];
-    /** @param {any} mode @returns {string} */
+        /**
+     * @param {any} mode
+     * @returns {string}
+     */
     const normalizeOpenMode = (mode) => (OPEN_MODE_WORDS.includes(mode) ? mode : "panel");
 
     // Kept in step with ENTRY_MODES in src/domain/settings.js: the client bundle cannot import the
@@ -336,14 +339,17 @@
 
     /** Queue these sessions for summarization, with the titles the panel shows: a summary names its session,
      * and a renamed row has a name the log does not contain; the caller owns the refusal message.
-     * @param {string[]} ids @param {Record<string, string>} titles @param {"zh"|"en"} lang */
+     * @param {string[]} ids
+     * @param {Record<string, string>} titles
+     * @param {"zh"|"en"} lang */
     async function summarizeSessions(ids, titles, lang) {
       return summaryStore.start(ids, titles, lang);
     }
 
     /** One entry point for every surface that queues summaries: dedupes by id and turns a refusal into a
      * sentence through the caller's `onHint`, which has the translator for the host's code (`llm/RATE_LIMIT`).
-     * @param {{ id: string, title?: string }[]} rows @param {(message: string) => void} [onHint] */
+     * @param {{ id: string, title?: string }[]} rows
+     * @param {(message: string) => void} [onHint] */
     async function startSummary(rows, onHint) {
       /** @type {string[]} */
       const ids = [];
@@ -364,9 +370,14 @@
       }
     }
 
-    /** @param {string} sessionId @param {"title"|"description"|"tags"} field @param {string} done
-     * @param {(message: string) => void} [onHint] @param {{ tags?: string[], onApplied?: () => void }} [options]
-     * `done` arrives already translated; onApplied runs after the write, when bootstrap must be re-read. */
+        /**
+     * @param {string} sessionId
+     * @param {"title"|"description"|"tags"} field
+     * @param {string} done
+     * @param {(message: string) => void} [onHint]
+     * @param {{ tags?: string[], onApplied?: () => void }} [options]
+     * `done` arrives already translated; onApplied runs after the write, when bootstrap must be re-read.
+     */
     async function applySummary(sessionId, field, done, onHint, options = {}) {
       try {
         await summaryStore.apply(sessionId, field, options.tags);

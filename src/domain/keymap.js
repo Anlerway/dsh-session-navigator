@@ -145,7 +145,10 @@ const KEY_LABELS = Object.freeze({
 
 // `event.key` carries no character while an IME composes (`Process`), for a dead key, or on some
 // layouts; `event.code` still names the physical key, which keeps a shortcut recordable.
-/** @param {any} code @returns {string | null} */
+/**
+ * @param {any} code
+ * @returns {string | null}
+ */
 function keyFromCode(code) {
   if (typeof code !== "string" || code === "") return null;
   if (CODE_KEYS[code]) return CODE_KEYS[code];
@@ -176,7 +179,10 @@ const BARE_KEYS = Object.freeze([
 
 // Anything unrepresentable — a media key, a bare dead key, a word this table does not know —
 // returns null, so a hand-edited document cannot bind a key the panel never sees.
-/** @param {any} token @returns {string | null} */
+/**
+ * @param {any} token
+ * @returns {string | null}
+ */
 function keyToken(token) {
   if (typeof token !== "string" || token === "") return null;
   const lower = token.toLowerCase();
@@ -214,7 +220,8 @@ export function normalizeChord(text) {
  * Expand `mod` for one platform: two chords that resolve to the same text are the same
  * keystroke there, which is the only equality conflict detection needs.
  *
- * @param {any} chord @param {boolean} mac
+ * @param {any} chord
+ * @param {boolean} mac
  * @returns {string | null}
  */
 export function resolveChord(chord, mac = false) {

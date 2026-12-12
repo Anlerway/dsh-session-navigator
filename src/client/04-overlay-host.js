@@ -15,7 +15,10 @@
       }
     }
 
-    /** @param {(payload: any) => void} listener @returns {() => void} unsubscribe */
+        /**
+     * @param {(payload: any) => void} listener
+     * @returns {() => void} unsubscribe
+     */
     function subscribeLiveUpdates(listener) {
       liveSubscribers.add(listener);
       return () => {
@@ -25,7 +28,10 @@
 
     /** Re-stamp `running` on a bootstrap payload, keeping every other field: a badge flip must not cost a
      * filesystem walk, so rows are replaced rather than mutated (the list renders from identity) across
-     * `sessions`, `trashed` and all three lists in `view`. @param {any} data @param {Set<string>} running @returns {any} */
+     * `sessions`, `trashed` and all three lists in `view`.
+     * @param {any} data
+     * @param {Set<string>} running
+     * @returns {any} */
     function withRunning(data, running) {
       if (!data || !(running instanceof Set)) return data;
       const patch = (session) =>
@@ -80,7 +86,9 @@
 
     /** Apply DSH's own per-session removal frames instead of pulling its list: a delete must not become a
      * baseline pull — `refresh()` merges a **new baseline** and drops every identity it does not name, such as
-     * the placeholder of a session being created. @param {string[]} ids @returns {boolean} */
+     * the placeholder of a session being created.
+     * @param {string[]} ids
+     * @returns {boolean} */
     function applyDshRemovals(ids) {
       if (windowHost()) return false;
       const sessions = serviceOf("sessions");
@@ -107,7 +115,9 @@
 
     /** Let go of the main view when the session it showed has just left: `uiWorkspace.archiveSession` calls
      * `clearMain` for the same reason (`uiworkspace/lib/client.js:1544-1547`) — navigation must never start
-     * from an id DSH cannot retain. @param {Set<string>} removed @returns {boolean} */
+     * from an id DSH cannot retain.
+     * @param {Set<string>} removed
+     * @returns {boolean} */
     function dropRemovedMainView(removed) {
       const uiWorkspace = serviceOf("uiWorkspace");
       if (typeof uiWorkspace?.clearMain !== "function") return false;
@@ -129,7 +139,11 @@
 
     /** The sessions a trash write actually took out of DSH's tree: `/trash` answers the ids it moved
      * (`trashed`) and the refused ones (`skipped`), and only the first list left DSH's store — a write that
-     * threw never reaches here. @param {string} path @param {any} body @param {any} result @returns {string[]} */
+     * threw never reaches here.
+     * @param {string} path
+     * @param {any} body
+     * @param {any} result
+     * @returns {string[]} */
     function removedIdsOf(path, body, result) {
       if (path !== "/trash") return [];
       if (Array.isArray(result?.trashed)) return result.trashed.filter((id) => typeof id === "string" && id);
@@ -147,7 +161,8 @@
 
     /** Ask the Host to hand a command to the DSH page. Fire-and-forget, like every bridge command: the write
      * that prompted it already landed, and a lost command costs a stale sidebar until the next one.
-     * @param {string} kind @param {any} [payload] */
+     * @param {string} kind
+     * @param {any} [payload] */
     function sendBridgeCommand(kind, payload) {
       try {
         return fetch(API + "/bridge/commands", {
@@ -163,7 +178,9 @@
 
     /** Make DSH's own session list catch up after a write this document made: the panel can pull the baseline,
      * a detached window cannot (shim stub) and a BroadcastChannel does not leave the process, so the ask
-     * travels through the Host bridge. @param {{ removed?: string[] }} [options] @returns {Promise<void>} */
+     * travels through the Host bridge.
+     * @param {{ removed?: string[] }} [options]
+     * @returns {Promise<void>} */
     function requestDshRefresh(options = {}) {
       const removed = Array.isArray(options.removed) ? options.removed.filter((id) => typeof id === "string" && id) : [];
       if (canRefreshDsh()) return refreshDshViews({ removed });
@@ -173,7 +190,10 @@
 
     /** A trash / restore write, followed by DSH's own pull: the bin moves payloads between this plugin and the
      * store and DSH never hears of it (no `session/disposed`), so its sidebar would keep the old row.
-     * @param {"POST" | "DELETE"} method @param {string} path @param {any} [body] @param {{ ifMatch?: boolean }} [options] */
+     * @param {"POST" | "DELETE"} method
+     * @param {string} path
+     * @param {any} [body]
+     * @param {{ ifMatch?: boolean }} [options] */
     async function binWrite(method, path, body, options) {
       const result = await apiSend(method, path, body, options);
       await requestDshRefresh({ removed: removedIdsOf(path, body, result) });
@@ -276,7 +296,8 @@
 
     /** Portal a fragment into the overlay root: the panel is two siblings — scrim and shell — and the scrim
      * paints *behind* the shell without being inside it, which one fragment keeps while using a single portal.
-     * @param {any[]} children @returns {any} */
+     * @param {any[]} children
+     * @returns {any} */
     function portalFragment(children) {
       const root = getOverlayRoot();
       const createPortal = getPortalFn();

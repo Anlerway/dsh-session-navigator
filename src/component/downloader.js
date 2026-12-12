@@ -67,8 +67,10 @@ export async function partSize(file) {
 }
 
 /** Run a command to completion and keep the tail of it for the error message.
- * @param {string} command @param {string[]} args
- * @param {{ signal?: AbortSignal }} [options] @returns {Promise<{ code: number, stdout: string, stderr: string }>} */
+ * @param {string} command
+ * @param {string[]} args
+ * @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<{ code: number, stdout: string, stderr: string }>} */
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -112,8 +114,15 @@ async function probeTotal(url) {
 }
 
 /** Download one asset with curl, progress taken from the size of the file.
- * @param {object} options @param {string} url @param {string} part destination for the body @param {number} totalBytes 0 when unknown
- * @param {boolean} resumable @param {(progress: { receivedBytes: number, totalBytes: number }) => void} [options.onProgress] @param {AbortSignal} [options.signal] @param {number} [options.maxBytes] refuse a body larger than this @returns {Promise<number>} bytes written */
+ * @param {object} options
+ * @param {string} url
+ * @param {string} part destination for the body
+ * @param {number} totalBytes 0 when unknown
+ * @param {boolean} resumable
+ * @param {(progress: { receivedBytes: number, totalBytes: number }) => void} [options.onProgress]
+ * @param {AbortSignal} [options.signal]
+ * @param {number} [options.maxBytes] refuse a body larger than this
+ * @returns {Promise<number>} bytes written */
 async function curlDownload({ url, part, totalBytes, resumable, onProgress, signal, maxBytes }) {
   await mkdir(dirname(part), { recursive: true });
   const args = [

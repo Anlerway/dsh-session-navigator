@@ -52,7 +52,8 @@ export function createThemeStore(options = {}) {
   return {
     /**
      * Record what the panel reports; only whitelisted, safe string tokens survive.
-     * @param {{ mode?: string, tokens?: Record<string, string> }} input @returns {{ mode: string, tokens: Record<string, string>, at: number }}
+     * @param {{ mode?: string, tokens?: Record<string, string> }} input
+     * @returns {{ mode: string, tokens: Record<string, string>, at: number }}
      */
     record(input) {
       const mode = input?.mode === "light" ? "light" : "dark";

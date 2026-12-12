@@ -39,7 +39,11 @@ import {
 } from "../sources/artifact.js";
 
 
-/** @param {string} root @param {string} target @returns {boolean} */
+/**
+ * @param {string} root
+ * @param {string} target
+ * @returns {boolean}
+ */
 function inside(root, target) {
   const rel = relative(resolve(root), resolve(target));
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel) && !rel.split(sep).includes("..");
@@ -48,7 +52,11 @@ function inside(root, target) {
 
 
 
-/** Bring the registry's header index up to date for one session: a non-live session is answered from that cache, so a stale entry makes the attach and the host's listings reject what was just moved. @param {any} registry @param {any} header */
+/**
+ * Bring the registry's header index up to date for one session: a non-live session is answered from that cache, so a stale entry makes the attach and the host's listings reject what was just moved.
+ * @param {any} registry
+ * @param {any} header
+ */
 async function reindex(registry, header) {
   // One entry point: the whole list, with every cwd resolved by the host. The per-session
   // `indexHeader` beside it wants an already-resolved cwd that a header holder cannot build
@@ -58,7 +66,12 @@ async function reindex(registry, header) {
   await registry.replaceHeaderIndex([...headers.filter((entry) => entry?.id !== header.id), header]);
 }
 
-/** Refold the projection cache for a relocated artifact: the record is bound to its cwd, so a move makes it stop matching and the listing falls back to the folder name. @param {any} ctx @param {any} header @param {any[]} events */
+/**
+ * Refold the projection cache for a relocated artifact: the record is bound to its cwd, so a move makes it stop matching and the listing falls back to the folder name.
+ * @param {any} ctx
+ * @param {any} header
+ * @param {any[]} events
+ */
 async function refoldProjection(ctx, header, events) {
   try {
     const cache = getService(ctx, "sessionProjectionCache");
@@ -72,7 +85,13 @@ async function refoldProjection(ctx, header, events) {
   }
 }
 
-/** Write a new header over an existing artifact without touching its events: written beside the target and renamed over it, so a crash cannot leave a clipped log, and `version` is preserved (a v3 artifact must not claim v4). @param {string} filePath @param {any} header @param {string} rest text after the header line, including the final newline @param {boolean} compressed */
+/**
+ * Write a new header over an existing artifact without touching its events: written beside the target and renamed over it, so a crash cannot leave a clipped log, and `version` is preserved (a v3 artifact must not claim v4).
+ * @param {string} filePath
+ * @param {any} header
+ * @param {string} rest text after the header line, including the final newline
+ * @param {boolean} compressed
+ */
 async function publishHeader(filePath, header, rest, compressed) {
   const bytes = encodeArtifact(header, rest, compressed);
   const temp = tempPathFor(filePath);
@@ -85,7 +104,11 @@ async function publishHeader(filePath, header, rest, compressed) {
   }
 }
 
-/** Rename the finished bytes over the log, outlasting a briefly unreplaceable target: Windows answers EPERM/EACCES for a scanner, an indexer or a second DSH process, all of which let go within a second — reporting `io-error: EPERM` there is what told users their move was broken. @param {string} temp @param {string} filePath */
+/**
+ * Rename the finished bytes over the log, outlasting a briefly unreplaceable target: Windows answers EPERM/EACCES for a scanner, an indexer or a second DSH process, all of which let go within a second — reporting `io-error: EPERM` there is what told users their move was broken.
+ * @param {string} temp
+ * @param {string} filePath
+ */
 async function replaceLog(temp, filePath) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -108,7 +131,12 @@ async function replaceLog(temp, filePath) {
 }
 
 
-/** Run a compensating step, returning a description of the failure instead of throwing. @param {string} label @param {() => Promise<unknown>} run @returns {Promise<string | null>} */
+/**
+ * Run a compensating step, returning a description of the failure instead of throwing.
+ * @param {string} label
+ * @param {() => Promise<unknown>} run
+ * @returns {Promise<string | null>}
+ */
 async function bestEffort(label, run) {
   try {
     await run();
@@ -118,7 +146,10 @@ async function bestEffort(label, run) {
   }
 }
 
-/** @param {any} error @returns {string} */
+/**
+ * @param {any} error
+ * @returns {string}
+ */
 function messageOf(error) {
   return String(error?.message ?? error);
 }
@@ -126,13 +157,20 @@ function messageOf(error) {
 /** Backoff for a rename that lost a race with a handle closing. */
 const BUSY_RETRY_DELAYS_MS = [40, 80, 160, 320, 640, 1000];
 
-/** @param {number} ms @returns {Promise<void>} */
+/**
+ * @param {number} ms
+ * @returns {Promise<void>}
+ */
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 }
 
 
-/** Rename, giving a closing handle a moment to let go: "still open" includes a cancelled writer finishing its last append, and its retire outlives `dispose()`. Nothing else is worth retrying. @param {string} from @param {string} to */
+/**
+ * Rename, giving a closing handle a moment to let go: "still open" includes a cancelled writer finishing its last append, and its retire outlives `dispose()`. Nothing else is worth retrying.
+ * @param {string} from
+ * @param {string} to
+ */
 async function renameWithRetry(from, to) {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -153,7 +191,11 @@ async function renameWithRetry(from, to) {
   }
 }
 
-/** Move one session directory: one rename on the same volume, copy + delete across volumes. @param {string} from @param {string} to */
+/**
+ * Move one session directory: one rename on the same volume, copy + delete across volumes.
+ * @param {string} from
+ * @param {string} to
+ */
 async function relocate(from, to) {
   try {
     await renameWithRetry(from, to);
@@ -176,7 +218,11 @@ async function relocate(from, to) {
   await rm(from, { recursive: true, force: true });
 }
 
-/** Refuse to delete the source of a copy that did not fully arrive: being wrong costs a deleted session, checking two directory walks. @param {string} from @param {string} to */
+/**
+ * Refuse to delete the source of a copy that did not fully arrive: being wrong costs a deleted session, checking two directory walks.
+ * @param {string} from
+ * @param {string} to
+ */
 async function assertCopied(from, to) {
   const [source, target] = await Promise.all([fileList(from), fileList(to)]);
   const missing = source.filter((name) => !target.includes(name));
@@ -186,7 +232,14 @@ async function assertCopied(from, to) {
 }
 
 
-/** Shared preamble: locate the artifact, refuse what must not move. @param {any} api @param {string} sessionId @param {string} action what the caller is about to do, for messages @param {{ allowLive?: boolean }} [options] a copy only reads the source, so an open session is a snapshot, not a conflict @returns {Promise<{ home: string, root: string, stored: any, artifact: any, live: boolean }>} */
+/**
+ * Shared preamble: locate the artifact, refuse what must not move.
+ * @param {any} api
+ * @param {string} sessionId
+ * @param {string} action what the caller is about to do, for messages
+ * @param {{ allowLive?: boolean }} [options] a copy only reads the source, so an open session is a snapshot, not a conflict
+ * @returns {Promise<{ home: string, root: string, stored: any, artifact: any, live: boolean }>}
+ */
 async function prepare(api, sessionId, action, options = {}) {
   const home = dshHomeOf(api);
   const root = sessionsDir(home);
@@ -214,14 +267,23 @@ async function prepare(api, sessionId, action, options = {}) {
   return { home, root, stored, artifact, live: live !== null };
 }
 
-/** Is this a delegation? Same rule as the listing: a child names its parent and declares `origin: "subagent"` or a depth; a fork names a parent but never follows. @param {any} header @returns {boolean} */
+/**
+ * Is this a delegation? Same rule as the listing: a child names its parent and declares `origin: "subagent"` or a depth; a fork names a parent but never follows.
+ * @param {any} header
+ * @returns {boolean}
+ */
 function isDelegation(header) {
   const parent = typeof header?.parentSession === "string" ? header.parentSession : "";
   if (!parent) return false;
   return header.origin === "subagent" || (!header.origin && (header.delegationDepth ?? 0) > 0);
 }
 
-/** Every delegation below `id`, at any depth: DSH creates a child outside `workspace.sessionIds`, so its own header is the only record. Cycle-guarded, so a hand-edited header cannot hang a move. @param {Map<string, any>} headers @param {string} id @returns {string[]} */
+/**
+ * Every delegation below `id`, at any depth: DSH creates a child outside `workspace.sessionIds`, so its own header is the only record. Cycle-guarded, so a hand-edited header cannot hang a move.
+ * @param {Map<string, any>} headers
+ * @param {string} id
+ * @returns {string[]}
+ */
 function descendantIdsOf(headers, id) {
   /** @type {Map<string, string[]>} */
   const children = new Map();
@@ -245,7 +307,13 @@ function descendantIdsOf(headers, id) {
   return out;
 }
 
-/** Move a session's delegations after it: each child lives in its own directory. One at a time, and a child that cannot move is reported instead of undoing the rest — a locked child log must not cost the parent its move. @param {any} api @param {string} sessionId @param {any} target @returns {Promise<{ moved: string[], failed: { sessionId: string, code: string, message: string }[] }>} */
+/**
+ * Move a session's delegations after it: each child lives in its own directory. One at a time, and a child that cannot move is reported instead of undoing the rest — a locked child log must not cost the parent its move.
+ * @param {any} api
+ * @param {string} sessionId
+ * @param {any} target
+ * @returns {Promise<{ moved: string[], failed: { sessionId: string, code: string, message: string }[] }>}
+ */
 async function followChildren(api, sessionId, target) {
   let headers = new Map();
   try {
@@ -274,7 +342,14 @@ async function followChildren(api, sessionId, target) {
   return { moved, failed };
 }
 
-/** Move one session to a target workspace, taking its delegations along. @param {any} api @param {string} sessionId @param {any} target @param {{ followChildren?: boolean }} [options] `false` for the recursion below, whose children the first call already walked @returns {Promise<object>} */
+/**
+ * Move one session to a target workspace, taking its delegations along.
+ * @param {any} api
+ * @param {string} sessionId
+ * @param {any} target
+ * @param {{ followChildren?: boolean }} [options] `false` for the recursion below, whose children the first call already walked
+ * @returns {Promise<object>}
+ */
 async function moveOne(api, sessionId, target, options = {}) {
   const result = await moveOneOnly(api, sessionId, target);
   if (options.followChildren === false) return result;
@@ -282,7 +357,13 @@ async function moveOne(api, sessionId, target, options = {}) {
   return { ...result, children };
 }
 
-/** Move one session directory — and nothing else — to a target workspace. @param {any} api @param {string} sessionId @param {any} target @returns {Promise<object>} */
+/**
+ * Move one session directory — and nothing else — to a target workspace.
+ * @param {any} api
+ * @param {string} sessionId
+ * @param {any} target
+ * @returns {Promise<object>}
+ */
 async function moveOneOnly(api, sessionId, target) {
   const registry = registryOf(api.ctx);
   const resolved = await resolveTarget(registry, target);
@@ -432,7 +513,13 @@ async function moveOneOnly(api, sessionId, target) {
   };
 }
 
-/** Copy one session into a target workspace under a fresh id (header + directory), same events, target cwd — the file manager's "duplicate" to DSH's fork. `isSeeded`/`parentSession` stay verbatim, or the log would claim a lineage its events do not describe. @param {any} api @param {string} sessionId @param {any} target @returns {Promise<object>} */
+/**
+ * Copy one session into a target workspace under a fresh id (header + directory), same events, target cwd — the file manager's "duplicate" to DSH's fork. `isSeeded`/`parentSession` stay verbatim, or the log would claim a lineage its events do not describe.
+ * @param {any} api
+ * @param {string} sessionId
+ * @param {any} target
+ * @returns {Promise<object>}
+ */
 async function copyOne(api, sessionId, target) {
   const registry = registryOf(api.ctx);
   const resolved = await resolveTarget(registry, target);
@@ -503,7 +590,12 @@ async function copyOne(api, sessionId, target) {
   };
 }
 
-/** The title a duplicate gets: the source's displayed name plus the localized copy suffix `SUFFIX` strips, numbered when taken — duplicates would otherwise share a title, timestamp and size. Numbering reads the snapshot's titles, so the first duplicate carries only the suffix. @param {any} api @param {string} sessionId @returns {Promise<string>} */
+/**
+ * The title a duplicate gets: the source's displayed name plus the localized copy suffix `SUFFIX` strips, numbered when taken — duplicates would otherwise share a title, timestamp and size. Numbering reads the snapshot's titles, so the first duplicate carries only the suffix.
+ * @param {any} api
+ * @param {string} sessionId
+ * @returns {Promise<string>}
+ */
 async function copyTitleFor(api, sessionId) {
   const SUFFIX = /（副本(?: \d+)?）$/u;
   let base = null;
@@ -531,7 +623,11 @@ async function copyTitleFor(api, sessionId) {
   return stem + "（副本 " + Date.now() + "）";
 }
 
-/** The seq the next appended event must carry: one past the highest in the log. @param {any[]} events @returns {number} */
+/**
+ * The seq the next appended event must carry: one past the highest in the log.
+ * @param {any[]} events
+ * @returns {number}
+ */
 function nextSeqOf(events) {
   let max = -1;
   for (const event of events ?? []) {
@@ -541,7 +637,13 @@ function nextSeqOf(events) {
   return max + 1;
 }
 
-/** Give the duplicate the source's tags, note and favorite: losing that on a copy is data loss. A favorite is a shortcut, not a flag, so the star becomes a new shortcut on the *copy*. The to-do list is deliberately not copied — that would invent work nobody asked for. @param {any} api @param {string} sourceId @param {string} targetId @returns {Promise<void>} */
+/**
+ * Give the duplicate the source's tags, note and favorite: losing that on a copy is data loss. A favorite is a shortcut, not a flag, so the star becomes a new shortcut on the *copy*. The to-do list is deliberately not copied — that would invent work nobody asked for.
+ * @param {any} api
+ * @param {string} sourceId
+ * @param {string} targetId
+ * @returns {Promise<void>}
+ */
 async function cloneAnnotations(api, sourceId, targetId) {
   try {
     const [document, tree] = await Promise.all([api.documents.annotations.read(), api.documents.tree.read()]);

@@ -5,7 +5,9 @@
 
     /** What one pushed `sessions-changed` payload costs this window: a badge flip (`cosmetic`) is
      * already applied from the payload; `refresh: false` uses the size+mtime caches, `refresh: true`
-     * walks the logs, and a Host that sends no `cosmetic` reads the same way. @param {any} payload @returns {{ reload: boolean, refresh: boolean }} */
+     * walks the logs, and a Host that sends no `cosmetic` reads the same way.
+     * @param {any} payload
+     * @returns {{ reload: boolean, refresh: boolean }} */
     function liveAnswer(payload) {
       if (!payload) return { reload: false, refresh: false };
       const cosmetic = payload.cosmetic === true || (payload.cosmetic === undefined && payload.refresh === false);

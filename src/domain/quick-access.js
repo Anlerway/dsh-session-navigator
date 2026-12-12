@@ -13,7 +13,8 @@ export const WORKSPACE_NODE_PREFIX = "w-";
  * May this node be a bookmark at all? Only a real container — an existing folder or a workspace. Views, the
  * favorites / todos strips and shortcuts are not places.
  *
- * @param {{ folders?: Record<string, any> }} draft @param {unknown} id
+ * @param {{ folders?: Record<string, any> }} draft
+ * @param {unknown} id
  * @returns {boolean}
  */
 export function isBookmarkable(draft, id) {
@@ -30,7 +31,8 @@ export function isBookmarkable(draft, id) {
  * fail the whole drop.
  *
  * @param {{ quickAccess?: Record<string, number>, folders?: Record<string, any> }} draft
- * @param {string[]} ids in display order, first row first @param {number} [now]
+ * @param {string[]} ids in display order, first row first
+ * @param {number} [now]
  * @returns {{ order: string[], skipped: string[] }}
  */
 export function applyQuickAccessOrder(draft, ids, now = Date.now()) {

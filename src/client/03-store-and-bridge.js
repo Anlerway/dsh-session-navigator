@@ -53,7 +53,9 @@
 
     /** Beat that survives a hidden document (Chromium throttles `setInterval` in one, and the
      * detached window lives hidden): the timer runs in a Worker, falling back to a plain timer.
-     * @param {number} everyMs @param {() => void} tick @returns {() => void} stop */
+     * @param {number} everyMs
+     * @param {() => void} tick
+     * @returns {() => void} stop */
     function startBeat(everyMs, tick) {
       let fromWorker = null;
       let fallback = null;
@@ -100,7 +102,8 @@
 
     /** The Host's command bus (src/host/bridge.js): EventSource is the fast path, and the poll asks
      * the same bus because a throttled or restarted stream dies silently; `seq` covers the overlap.
-     * @param {(command: { kind: string, payload: any }) => void} onCommand @returns {() => void} unsubscribe */
+     * @param {(command: { kind: string, payload: any }) => void} onCommand
+     * @returns {() => void} unsubscribe */
     function subscribeBridge(onCommand) {
       let source = null;
       /** Highest sequence number this document has acted on. */

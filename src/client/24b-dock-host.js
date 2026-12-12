@@ -203,7 +203,11 @@
       );
     }
 
-    /** Third-party contract: `mountPanel(el)` fills the element and returns a handle; the panel inside behaves like the docked one (no scrim, no fixed frame, 100% of the container). @param {Element} container an element to fill @returns {{ unmount: () => void }} */
+        /**
+     * Third-party contract: `mountPanel(el)` fills the element and returns a handle; the panel inside behaves like the docked one (no scrim, no fixed frame, 100% of the container).
+     * @param {Element} container an element to fill
+     * @returns {{ unmount: () => void }}
+     */
     function mountPanel(container) {
       if (!container || typeof container.appendChild !== "function") {
         throw new TypeError("mountPanel(container): container must be a DOM element");

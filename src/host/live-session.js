@@ -12,12 +12,21 @@ const TEARDOWN_TIMEOUT_MS = 3000;
 /** Grace period for the host's write-behind to finish after `detach()`. */
 const SETTLE_MS = 200;
 
-/** @param {number} ms @returns {Promise<void>} */
+/**
+ * @param {number} ms
+ * @returns {Promise<void>}
+ */
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 }
 
-/** Every host call here is a courtesy: a wedged agent must not hold the delete dialog open. @template T @param {Promise<T> | T} value @param {number} timeoutMs @returns {Promise<{ done: boolean, value?: T }>} */
+/**
+ * Every host call here is a courtesy: a wedged agent must not hold the delete dialog open.
+ * @template T
+ * @param {Promise<T> | T} value
+ * @param {number} timeoutMs
+ * @returns {Promise<{ done: boolean, value?: T }>}
+ */
 async function bounded(value, timeoutMs) {
   try {
     const settled = await Promise.race([
@@ -30,7 +39,12 @@ async function bounded(value, timeoutMs) {
   }
 }
 
-/** `agents.store` holds carrier entries `{ id, agent, … }` while the accessor may answer the agent itself; unwrap both. @param {any} agents @param {string} id @returns {any} */
+/**
+ * `agents.store` holds carrier entries `{ id, agent, … }` while the accessor may answer the agent itself; unwrap both.
+ * @param {any} agents
+ * @param {string} id
+ * @returns {any}
+ */
 function agentOf(agents, id) {
   try {
     if (typeof agents?.get === "function") {
@@ -47,7 +61,12 @@ function agentOf(agents, id) {
   }
 }
 
-/** `detachEntered` is exact-identity and refuses a stale entry, so it is re-read right before use. @param {any} agents @param {string} id @returns {any} */
+/**
+ * `detachEntered` is exact-identity and refuses a stale entry, so it is re-read right before use.
+ * @param {any} agents
+ * @param {string} id
+ * @returns {any}
+ */
 function entryOf(agents, id) {
   try {
     return agents?.store?.get?.(id) ?? null;
@@ -56,7 +75,12 @@ function entryOf(agents, id) {
   }
 }
 
-/** `get(id)` answers the session, `store.get(id)` a carrier entry: `detach()` hangs off the entry, and `flush()` throws on one. @param {any} sessions @param {string} id @returns {any} */
+/**
+ * `get(id)` answers the session, `store.get(id)` a carrier entry: `detach()` hangs off the entry, and `flush()` throws on one.
+ * @param {any} sessions
+ * @param {string} id
+ * @returns {any}
+ */
 function sessionOf(sessions, id) {
   try {
     if (typeof sessions?.get === "function") {
@@ -80,7 +104,8 @@ function sessionOf(sessions, id) {
  * be relocated once the caller flushes it.
  *
  * @param {any} ctx plugin context; a missing `agents` service answers "no"
- * @param {string} sessionId @returns {boolean}
+ * @param {string} sessionId
+ * @returns {boolean}
  */
 export function isSessionRunning(ctx, sessionId) {
   const id = String(sessionId ?? "");
@@ -164,7 +189,12 @@ const CLOSE_TIMEOUT_MS = 2000;
 /** A move calls {@link releaseWriters} twice; closing a retired handle twice can error, so the second call is free. */
 const CLOSED_HANDLES = new WeakSet();
 
-/** Only `access === "write"` handles block a rename (read handles open delete-sharing); no tracker means an empty list. @param {any} persistence @param {string} id @returns {any[]} */
+/**
+ * Only `access === "write"` handles block a rename (read handles open delete-sharing); no tracker means an empty list.
+ * @param {any} persistence
+ * @param {string} id
+ * @returns {any[]}
+ */
 function writeHandlesOf(persistence, id) {
   /** @type {Set<any>} */
   const handles = new Set();
@@ -226,7 +256,9 @@ export async function releaseWriters(ctx, sessionId, options = {}) {
 /**
  * Write out whatever the session has buffered, so the move takes every event with it.
  *
- * @param {any} ctx @param {string} sessionId @returns {Promise<void>}
+ * @param {any} ctx
+ * @param {string} sessionId
+ * @returns {Promise<void>}
  */
 export async function flushSession(ctx, sessionId) {
   const sessions = getService(ctx, "sessions");
@@ -249,7 +281,9 @@ export async function flushSession(ctx, sessionId) {
  * `session/disposed` and every client drops the row the user is looking at, so the
  * row stands; a caller that still cannot rename goes one step further by itself.
  *
- * @param {any} ctx @param {string} sessionId @returns {Promise<void>}
+ * @param {any} ctx
+ * @param {string} sessionId
+ * @returns {Promise<void>}
  */
 export async function releaseForMove(ctx, sessionId) {
   // Buffered events first, then the handle: the flush appends through the
@@ -298,7 +332,10 @@ export function repointSession(ctx, sessionId, header) {
  * `detach()` emits `session/disposed`, which makes every client drop the row and the
  * persistence layer do its last drain; the short settle lets that land.
  *
- * @param {any} ctx @param {string} sessionId @param {{ settleMs?: number }} [options] @returns {Promise<boolean>} whether anything was detached
+ * @param {any} ctx
+ * @param {string} sessionId
+ * @param {{ settleMs?: number }} [options]
+ * @returns {Promise<boolean>} whether anything was detached
  */
 export async function detachSession(ctx, sessionId, options = {}) {
   const id = String(sessionId ?? "");
@@ -331,7 +368,9 @@ export async function detachSession(ctx, sessionId, options = {}) {
  * deletion is silent and the row survives until a reload, opening into "invalid".
  * Emitting the event by hand is what DSH's own session manager does for that case.
  *
- * @param {any} ctx @param {string} sessionId @returns {boolean} whether the event went out
+ * @param {any} ctx
+ * @param {string} sessionId
+ * @returns {boolean} whether the event went out
  */
 export function announceSessionRemoved(ctx, sessionId) {
   const id = String(sessionId ?? "");

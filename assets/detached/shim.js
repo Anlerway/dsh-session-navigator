@@ -14,7 +14,10 @@
    * test/lang-chain.test.mjs keeps the copies honest. */
   const LANGS = ["zh", "en", "ja", "ko", "de", "fr", "es", "ru", "pt", "zh-hant"];
 
-  /** @param {unknown} value @returns {string} one of LANGS, or "" when the value names none of them */
+    /**
+   * @param {unknown} value
+   * @returns {string} one of LANGS, or "" when the value names none of them
+   */
   function normalizeLang(value) {
     const raw = typeof value === "string" ? value.trim().toLowerCase().replace(/_/g, "-") : "";
     // Traditional Chinese: DSH has no switch of its own, so the codes that reach the panel are zh-TW / zh-HK /
@@ -41,7 +44,9 @@
 
   /** The shim's own copy: the dozen lines that exist before the panel renders, and after it dies — everything the
    * panel draws goes through its own dictionary, which arrives through `locale.register` below.
-   * @param {string} zh @param {string} en @returns {string} */
+   * @param {string} zh
+   * @param {string} en
+   * @returns {string} */
   function L(zh, en) {
     return LANG === "zh" ? zh : en;
   }
@@ -80,7 +85,9 @@
   // ── The palette comes from the Host, never from this window ──────────────
   /** client.js posts the tokens it reads out of its own shell so the Host can hand them to a window that cannot see
    * DSH's stylesheet; here that reading is circular and, before the first reply, would post an empty palette over the
-   * real one. Those posts are dropped; everything else passes through untouched. @param {any} input @returns {string} */
+   * real one. Those posts are dropped; everything else passes through untouched.
+   * @param {any} input
+   * @returns {string} */
   function pathOf(input) {
     const raw = typeof input === "string" ? input : input && typeof input.url === "string" ? input.url : "";
     try {
@@ -91,7 +98,8 @@
   }
 
   /** A minimal JSON response, so a dropped request still resolves like a real one.
-   * @param {unknown} value @returns {any} */
+   * @param {unknown} value
+   * @returns {any} */
   function jsonResponse(value) {
     if (typeof Response === "function") {
       return new Response(JSON.stringify(value), {
@@ -117,7 +125,9 @@
   let dictionaries = { zh: {}, en: {} };
 
   /** `t("badge", { n: 3 })` → the dictionary text with `{n}` replaced.
-   * @param {string} text @param {Record<string, unknown> | undefined} vars @returns {string} */
+   * @param {string} text
+   * @param {Record<string, unknown> | undefined} vars
+   * @returns {string} */
   function interpolate(text, vars) {
     if (!vars || typeof vars !== "object") return String(text);
     return String(text).replace(/\{(\w+)\}/g, (whole, key) => (key in vars ? String(vars[key]) : whole));
@@ -125,7 +135,10 @@
 
   /** The window's translator: the panel registers both dictionaries here and asks for keys exactly as inside DSH, so
    * answer in the window's language; a missing key falls back to Chinese, then to the key itself (better than
-   * `setCompInstall` on a button). @param {string} key @param {Record<string, unknown>} [vars] @returns {string} */
+   * `setCompInstall` on a button).
+   * @param {string} key
+   * @param {Record<string, unknown>} [vars]
+   * @returns {string} */
   function translate(key, vars) {
     const preferred = dictionaries[LANG] || {};
     const english = dictionaries.en || {};
@@ -211,7 +224,9 @@
   const sent = new Map();
 
   /** Ask the Host to deliver one command to the panel, dropping a repeat of one just sent.
-   * @param {string} kind @param {Record<string, unknown>} payload @returns {Promise<unknown>} */
+   * @param {string} kind
+   * @param {Record<string, unknown>} payload
+   * @returns {Promise<unknown>} */
   async function publish(kind, payload) {
     const key = kind + ":" + JSON.stringify(payload || null);
     const now = Date.now();
@@ -278,7 +293,9 @@
 
   // ── The platform client.js expects ───────────────────────────────────────
   /** `require` inside the module factory: only React is ever asked for, and anything else is a build that expects a
-   * module the window does not have — saying so beats handing back `undefined`. @param {string} id @returns {any} */
+   * module the window does not have — saying so beats handing back `undefined`.
+   * @param {string} id
+   * @returns {any} */
   function requireShim(id) {
     if (id === "react") return React;
     if (id === "react-dom" || id === "react-dom/client") {

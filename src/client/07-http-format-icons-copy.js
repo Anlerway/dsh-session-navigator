@@ -19,7 +19,10 @@
 
     /** A mutating request: same envelope unwrap, but a failure carries the host's error code, so the panel can
      * tell "conflict, reload" from "bad input"; every write cites its store's revision via `If-Match`.
-     * @param {string} method @param {string} path @param {any} [body] @param {{ ifMatch?: boolean }} [options] */
+     * @param {string} method
+     * @param {string} path
+     * @param {any} [body]
+     * @param {{ ifMatch?: boolean }} [options] */
     async function apiSend(method, path, body, options = {}) {
       /** @type {Record<string, string>} */
       const headers = { accept: "application/json", "content-type": "application/json; charset=utf-8" };
@@ -297,7 +300,8 @@
 
     /** The language the update notes (`settings.updateNotes`) should be read in: the host only runs routes and
      * cannot see which language DSH draws in, so the page says — `uiLang()` minus its Chinese default.
-     * @param {(key: string) => string} [t] the translator in scope @returns {string} one of LANGS, or "" */
+     * @param {(key: string) => string} [t] the translator in scope
+     * @returns {string} one of LANGS, or "" */
     function notesLang(t) {
       // A saved `settings.uiLang` outranks DSH's, exactly as it does for the labels.
       if (uiLangOverride) return uiLangOverride;
@@ -350,7 +354,9 @@
 
     /** The settings dictionary, asked from a surface that is not the settings page: the panel draws the Electron
      * installer, whose copy exists in all ten languages under named `setComp*` keys, so the dialog reuses it.
-     * @param {string} key @param {Record<string, unknown>} [params] @returns {string} */
+     * @param {string} key
+     * @param {Record<string, unknown>} [params]
+     * @returns {string} */
     function ST(key, params) {
       const lang = uiLang();
       const own = DICTS[lang]?.settings;

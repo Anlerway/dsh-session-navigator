@@ -817,7 +817,11 @@
 
     /** Does `session` match `needle` under the chosen scope? The name field carries both titles, the workspace, the
      * cwd and the id; content is untestable here — the panel holds no session text, so the host index answers it.
-     * @param {object} session @param {string} needle lowercased, non-empty @param {{ name: boolean, tags: boolean, note: boolean, content: boolean }} scopes @param {Record<string, { id: string, count: number, snippet: string }> | null | undefined} contentHits @returns {boolean} */
+     * @param {object} session
+     * @param {string} needle lowercased, non-empty
+     * @param {{ name: boolean, tags: boolean, note: boolean, content: boolean }} scopes
+     * @param {Record<string, { id: string, count: number, snippet: string }> | null | undefined} contentHits
+     * @returns {boolean} */
     function sessionMatchesQuery(session, needle, scopes, contentHits) {
       if (!needle) return true;
       // No scopes means the defaults: the box searched name / tags / note before a scope existed, and it still does.

@@ -85,7 +85,11 @@ export function createSummarizer(options) {
   /** @type {AbortController | null} */
   let abort = null;
 
-  /** The models this build may offer, grouped by provider: `sessionController.modelCatalog()` when the deployment has it (the same projection the host's model picker draws, so the settings view offers the routes DSH offers), else the llm registry walked one `resolveModelInfo` per model. Cached because the settings page asks on every open; provider failures land in `failures` and are skipped so one broken route cannot hide the others. @param {boolean} [fresh] @returns {Promise<any>} */
+    /**
+   * The models this build may offer, grouped by provider: `sessionController.modelCatalog()` when the deployment has it (the same projection the host's model picker draws, so the settings view offers the routes DSH offers), else the llm registry walked one `resolveModelInfo` per model. Cached because the settings page asks on every open; provider failures land in `failures` and are skipped so one broken route cannot hide the others.
+   * @param {boolean} [fresh]
+   * @returns {Promise<any>}
+   */
   async function catalog(fresh = false) {
     if (!fresh && catalogCache && now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.value;
     const fromController = await catalogFromController();
@@ -211,7 +215,12 @@ export function createSummarizer(options) {
     return { providers: groups, failures, at: now() };
   }
 
-  /** Which route one summary is made on: the stored choice is honoured when it still exists and silently replaced when it does not (a model can disappear from a profile between two runs), with `replaced` saying so. @param {any} catalogue @param {any} choice `settings.summary` @returns {{ provider: string, model: string, effort: string, replaced: boolean }} */
+    /**
+   * Which route one summary is made on: the stored choice is honoured when it still exists and silently replaced when it does not (a model can disappear from a profile between two runs), with `replaced` saying so.
+   * @param {any} catalogue
+   * @param {any} choice `settings.summary`
+   * @returns {{ provider: string, model: string, effort: string, replaced: boolean }}
+   */
   function pickRoute(catalogue, choice) {
     const providers = catalogue?.providers ?? [];
     const wantedProvider = typeof choice?.provider === "string" ? choice.provider : "";
@@ -250,7 +259,12 @@ export function createSummarizer(options) {
     };
   }
 
-  /** Add sessions to the queue and start the worker if it is idle; a session already waiting is dropped rather than queued twice, since pressing summarize twice must not cost two bills. @param {readonly string[]} ids @param {{ titles?: Record<string, string>, lang?: string }} [meta] @returns {Promise<any>} */
+    /**
+   * Add sessions to the queue and start the worker if it is idle; a session already waiting is dropped rather than queued twice, since pressing summarize twice must not cost two bills.
+   * @param {readonly string[]} ids
+   * @param {{ titles?: Record<string, string>, lang?: string }} [meta]
+   * @returns {Promise<any>}
+   */
   async function start(ids, meta = {}) {
     // `isAnnotationId` is the session-id grammar already used for annotation keys, and the summaries document is
     // keyed the same way: an id of `__proto__` would be written as a key that answers every lookup.
@@ -326,7 +340,11 @@ export function createSummarizer(options) {
     }
   }
 
-  /** Read one session, ask for the fields, check the answer, store it: a prose answer or a missing field gets exactly one more attempt (the user asked for one retry), both attempts land in the ledger, and nothing is written until every requested field is present. @param {{ id: string, title: string }} entry @param {"zh"|"en"} lang */
+    /**
+   * Read one session, ask for the fields, check the answer, store it: a prose answer or a missing field gets exactly one more attempt (the user asked for one retry), both attempts land in the ledger, and nothing is written until every requested field is present.
+   * @param {{ id: string, title: string }} entry
+   * @param {"zh"|"en"} lang
+   */
   async function runOne(entry, lang) {
     const llm = getLlm();
     if (!llm || typeof llm.prepareCall !== "function") {
@@ -466,7 +484,12 @@ export function createSummarizer(options) {
     return { text, sawTool };
   }
 
-  /** The same request with one more line on the last user message: not a second message, since every provider accepts a longer turn but they disagree on two user turns in a row. @param {ReturnType<typeof buildMessages>} built @param {string} nudge @returns {ReturnType<typeof buildMessages>} */
+    /**
+   * The same request with one more line on the last user message: not a second message, since every provider accepts a longer turn but they disagree on two user turns in a row.
+   * @param {ReturnType<typeof buildMessages>} built
+   * @param {string} nudge
+   * @returns {ReturnType<typeof buildMessages>}
+   */
   function withNudge(built, nudge) {
     const last = built.messages.length - 1;
     const messages = built.messages.map((message, index) => {
@@ -479,7 +502,12 @@ export function createSummarizer(options) {
     return { ...built, messages };
   }
 
-  /** The field names ("a title, a description or tags"), for an error the user reads. @param {string[]} missing @param {"zh"|"en"} lang @returns {string} */
+    /**
+   * The field names ("a title, a description or tags"), for an error the user reads.
+   * @param {string[]} missing
+   * @param {"zh"|"en"} lang
+   * @returns {string}
+   */
   function fieldNames(missing, lang) {
     const names = missing.map((field) => (lang === "en"
       ? (field === "title" ? "a title" : field === "description" ? "a description" : "tags")
@@ -488,7 +516,12 @@ export function createSummarizer(options) {
     return lang === "en" ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : `${names.slice(0, -1).join("、")}或${names[names.length - 1]}`;
   }
 
-  /** @param {string} sessionId @param {any} entry @param {any} usage @param {boolean} ok */
+    /**
+   * @param {string} sessionId
+   * @param {any} entry
+   * @param {any} usage
+   * @param {boolean} ok
+   */
   async function store(sessionId, entry, usage, ok) {
     await summaries.mutate((draft) => {
       const document = normalizeSummaries(draft);
@@ -498,7 +531,11 @@ export function createSummarizer(options) {
     });
   }
 
-  /** Add one attempt to the ledger, whether or not it produced anything: an attempt with no `usage` still counts, since the provider may well have billed it — counting only what came back would turn the spend total into a floor dressed as a total. @param {any} usage @param {boolean} ok */
+    /**
+   * Add one attempt to the ledger, whether or not it produced anything: an attempt with no `usage` still counts, since the provider may well have billed it — counting only what came back would turn the spend total into a floor dressed as a total.
+   * @param {any} usage
+   * @param {boolean} ok
+   */
   async function recordSpend(usage, ok) {
     try {
       await summaries.mutate((draft) => {
@@ -518,7 +555,11 @@ export function createSummarizer(options) {
     return settings?.summary ?? {};
   }
 
-  /** The reader snapshot row for one session, with its annotation folded in. @param {string} id @returns {Promise<any|null>} */
+    /**
+   * The reader snapshot row for one session, with its annotation folded in.
+   * @param {string} id
+   * @returns {Promise<any|null>}
+   */
   async function metaOf(id) {
     const lookup = options.session;
     if (typeof lookup !== "function") throw new Error("summarizer has no session lookup");
@@ -537,14 +578,23 @@ export function createSummarizer(options) {
   };
 }
 
-/** An abort signal that also fires on its own after `ms`; `AbortSignal.any` is not available on every Node the plugin may run under, so the fallback keeps the timeout without the composition. @param {AbortSignal} signal @param {number} ms @returns {AbortSignal} */
+/**
+ * An abort signal that also fires on its own after `ms`; `AbortSignal.any` is not available on every Node the plugin may run under, so the fallback keeps the timeout without the composition.
+ * @param {AbortSignal} signal
+ * @param {number} ms
+ * @returns {AbortSignal}
+ */
 function deadline(signal, ms) {
   const timer = AbortSignal.timeout(ms);
   if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, timer]);
   return signal.aborted ? signal : timer;
 }
 
-/** The human sentence for a provider failure: the codes are the vocabulary the model layer documents, and each names something the user can act on where "model call failed" alone would not. @param {any} failure @returns {string} */
+/**
+ * The human sentence for a provider failure: the codes are the vocabulary the model layer documents, and each names something the user can act on where "model call failed" alone would not.
+ * @param {any} failure
+ * @returns {string}
+ */
 function describeFailure(failure) {
   const code = typeof failure?.code === "string" ? failure.code : "";
   const detail = typeof failure?.message === "string" && failure.message !== "" ? failure.message : "";
@@ -569,12 +619,18 @@ function describeFailure(failure) {
   }
 }
 
-/** @param {any} value @returns {number} */
+/**
+ * @param {any} value
+ * @returns {number}
+ */
 function count(value) {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
-/** @param {any} failure @returns {string} */
+/**
+ * @param {any} failure
+ * @returns {string}
+ */
 function messageOf(failure) {
   if (!failure) return "未知错误";
   if (typeof failure === "string") return failure;

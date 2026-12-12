@@ -14,7 +14,8 @@
 
     /** The language a code names, or "" when it names none of ours — answering "" lets the caller
      * keep its own default instead of rendering a dictionary it does not have.
-     * @param {unknown} value a language code, from DSH or from a window's URL @returns {string} one of LANGS, or "" */
+     * @param {unknown} value a language code, from DSH or from a window's URL
+     * @returns {string} one of LANGS, or "" */
     function normalizeLang(value) {
       const raw = typeof value === "string" ? value.trim().toLowerCase().replace(/_/g, "-") : "";
       // DSH's own switch has no Traditional Chinese, so zh-TW / zh-HK / zh-MO / zh-Hant — from

@@ -10,7 +10,11 @@
       if (element.textContent !== CSS) element.textContent = CSS;
     }
 
-    /** Which sidecar a write touches, and so which revision it must cite: three stores, three counters, and the wrong number either loses a real conflict or invents a fake one. @param {string} path @returns {"tree" | "annotations" | "settings" | null} */
+        /**
+     * Which sidecar a write touches, and so which revision it must cite: three stores, three counters, and the wrong number either loses a real conflict or invents a fake one.
+     * @param {string} path
+     * @returns {"tree" | "annotations" | "settings" | null}
+     */
     function storeOf(path) {
       if (typeof path !== "string") return null;
       if (path.startsWith("/settings")) return "settings";
@@ -80,7 +84,12 @@
     /** id → { kind, until }: questions answered less than PENDING_LINGER_MS ago. */
     const pendingLinger = new Map();
 
-    /** Adopt the rows another document published; they are shaped like DSH's own `sessionStatus` entries, so `withDshStatus` reads either source without knowing which. @param {Array<{id: string, running?: boolean, pending?: string, completed?: boolean}>} rows @param {number} [at] when the announcing document took the snapshot; an older one is dropped, since two carriers deliver the same rows in either order @returns {boolean} whether the rows were applied */
+        /**
+     * Adopt the rows another document published; they are shaped like DSH's own `sessionStatus` entries, so `withDshStatus` reads either source without knowing which.
+     * @param {Array<{id: string, running?: boolean, pending?: string, completed?: boolean}>} rows
+     * @param {number} [at] when the announcing document took the snapshot; an older one is dropped, since two carriers deliver the same rows in either order
+     * @returns {boolean} whether the rows were applied
+     */
     function applyPeerStatus(rows, at) {
       const stamp = Number(at);
       if (Number.isFinite(stamp) && stamp > 0) {
@@ -130,7 +139,11 @@
     /** The last announced snapshot, as JSON, so a repaint is not news. */
     let latestStatusKey = "";
 
-    /** Project DSH's status snapshot into rows the bridge can carry; an idle session is left out, and since the receiver rebuilds its map from the list, a session that stops waiting falls out of the next snapshot instead of needing a tombstone. @param {Map<string, { running?: boolean, pendingInteraction?: unknown, completionUnread?: boolean }> | null | undefined} snapshot @returns {Array<{ id: string, running: boolean, pending: string | null, completed: boolean }>} */
+        /**
+     * Project DSH's status snapshot into rows the bridge can carry; an idle session is left out, and since the receiver rebuilds its map from the list, a session that stops waiting falls out of the next snapshot instead of needing a tombstone.
+     * @param {Map<string, { running?: boolean, pendingInteraction?: unknown, completionUnread?: boolean }> | null | undefined} snapshot
+     * @returns {Array<{ id: string, running: boolean, pending: string | null, completed: boolean }>}
+     */
     function statusRowsOf(snapshot) {
       const rows = [];
       if (!(snapshot instanceof Map)) return rows;
@@ -147,7 +160,12 @@
       return rows;
     }
 
-    /** Announce this document's session states: BroadcastChannel reaches same-process peers but never leaves the process, so `session-status` also goes over the Host's command stream, where the detached window (its own Electron process, `uiSession` stubbed) reads it. Only the document owning `uiSession` calls this, or the window would echo back what it was just told. @param {Array<object>} [rows] a newer snapshot, when the caller has one @param {boolean} [force] answer even when the snapshot is the one last sent @returns {boolean} whether anything was announced */
+        /**
+     * Announce this document's session states: BroadcastChannel reaches same-process peers but never leaves the process, so `session-status` also goes over the Host's command stream, where the detached window (its own Electron process, `uiSession` stubbed) reads it. Only the document owning `uiSession` calls this, or the window would echo back what it was just told.
+     * @param {Array<object>} [rows] a newer snapshot, when the caller has one
+     * @param {boolean} [force] answer even when the snapshot is the one last sent
+     * @returns {boolean} whether anything was announced
+     */
     function publishStatusSnapshot(rows, force = false) {
       if (Array.isArray(rows)) latestStatusRows = rows;
       if (!Array.isArray(latestStatusRows)) return false;

@@ -433,7 +433,10 @@ export function normalizeCode(code) {
  */
 const ROW_BY_KEY = new Map(Object.entries(ERROR_CODES).map(([code, entry]) => [normalizeCode(code), entry]));
 
-/** @param {unknown} code @returns {ErrorCode | undefined} */
+/**
+ * @param {unknown} code
+ * @returns {ErrorCode | undefined}
+ */
 function rowFor(code) {
   if (typeof code !== "string") return undefined;
   const exact = ERROR_CODES[code];

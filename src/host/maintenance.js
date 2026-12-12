@@ -15,7 +15,11 @@ import { recordCount, sweepOrphanSessionRecords } from "./session-records.js";
 /** Phases in which the component owns its download directory. */
 const COMPONENT_BUSY = new Set(["downloading", "verifying", "extracting"]);
 
-/** Bytes under a directory, without following anything clever; a failed stat is not a failed clean, since the walk only reports space. @param {string} dir @returns {number} */
+/**
+ * Bytes under a directory, without following anything clever; a failed stat is not a failed clean, since the walk only reports space.
+ * @param {string} dir
+ * @returns {number}
+ */
 export function sizeOf(dir) {
   if (!dir || !existsSync(dir)) return 0;
   // A single file is a legitimate subject too — Clear data measures the four
@@ -53,7 +57,11 @@ export function sizeOf(dir) {
   return total;
 }
 
-/** Empty one directory, keeping the directory itself. @param {string} dir @returns {{ removed: number, bytes: number }} */
+/**
+ * Empty one directory, keeping the directory itself.
+ * @param {string} dir
+ * @returns {{ removed: number, bytes: number }}
+ */
 export function emptyDir(dir) {
   const bytes = sizeOf(dir);
   let removed = 0;
@@ -75,7 +83,11 @@ export function emptyDir(dir) {
   return { removed, bytes };
 }
 
-/** Drop the plugin's in-memory caches; a clear that only deleted files would leave every list answering from memory. @param {any} api @returns {string[]} the caches that were dropped */
+/**
+ * Drop the plugin's in-memory caches; a clear that only deleted files would leave every list answering from memory.
+ * @param {any} api
+ * @returns {string[]} the caches that were dropped
+ */
 export function invalidateMemory(api) {
   const dropped = [];
   try {

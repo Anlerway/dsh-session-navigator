@@ -228,7 +228,8 @@ export function createContentIndex(options = {}) {
   }
 
   /** Sessions whose text contains the needle, most hits first.
-   * @param {string} needle @returns {{ id: string, count: number, snippet: string }[]} */
+   * @param {string} needle
+   * @returns {{ id: string, count: number, snippet: string }[]} */
   function search(needle) {
     const raw = String(needle ?? "").trim();
     if (!raw) return [];
@@ -280,7 +281,8 @@ export function createContentIndex(options = {}) {
 
   /** Forget the cached text of the given sessions. Purging a session deletes its log and only sync's next pass drops
    * the entry, but until then the deleted conversation still lies in the data directory; this pays at deletion time.
-   * @param {string[]} ids @returns {number} how many entries were dropped */
+   * @param {string[]} ids
+   * @returns {number} how many entries were dropped */
   function forget(ids) {
     let dropped = 0;
     for (const id of Array.isArray(ids) ? ids : []) {

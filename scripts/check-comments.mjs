@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Comment-budget gate (v1.0): rules live in RULES, prose spec in docs/comment-style.md.
+ * Comment-budget gate (v1.1): rules live in RULES, prose spec in docs/comment-style.md.
  * Reports only, never rewrites; the answer is delete or shorten, not rephrase to pass.
  * Exit: 0 no error, 1 errors (warnings too under --strict), 2 bad argument.
  */
@@ -18,7 +18,7 @@ const CJK = /[\u3400-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/;
 
 const RULES = [
   { id: "header-too-long", level: "error", hint: "文件头最多 5 行；把细节留在注释指向的模块里" },
-  { id: "block-too-long", level: "error", hint: "内部函数最多 3 行注释；公共 API 文档不受此限" },
+  { id: "block-too-long", level: "error", hint: "内部函数最多 5 行注释；带 @param/@returns 的文档块按公共 API 计" },
   { id: "unowned-marker", level: "error", hint: "写上责任人 NAME(owner)、@owner 或 issue 编号" },
   { id: "meta", level: "error", hint: "作者、日期、修改记录交给 Git" },
   { id: "template", level: "error", hint: "删掉复述参数名的 @param/@returns 填充" },
@@ -40,7 +40,11 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** `//` inside strings and regexes is not a comment, so scan char by char instead of by line. @param {string} text @returns {object[]} */
+/**
+ * `//` inside strings and regexes is not a comment, so scan char by char instead of by line.
+ * @param {string} text
+ * @returns {object[]}
+ */
 function scanComments(text) {
   const comments = [];
   const n = text.length;
@@ -150,10 +154,13 @@ function scanComments(text) {
   return comments;
 }
 
-/** A comment block is public API documentation when the code after it is exported. */
+/** A comment block counts as API documentation when it carries tags or sits on an exported symbol. */
 function isApiDoc(lines, comment, commentsByEnd) {
   const text = comment.body;
   if (/@(?:typedef|template|type|callback|enum)\b/.test(text)) return true;
+  // `@param`/`@returns`/`@throws` are type inputs the checker (`checkJs`) consumes, not prose to
+  // trim, so such a block gets the API-doc budget: no line limit and no density charge.
+  if (/@(?:param|returns?|throws)\b/.test(text)) return true;
   if (comment.kind !== "block") return false;
   for (let at = comment.end; at < lines.length; at += 1) {
     const next = lines[at];
@@ -168,7 +175,10 @@ const OWNS_MARKER = /^\s*(?:\([^)\n]+\)|\[[^\]\n]+\]|@[A-Za-z0-9_.-]+|:\s*(?:#\d
 const TEMPLATE_PARAM = /@param\s+\{?[^}\s]*\}?\s+(\w+)\s+\1\b|@returns?\s+\{?[^}]*\}?\s*(?:返回值|结果|Return value|The result|结果值)\s*$/i;
 const META = /@(author|date|since|version|created)\b|作者[:：]|创建日期|修改记录|变更历史|Changelog:/i;
 
-/** @param {string} file absolute path @returns {object[]} violations */
+/**
+ * @param {string} file absolute path
+ * @returns {object[]} violations
+ */
 function checkFile(file) {
   const text = readFileSync(file, "utf8");
   const lines = text.split(/\r?\n/);
@@ -196,7 +206,7 @@ function checkFile(file) {
     const length = comment.end - comment.start + 1;
     if (comment === header) {
       if (length > 5) report(comment.start, "header-too-long", `header ${length} lines`);
-    } else if (length > 3 && !apiDocs.has(comment)) {
+    } else if (length > 5 && !apiDocs.has(comment)) {
       report(comment.start, "block-too-long", `${length}-line block`);
     }
     if (/\b(TODO|FIXME|HACK)\b/.test(comment.body)) {

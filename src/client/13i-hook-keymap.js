@@ -40,7 +40,10 @@
 
     /** What one press means while the recorder waits: Delete/Backspace unbind, a bare modifier is
      * ignored, anything else is the answer; no key cancels — Escape is a recordable chord too, so
-     * leaving recording stays a button. @param {any} event @param {boolean} mac @returns {{ ignore?: boolean, chord?: string | null }} */
+     * leaving recording stays a button.
+     * @param {any} event
+     * @param {boolean} mac
+     * @returns {{ ignore?: boolean, chord?: string | null }} */
     function keymapRecord(event, mac) {
       const raw = event?.key;
       const bare = !event?.ctrlKey && !event?.metaKey && !event?.altKey && !event?.shiftKey;

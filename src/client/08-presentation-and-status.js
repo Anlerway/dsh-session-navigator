@@ -25,7 +25,10 @@
 
     /** The label of a node, resolved for shortcuts: a shortcut shows its target's current name, and a
      * session target is no tree node — `sessionOf` closes that gap, else `shortcut.broken`.
-     * @param {any} node @param {{ nodes?: Record<string, any> } } [tree] @param {(id: string) => any} [sessionOf] @returns {string} */
+     * @param {any} node
+     * @param {{ nodes?: Record<string, any> } } [tree]
+     * @param {(id: string) => any} [sessionOf]
+     * @returns {string} */
     function nodeLabel(node, tree, sessionOf) {
       if (!node) return "";
       if (node.id === FIXED.root) return T("根目录");
@@ -50,7 +53,9 @@
 
     /** Resolve a shortcut's target node, or null when the target is gone: `ref` is the resolved target node
      * id the host ships with the row — the client never assembles a workspace id itself.
-     * @param {any} node a shortcut node @param {{ nodes?: Record<string, any> } } [tree] @returns {any | null} */
+     * @param {any} node a shortcut node
+     * @param {{ nodes?: Record<string, any> } } [tree]
+     * @returns {any | null} */
     function shortcutTarget(node, tree) {
       if (!node || node.kind !== "shortcut") return null;
       return node.ref ? (tree?.nodes ?? null)?.[node.ref] ?? null : null;
@@ -58,7 +63,8 @@
 
     /** Node id → icon name, so the tree and breadcrumbs agree. A shortcut wears the glyph of its *target*
      * (an arrow made the row read as a third kind of thing; the shortcut tag marks it as a pointer).
-     * @param {any} node @param {{ nodes?: Record<string, any> } } [tree] */
+     * @param {any} node
+     * @param {{ nodes?: Record<string, any> } } [tree] */
     function iconOfNode(node, tree) {
       if (!node) return "folder";
       if (node.kind === "shortcut") {
@@ -73,7 +79,10 @@
 
     /** Which workspace a new session started *here* belongs to, out of three id spaces (tree node id, the
      * window's native one, nothing): only `homeWorkspaceId` (tree-rules.js) answers it, else `scope`.
-     * @param {string | null | undefined} asked @param {string | null | undefined} scope @param {{ nodes?: Record<string, any> } } [tree] @returns {string | null} */
+     * @param {string | null | undefined} asked
+     * @param {string | null | undefined} scope
+     * @param {{ nodes?: Record<string, any> } } [tree]
+     * @returns {string | null} */
     function workspaceForDraft(asked, scope, tree) {
       const nodes = tree?.nodes ?? {};
       const value = typeof asked === "string" && asked ? asked : null;
@@ -90,7 +99,9 @@
 
     /** Whether a new session can be honoured from `nodeId`: DSH files every session under a workspace, so only
      * a node with a `homeWorkspaceId` qualifies; `newSession` refuses it too, keyboard and window having no menu.
-     * @param {string | null | undefined} nodeId @param {{ nodes?: Record<string, any> } | null | undefined} [tree] @returns {boolean} */
+     * @param {string | null | undefined} nodeId
+     * @param {{ nodes?: Record<string, any> } | null | undefined} [tree]
+     * @returns {boolean} */
     function canStartDraft(nodeId, tree) {
       const value = typeof nodeId === "string" && nodeId ? nodeId : null;
       if (!value) return false;
@@ -100,7 +111,11 @@
 
     /** The folder a draft belongs in, or null when DSH's own answer is right: only a folder needs the extra
      * step, and a native workspace id names no folder — hence the reader's own `scope` as fallback.
-     * @param {string | null | undefined} asked @param {string | null | undefined} scope @param {{ nodes?: Record<string, any> } | null | undefined} [tree] @param {string | null} workspaceId @returns {string | null} */
+     * @param {string | null | undefined} asked
+     * @param {string | null | undefined} scope
+     * @param {{ nodes?: Record<string, any> } | null | undefined} [tree]
+     * @param {string | null} workspaceId
+     * @returns {string | null} */
     function draftFolderOf(asked, scope, tree, workspaceId) {
       const nodes = tree?.nodes ?? {};
       const direct = typeof asked === "string" && asked ? nodes[asked] ?? null : null;
@@ -114,7 +129,9 @@
 
     /** Tell the host to file the draft into `parent`: `startSession` only takes a workspace and decides the
      * session id, so the intent is armed first and the host waits — the panel closes when the draft opens.
-     * Best effort: a failed request must never stop the draft. @param {string} parent folder node id @returns {Promise<unknown>} */
+     * Best effort: a failed request must never stop the draft.
+     * @param {string} parent folder node id
+     * @returns {Promise<unknown>} */
     function armDraftPlacement(parent) {
       return fetch(`${API}/sessions/placement/pending`, {
         method: "POST",
@@ -136,7 +153,8 @@
 
     /** CSS size for the panel, mirroring `modalSizeOf` in src/domain/settings.js: the client cannot import a
      * host module, so the test suite keeps them in step; numbers here let the native Modal frame be exact.
-     * @param {{ sizing?: string, size?: string, percent?: string } | null} modal @returns {{ width: string, height: string }} */
+     * @param {{ sizing?: string, size?: string, percent?: string } | null} modal
+     * @returns {{ width: string, height: string }} */
     function frameSizeOf(modal) {
       if (modal?.sizing === "percent") {
         const share = MODAL_SHARE[modal?.percent] ?? MODAL_SHARE.p70;
@@ -161,7 +179,8 @@
     };
 
     /** The kind of one pending interaction, as DSH's tree names it.
-     * @param {unknown} interaction @returns {"approval" | "plan-review" | "question" | null} */
+     * @param {unknown} interaction
+     * @returns {"approval" | "plan-review" | "question" | null} */
     function pendingKindOf(interaction) {
       const kind = typeof interaction === "string" ? interaction : interaction?.kind;
       return typeof kind === "string" && Object.prototype.hasOwnProperty.call(PENDING_LABEL, kind) ? kind : null;
@@ -169,7 +188,10 @@
 
     /** Fold DSH's client status snapshot into the rows the list draws: `sessionStatus` (ui-session/src/client/index.ts:299-305)
      * makes the panel agree with DSH's sidebar; subagents come from the rows, and no service means an empty
-     * map, so every row falls back to the plugin's own `running`. @param {object[]} sessions @param {Map<string, { running?: boolean, pendingInteraction?: unknown, completionUnread?: boolean }> | null} statuses @returns {object[]} */
+     * map, so every row falls back to the plugin's own `running`.
+     * @param {object[]} sessions
+     * @param {Map<string, { running?: boolean, pendingInteraction?: unknown, completionUnread?: boolean }> | null} statuses
+     * @returns {object[]} */
     function withDshStatus(sessions, statuses) {
       if (!sessions.length) return sessions;
       const isRunning = (session) => statuses?.get(session.id)?.running ?? session.running === true;
@@ -282,7 +304,8 @@
     }
 
     /** The status badge for one row.
-     * @param {any} session @returns {{ cls: string, text: string }} */
+     * @param {any} session
+     * @returns {{ cls: string, text: string }} */
     function statusOf(session) {
       const id = session.id;
       // A trashed session cannot be running — its process stopped before the payload moved, and idle would

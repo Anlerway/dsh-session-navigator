@@ -37,8 +37,13 @@
     // May a dragged node land on one row? `accepts.*` and `hasWorkspace` ship with /bootstrap,
     // derived by src/domain/tree-rules.js, so this reads the host's rules rather than copying
     // them — the one thing it decides alone: a node never lands in its own subtree.
-    /** @param {string} nodeId the node being dragged @param {string} parentId the row it would land on
-     * @param {Record<string, any>} nodes @param {Record<string, string[]>} children @returns {boolean} */
+        /**
+     * @param {string} nodeId the node being dragged
+     * @param {string} parentId the row it would land on
+     * @param {Record<string, any>} nodes
+     * @param {Record<string, string[]>} children
+     * @returns {boolean}
+     */
     function canDropInTree(nodeId, parentId, nodes, children) {
       const node = nodes[nodeId];
       const parent = nodes[parentId];
@@ -57,7 +62,10 @@
     // May a container be parked in quick access? The strip holds places only — a user folder or a
     // workspace, never a fixed view, a reference or root. Asking the host's own question here
     // lets the band refuse a bad drag instead of promising "added to quick access" for a skipped request.
-    /** @param {any} node @returns {boolean} */
+        /**
+     * @param {any} node
+     * @returns {boolean}
+     */
     function isBookmarkableNode(node) {
       return Boolean(node) && !node.fixed && (node.type === "folder" || node.type === "workspace");
     }
@@ -65,7 +73,11 @@
     // `effectAllowed` and `dropEffect` must intersect: a source offering only "move" makes the
     // browser cancel a "copy" drop after the target has already lit up — the band highlights
     // and nothing happens. Row dragstarts offer "copyMove"; this keeps the request inside it.
-    /** @param {any} dataTransfer @param {"copy" | "move"} preferred @returns {"copy" | "move"} */
+        /**
+     * @param {any} dataTransfer
+     * @param {"copy" | "move"} preferred
+     * @returns {"copy" | "move"}
+     */
     function dropEffectFor(dataTransfer, preferred = "copy") {
       const allowed = String(dataTransfer?.effectAllowed ?? "");
       // "" / "uninitialized" / "all" never narrow the request.
@@ -78,9 +90,12 @@
     // Why a payload may not land on a row, as a sentence — or null when it may. Every row
     // answers a hover, even one that takes nothing, so a greyed target always has a reason
     // beside it; the reasons come from the host's `accepts` and the drag, never the row's type.
-    /** @param {string} targetId @param {"node" | "session"} kind
+        /**
+     * @param {string} targetId
+     * @param {"node" | "session"} kind
      * @param {{ nodes?: Record<string, any>, children?: Record<string, string[]>, sources?: string[] }} [context]
-     * @returns {string | null} */
+     * @returns {string | null}
+     */
     function dropRefusalFor(targetId, kind, context = {}) {
       const nodes = context.nodes ?? {};
       const children = context.children ?? {};
@@ -121,9 +136,13 @@
 
     // Ids at or below one node, itself included. This traversal (children, plus what a reference
     // row points at) is the one tree shape the client still walks for itself.
-    /** @param {string} start @param {Record<string, any>} nodes @param {Record<string, string[]>} children
+        /**
+     * @param {string} start
+     * @param {Record<string, any>} nodes
+     * @param {Record<string, string[]>} children
      * @param {{ followReferences?: boolean }} [options] a reference row contributes its target
-     *   (the list question) or only what moves with the node (the drag question) @returns {Set<string>} */
+     *   (the list question) or only what moves with the node (the drag question) @returns {Set<string>}
+     */
     function subtreeIds(start, nodes, children, options = {}) {
       const followReferences = options.followReferences !== false;
       const ids = new Set();
@@ -141,7 +160,10 @@
       return ids;
     }
 
-    /** @param {string} raw @returns {string[]} */
+        /**
+     * @param {string} raw
+     * @returns {string[]}
+     */
     function parseDragIds(raw) {
       if (!raw) return [];
       try {
@@ -155,8 +177,11 @@
     // Split a drag's ids into the two things the panel can act on: a check-set can hold sessions
     // *and* containers, and each drop target takes the part it accepts. An id prefix cannot tell
     // them apart (`w-…` / `f-…` vs an opaque session id), so the tree and the index answer.
-    /** @param {(string | null | undefined)[]} ids @param {{ nodes?: Record<string, any>, sessionsById?: Map<string, any> }} source
-     * @returns {{ ids: string[], sessions: string[], nodes: string[] }} */
+        /**
+     * @param {(string | null | undefined)[]} ids
+     * @param {{ nodes?: Record<string, any>, sessionsById?: Map<string, any> }} source
+     * @returns {{ ids: string[], sessions: string[], nodes: string[] }}
+     */
     function splitDragIds(ids, source = {}) {
       const nodes = source.nodes ?? null;
       const sessionsById = source.sessionsById ?? null;
@@ -177,7 +202,10 @@
 
     // The session ids a drag carries — the whole check-set, not just the pressed row. The
     // DataTransfer is primary; the module payload covers a synthetic event whose data is gone.
-    /** @param {any} [event] @returns {string[]} */
+        /**
+     * @param {any} [event]
+     * @returns {string[]}
+     */
     function draggedSessionIds(event) {
       const fromData = parseDragIds(event?.dataTransfer?.getData?.(SESSION_DRAG_TYPE) ?? "");
       if (fromData.length > 0) return fromData;

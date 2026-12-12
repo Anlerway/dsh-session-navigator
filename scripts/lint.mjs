@@ -85,7 +85,8 @@ const HELP_HEAD = "node scripts/lint.mjs — parse every source file and run the
 const HELP_TAIL = "\n\n  --help   show this text\n\nExit code: 0 clean, 1 violations, 2 bad invocation.\n";
 
 /** Walk one tree, pushing matching regular files into out in name order. @param {string} dir absolute directory to walk
- * @param {Set<string>} extensions lower-case extensions to keep, dots included @param {string[]} out
+ * @param {Set<string>} extensions lower-case extensions to keep, dots included
+ * @param {string[]} out
  * collector, absolute paths in walk order @returns {void} */
 function collect(dir, extensions, out) {
   let entries;
@@ -114,11 +115,16 @@ const REGEX_AFTER_WORD = new Set([
   "return", "throw", "typeof", "void", "yield",
 ]);
 
-/** Is this code point part of an identifier? @param {string | undefined} ch one character @returns {boolean} */
+/**
+ * Is this code point part of an identifier?
+ * @param {string | undefined} ch one character
+ * @returns {boolean}
+ */
 const isWordChar = (ch) => ch !== undefined && /[A-Za-z0-9_$]/u.test(ch);
 
 /** Blank out comments and/or literal contents, offset by offset and newline by newline, so line numbers stay put.
- * @param {string} text source file @param {{ keepComments: boolean }} options when true comment text survives (literal
+ * @param {string} text source file
+ * @param {{ keepComments: boolean }} options when true comment text survives (literal
  * contents are still masked) so the task-marker rule can read it @returns {string} masked text of exactly text.length */
 function maskSource(text, { keepComments }) {
   const out = text.split("");
@@ -299,7 +305,8 @@ function maskSource(text, { keepComments }) {
 }
 
 /** Character offset → 1-based line number, by bisection.
- * @param {string} text source file @returns {(offset: number) => number} */
+ * @param {string} text source file
+ * @returns {(offset: number) => number} */
 function lineLocator(text) {
   const starts = [0];
   for (let index = 0; index < text.length; index += 1) {
@@ -317,9 +324,15 @@ function lineLocator(text) {
   };
 }
 
-/** Run one rule over the masked file. @param {string} file absolute path @param {string[]} lines raw source
- * @param {string} masked the mask this rule declared @param {{ name: string, pattern: RegExp, owned?: (rest: string) => boolean }} rule
- * @param {(offset: number) => number} lineOf @returns {{ file: string, line: number, rule: string, snippet: string, rawLine: string }[]} */
+/**
+ * Run one rule over the masked file.
+ * @param {string} file absolute path
+ * @param {string[]} lines raw source
+ * @param {string} masked the mask this rule declared
+ * @param {{ name: string, pattern: RegExp, owned?: (rest: string) => boolean }} rule
+ * @param {(offset: number) => number} lineOf
+ * @returns {{ file: string, line: number, rule: string, snippet: string, rawLine: string }[]}
+ */
 function scanRule(file, lines, masked, rule, lineOf) {
   const hits = [];
   for (const match of masked.matchAll(rule.pattern)) {
@@ -379,9 +392,15 @@ function checkSyntax(file) {
   });
 }
 
-/** Run a worker over fixed concurrent lanes, results keeping input order. @template T, R @param {T[]} items work items; results keep
- * their input order @param {number} limit concurrent lanes @param {(item: T) => Promise<R>} worker
- * @returns {Promise<R[]>} */
+/**
+ * Run a worker over fixed concurrent lanes, results keeping input order.
+ * @template T, R
+ * @param {T[]} items work items; results keep
+ * their input order
+ * @param {number} limit concurrent lanes
+ * @param {(item: T) => Promise<R>} worker
+ * @returns {Promise<R[]>}
+ */
 async function pool(items, limit, worker) {
   const results = Array.from({ length: items.length });
   let cursor = 0;

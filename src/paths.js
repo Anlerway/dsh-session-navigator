@@ -48,13 +48,19 @@ const CACHE_DOCUMENTS = ["content-index.v1.json", "sessions-manifest.v1.json"];
 const QUARANTINE_DIR_NAME = "quarantine";
 
 /**
- * The user's home directory as the rest of this file understands it. @param {NodeJS.ProcessEnv} [env] @returns {string}
+ * The user's home directory as the rest of this file understands it.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
  */
 function homeOf(env = process.env) {
   return env?.HOME || env?.USERPROFILE || homedir();
 }
 
-/** DSH's own data root (`~/.dsh`), the one directory this plugin must never own. @param {NodeJS.ProcessEnv} [env] @returns {string} */
+/**
+ * DSH's own data root (`~/.dsh`), the one directory this plugin must never own.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
 function dshRoot(env = process.env) {
   const configured = env?.DSH_HOME;
   if (typeof configured === "string" && configured.trim() !== "") return resolve(configured.trim());
@@ -115,7 +121,11 @@ export function isUsableDataDir(dir, env = process.env) {
   return !isInside(abs, dsh) && !isInside(dsh, abs);
 }
 
-/** Resolve the plugin data directory. @param {NodeJS.ProcessEnv} [env] @returns {string} Absolute path (never a root). */
+/**
+ * Resolve the plugin data directory.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string} Absolute path (never a root).
+ */
 function pluginDataDir(env = process.env) {
   const fallback = join(homeOf(env), DATA_DIR_NAME);
   const raw = env?.[DATA_DIR_ENV];
@@ -128,7 +138,10 @@ function pluginDataDir(env = process.env) {
   return abs;
 }
 
-/** @param {string} dir @param {string[]} subdirs */
+/**
+ * @param {string} dir
+ * @param {string[]} subdirs
+ */
 function ensureDirs(dir, subdirs) {
   for (const sub of subdirs) {
     mkdirSync(join(dir, ...sub.split("/")), { recursive: true });
@@ -278,7 +291,11 @@ export function defaultDataDir(env = process.env) {
   return current;
 }
 
-/** Follow `<dir>/.location` to the migrated directory (in `copy` mode the old tree is still on disk); bounded against hand-edited loops. @param {string} dir @returns {string} the directory to actually use */
+/**
+ * Follow `<dir>/.location` to the migrated directory (in `copy` mode the old tree is still on disk); bounded against hand-edited loops.
+ * @param {string} dir
+ * @returns {string} the directory to actually use
+ */
 function followLocation(dir) {
   let current = dir;
   for (let hop = 0; hop < 8; hop += 1) {
@@ -289,7 +306,10 @@ function followLocation(dir) {
   return current;
 }
 
-/** @param {string} dir @returns {string | null} */
+/**
+ * @param {string} dir
+ * @returns {string | null}
+ */
 function readMovedTo(dir) {
   try {
     const text = readFileSync(join(dir, LOCATION_FILE), "utf8");
@@ -302,7 +322,11 @@ function readMovedTo(dir) {
   }
 }
 
-/** The `dataDir.current` in a directory's own settings document (third level: a migration rewrites it, so a later start follows it). @param {string} dir @returns {string | null} */
+/**
+ * The `dataDir.current` in a directory's own settings document (third level: a migration rewrites it, so a later start follows it).
+ * @param {string} dir
+ * @returns {string | null}
+ */
 function readStoredLocation(dir) {
   // Two candidates: the document's current home, then the root where a build
   // before the userdata/ split left it. The fallback is what lets a start after

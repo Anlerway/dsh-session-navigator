@@ -32,7 +32,11 @@ import {
 import { attachTo, detachEverywhere, registryOrNull } from "./registry.js";
 
 
-/** Move a directory: one rename on the same volume, copy + delete across volumes. @param {string} from @param {string} to */
+/**
+ * Move a directory: one rename on the same volume, copy + delete across volumes.
+ * @param {string} from
+ * @param {string} to
+ */
 async function moveDir(from, to) {
   await mkdir(dirname(to), { recursive: true });
   try {
@@ -57,7 +61,11 @@ async function moveDir(from, to) {
   await rm(from, { recursive: true, force: true });
 }
 
-/** Remove a directory the host re-created at the old path: a second window holding the tab can re-open the session in the same tick and its write-behind writes the log back, and that ghost would resurface under the ungrouped node. @param {string} dir @returns {Promise<boolean>} whether a ghost directory was removed */
+/**
+ * Remove a directory the host re-created at the old path: a second window holding the tab can re-open the session in the same tick and its write-behind writes the log back, and that ghost would resurface under the ungrouped node.
+ * @param {string} dir
+ * @returns {Promise<boolean>} whether a ghost directory was removed
+ */
 async function sweepGhostDir(dir) {
   const there = await exists(dir).catch(() => false);
   if (!there) return false;
@@ -65,7 +73,11 @@ async function sweepGhostDir(dir) {
   return true;
 }
 
-/** Whether a rename failed because something holds the file open: Windows says EBUSY/EPERM/EACCES, POSIX EBUSY. Retrying anything else (ENOENT) would hide the real error. @param {unknown} err @returns {boolean} */
+/**
+ * Whether a rename failed because something holds the file open: Windows says EBUSY/EPERM/EACCES, POSIX EBUSY. Retrying anything else (ENOENT) would hide the real error.
+ * @param {unknown} err
+ * @returns {boolean}
+ */
 function isBusyError(err) {
   const code = /** @type {any} */ (err)?.code;
   return code === "EBUSY" || code === "EPERM" || code === "EACCES";
@@ -74,12 +86,20 @@ function isBusyError(err) {
 /** Backoff for a rename that lost a race with a handle closing: a cancelled agent's last append answers EBUSY asynchronously, and one immediate retry is a coin flip. */
 const BUSY_RETRY_DELAYS_MS = [60, 150, 350, 700];
 
-/** @param {number} ms @returns {Promise<void>} */
+/**
+ * @param {number} ms
+ * @returns {Promise<void>}
+ */
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 }
 
-/** The payload directory for a trash entry, or `null` when the recorded id is no payload name: the index is hand-editable JSON, and a malformed id means "not there", not a failed call. @param {{ trashDir: string }} paths @param {unknown} trashId @returns {string | null} */
+/**
+ * The payload directory for a trash entry, or `null` when the recorded id is no payload name: the index is hand-editable JSON, and a malformed id means "not there", not a failed call.
+ * @param {{ trashDir: string }} paths
+ * @param {unknown} trashId
+ * @returns {string | null}
+ */
 function payloadOf(paths, trashId) {
   try {
     return trashTargetDir(paths, String(trashId ?? ""));
@@ -91,7 +111,13 @@ function payloadOf(paths, trashId) {
 /** The file name a trashed session's projection-cache row travels under. */
 const PROJCACHE_COPY = "session.navigator.projcache.json";
 
-/** Keep the projection cache row for one session inside the payload, then drop the live one: the row is the only place the user's title lives between restarts, so it travels with the payload (copied first, so a crash leaves a stale copy, never a lost row). @param {any} api @param {string} id @param {string} payloadDir @returns {Promise<void>} */
+/**
+ * Keep the projection cache row for one session inside the payload, then drop the live one: the row is the only place the user's title lives between restarts, so it travels with the payload (copied first, so a crash leaves a stale copy, never a lost row).
+ * @param {any} api
+ * @param {string} id
+ * @param {string} payloadDir
+ * @returns {Promise<void>}
+ */
 async function stashProjcacheRecord(api, id, payloadDir) {
   const source = join(projcacheDir(dshHomeOf(api)), `${id}.json`);
   try {
@@ -106,7 +132,13 @@ async function stashProjcacheRecord(api, id, payloadDir) {
   }
 }
 
-/** Put the stashed row back, or drop it when the host already rebuilt one: a row folded while the session sat in the bin is newer and wins. An entry from a version that kept no copy has none, and its title returns on the next open. @param {any} api @param {string} id @param {string} sessionDir @returns {Promise<void>} */
+/**
+ * Put the stashed row back, or drop it when the host already rebuilt one: a row folded while the session sat in the bin is newer and wins. An entry from a version that kept no copy has none, and its title returns on the next open.
+ * @param {any} api
+ * @param {string} id
+ * @param {string} sessionDir
+ * @returns {Promise<void>}
+ */
 async function restoreProjcacheRecord(api, id, sessionDir) {
   const copy = join(sessionDir, PROJCACHE_COPY);
   const target = join(projcacheDir(dshHomeOf(api)), `${id}.json`);
@@ -143,7 +175,11 @@ async function currentState(api) {
   return { snapshot, headers, sessions };
 }
 
-/** @param {any} api @param {string[]} ids @returns {Promise<string[]>} */
+/**
+ * @param {any} api
+ * @param {string[]} ids
+ * @returns {Promise<string[]>}
+ */
 function requireIds(ids) {
   if (!Array.isArray(ids)) {
     throw codedError("bad-request", "ids must be a non-empty array");
@@ -334,7 +370,14 @@ export async function trashSessions(api, ids) {
   return { trashed, skipped, errors };
 }
 
-/** The project directory a payload is restored into: the recorded origin (recreated when missing), else a directory still holding a session of the same workspace, else any live project directory — which makes the ungrouped node a safe landing place, since membership lives in DSH's registry. @param {any} api @param {object} entry @param {Map<string, any>} headers @param {Map<string, any>} sessions @returns {Promise<string>} */
+/**
+ * The project directory a payload is restored into: the recorded origin (recreated when missing), else a directory still holding a session of the same workspace, else any live project directory — which makes the ungrouped node a safe landing place, since membership lives in DSH's registry.
+ * @param {any} api
+ * @param {object} entry
+ * @param {Map<string, any>} headers
+ * @param {Map<string, any>} sessions
+ * @returns {Promise<string>}
+ */
 async function projectDirFor(api, entry, headers, sessions) {
   const original = originalProjectDirOf(entry);
   if (await exists(original)) return original;
@@ -367,7 +410,8 @@ async function projectDirFor(api, entry, headers, sessions) {
  * registry attach — without it the session returns to the panel (which reads the disk) but not to
  * DSH's own sidebar (which reads the registry).
  *
- * @param {any} api @param {string[]} ids
+ * @param {any} api
+ * @param {string[]} ids
  * @returns {Promise<{ restored: string[], skipped: string[] }>}
  */
 export async function restoreSessions(api, ids) {
@@ -439,7 +483,13 @@ export async function restoreSessions(api, ids) {
   return { restored, skipped, errors };
 }
 
-/** Drop one entry, but only if it is still the entry the caller read: every write here guards on `trashId`, since another request may have restored or purged the id in between and a blind delete would throw away whatever now lives under that key. @param {any} api @param {string} id @param {string} trashId @returns {Promise<void>} */
+/**
+ * Drop one entry, but only if it is still the entry the caller read: every write here guards on `trashId`, since another request may have restored or purged the id in between and a blind delete would throw away whatever now lives under that key.
+ * @param {any} api
+ * @param {string} id
+ * @param {string} trashId
+ * @returns {Promise<void>}
+ */
 async function forgetEntry(api, id, trashId) {
   await api.documents.trash.mutate((draft) => {
     if (draft.entries?.[id]?.trashId === trashId) delete draft.entries[id];
@@ -583,7 +633,12 @@ export async function reconcileTrash(api) {
   return { promoted, dropped };
 }
 
-/** Take every bin entry that DSH still accounts for out of its workspace list; best effort, since a refusing registry must not stop the plugin from serving and the next start tries again. @param {any} api @param {string[]} ids @returns {Promise<void>} */
+/**
+ * Take every bin entry that DSH still accounts for out of its workspace list; best effort, since a refusing registry must not stop the plugin from serving and the next start tries again.
+ * @param {any} api
+ * @param {string[]} ids
+ * @returns {Promise<void>}
+ */
 async function detachTrashed(api, ids) {
   const registry = registryOrNull(api.ctx);
   if (!registry) return;

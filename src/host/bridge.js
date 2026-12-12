@@ -37,7 +37,12 @@ export function createBridge(options = {}) {
   /** @type {Set<(command: BridgeCommand) => void>} */
   const listeners = new Set();
 
-  /** Payload is not validated here: a dumb bus is what lets a newer panel talk to an older window. @param {string} kind @param {any} [payload] @returns {BridgeCommand} */
+    /**
+   * Payload is not validated here: a dumb bus is what lets a newer panel talk to an older window.
+   * @param {string} kind
+   * @param {any} [payload]
+   * @returns {BridgeCommand}
+   */
   function publish(kind, payload) {
     const command = { seq: ++seq, kind: String(kind), payload: payload ?? null, createdAt: now() };
     commands.push(command);
@@ -52,14 +57,21 @@ export function createBridge(options = {}) {
     return command;
   }
 
-  /** A cursor older than the buffer yields everything still held; replaying what survives beats nothing. @param {number} since @returns {BridgeCommand[]} */
+    /**
+   * A cursor older than the buffer yields everything still held; replaying what survives beats nothing.
+   * @param {number} since
+   * @returns {BridgeCommand[]}
+   */
   function since(cursor) {
     const from = Number.isFinite(cursor) ? cursor : 0;
     const cutoff = now() - MAX_AGE_MS;
     return commands.filter((command) => command.seq > from && command.createdAt >= cutoff);
   }
 
-  /** @param {(command: BridgeCommand) => void} listener @returns {(() => void) | null} unsubscribe, or null when the bus is full */
+    /**
+   * @param {(command: BridgeCommand) => void} listener
+   * @returns {(() => void) | null} unsubscribe, or null when the bus is full
+   */
   function subscribe(listener) {
     if (listeners.size >= MAX_LISTENERS) return null;
     listeners.add(listener);
@@ -140,7 +152,10 @@ export function normalizeStatusRows(rows) {
   return out;
 }
 
-/** @param {any} body @returns {{ kind: string, payload: any }} */
+/**
+ * @param {any} body
+ * @returns {{ kind: string, payload: any }}
+ */
 export function normalizeCommand(body) {
   const kind = typeof body?.kind === "string" ? body.kind : "";
   if (!WINDOW_COMMANDS.includes(kind)) {

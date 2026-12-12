@@ -18,7 +18,10 @@ export function journalPath(paths) {
   return join(paths.dataDir, MOVE_JOURNAL_FILE);
 }
 
-/** @param {{ dataDir: string }} paths @returns {Promise<any[]>} */
+/**
+ * @param {{ dataDir: string }} paths
+ * @returns {Promise<any[]>}
+ */
 async function readJournal(paths) {
   try {
     const text = await readFile(journalPath(paths), "utf8");
@@ -32,7 +35,10 @@ async function readJournal(paths) {
   }
 }
 
-/** @param {{ dataDir: string }} paths @param {any[]} moves */
+/**
+ * @param {{ dataDir: string }} paths
+ * @param {any[]} moves
+ */
 async function writeJournal(paths, moves) {
   const target = journalPath(paths);
   if (moves.length === 0) {

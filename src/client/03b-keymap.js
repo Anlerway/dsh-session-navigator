@@ -166,7 +166,8 @@
     }
 
     /** Canonical chord text, or null when the text is not a chord.
-     * @param {any} text @returns {string | null} */
+     * @param {any} text
+     * @returns {string | null} */
     function normalizeChord(text) {
       if (typeof text !== "string") return null;
       const trimmed = text.trim();
@@ -245,7 +246,10 @@
 
     /** The bindings in force for one settings document, and the collisions in it; catalog order decides
      * ties (src/domain/keymap.js), so the first command to claim a keystroke keeps it, later ones are
-     * reported. @param {any} overrides `keys.bindings` @param {boolean} mac @returns {{ map: Record<string, string | null>, resolved: Record<string, string | null>, conflicts: any[] }} */
+     * reported.
+     * @param {any} overrides `keys.bindings`
+     * @param {boolean} mac
+     * @returns {{ map: Record<string, string | null>, resolved: Record<string, string | null>, conflicts: any[] }} */
     function keymapBindings(overrides, mac) {
       const source = overrides && typeof overrides === "object" ? overrides : {};
       const map = {};
@@ -293,7 +297,10 @@
 
     /** The command this keystroke runs, or "". `only` is what makes two dispatchers coexist — the panel
      * answers its own commands, the clipboard hook cut / copy / paste. @param {any} event
-     * @param {Record<string, string | null>} map @param {string[]} only @param {boolean} mac @returns {string} */
+     * @param {Record<string, string | null>} map
+     * @param {string[]} only
+     * @param {boolean} mac
+     * @returns {string} */
     function keymapHit(event, map, only, mac) {
       const pressed = resolveChord(chordFromEvent(event, mac), mac);
       if (!pressed) return "";

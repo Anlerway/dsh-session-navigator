@@ -338,8 +338,12 @@ export function mergeSettings(current, patch) {
   return merged;
 }
 
-/** @param {any} value @param {readonly string[]} known @returns {string[]} the `known` entries
- * present in `value`, in `known` order: every opt-out list, where a hand-edited name is dropped. */
+/**
+ * @param {any} value
+ * @param {readonly string[]} known
+ * @returns {string[]} the `known` entries
+ * present in `value`, in `known` order: every opt-out list, where a hand-edited name is dropped.
+ */
 function onlyKnownKeys(value, known) {
   if (!Array.isArray(value)) return [];
   const set = new Set(value);

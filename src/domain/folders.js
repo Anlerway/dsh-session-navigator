@@ -25,7 +25,10 @@ function folderName(input) {
 
 // May this container hold *folders* (and workspaces)? Unfiled and the root are real directories; favorites,
 // todos, the bin and recently closed hold references, so none of those may grow a subtree.
-/** @param {any} node @returns {boolean} */
+/**
+ * @param {any} node
+ * @returns {boolean}
+ */
 function canHoldFolders(node) {
   if (!node) return false;
   // A shortcut is a reference, not a container — the same answer `tree-rules.holdsDirectories`
@@ -39,7 +42,10 @@ function canHoldFolders(node) {
 // The next free `order` among `siblings`, computed from the values in use: `siblings.length` collides
 // after a deletion (siblings 0,1,2 minus the middle one numbers the next folder 2, which the last
 // sibling already holds), and order is what keeps a user's arrangement stable.
-/** @param {any[]} siblings @returns {number} */
+/**
+ * @param {any[]} siblings
+ * @returns {number}
+ */
 function nextOrder(siblings) {
   let highest = -1;
   for (const sibling of siblings) {
@@ -52,7 +58,9 @@ function nextOrder(siblings) {
 // Refuse a second folder with the same name under the same parent: two rows called "work" in one container are
 // indistinguishable to the user and to any drag-and-drop they perform.
 /** @param {{ folders: Record<string, any> }} draft
- * @param {string} parent @param {string} name @param {string} [exceptId] */
+ * @param {string} parent
+ * @param {string} name
+ * @param {string} [exceptId] */
 function assertUniqueName(draft, parent, name, exceptId) {
   const wanted = name.toLocaleLowerCase();
   for (const folder of Object.values(draft.folders ?? {})) {
@@ -68,7 +76,9 @@ function assertUniqueName(draft, parent, name, exceptId) {
 // it. New folder is a single gesture — the user expects a folder, not a validation error about a row they
 // cannot see — so the second one numbers itself. Renaming still refuses a duplicate: there the row is in sight.
 /** @param {{ folders: Record<string, any> }} draft
- * @param {string} parent @param {string} name @returns {string} */
+ * @param {string} parent
+ * @param {string} name
+ * @returns {string} */
 function uniqueFolderName(draft, parent, name) {
   /** @type {Set<string>} */
   const taken = new Set();
@@ -93,7 +103,9 @@ function uniqueFolderName(draft, parent, name) {
 // two moves that arrive together (A into B, B into A) both pass that check and the stored result is a
 // cycle, so the second one has to see the draft the first one produced.
 /** @param {{ folders: Record<string, any>, placement: Record<string, string> }} draft
- * @param {string} nodeId @param {string} parentId @returns {boolean} */
+ * @param {string} nodeId
+ * @param {string} parentId
+ * @returns {boolean} */
 function isInsideDraft(draft, nodeId, parentId) {
   /** @type {Set<string>} */
   const seen = new Set();

@@ -93,7 +93,9 @@ export function createReader(options) {
 
   /** Header scan, reusing the last walk while it is still fresh; concurrent callers share one walk rather than
    * multiplying the filesystem cost, and `known` is the manifest's log mirror that turns a decode into a stat.
-   * @param {boolean} refresh force a rescan @param {{ logs: Map<string, any> } | null} known @returns {Promise<{ headers: Map<string, object>, logs: Map<string, object> }>} */
+   * @param {boolean} refresh force a rescan
+   * @param {{ logs: Map<string, any> } | null} known
+   * @returns {Promise<{ headers: Map<string, object>, logs: Map<string, object> }>} */
   async function headers(refresh, known) {
     const now = Date.now();
     if (!refresh && headerCache && now - headerCache.at < ttlMs) return headerCache;
@@ -119,7 +121,9 @@ export function createReader(options) {
 
   /** The session-world half of a snapshot: header scan, projection cache, registry, per-log facts. This is the
    * expensive part and it does not depend on the sidecar overlay. Only a read still running is shared, never a
-   * finished one, because a sidecar write changes the overlay without bumping `epoch`. @param {string} home @param {boolean} refresh */
+   * finished one, because a sidecar write changes the overlay without bumping `epoch`.
+   * @param {string} home
+   * @param {boolean} refresh */
   async function baseData(home, refresh) {
     if (baseInflight) {
       if (baseInflight.home === home && !refresh) return baseInflight.run;
@@ -156,7 +160,11 @@ export function createReader(options) {
     return entry.run;
   }
 
-  /** @param {object} [opts] @param {boolean} [opts.refresh] bypass the header TTL @returns {Promise<Snapshot>} */
+    /**
+   * @param {object} [opts]
+   * @param {boolean} [opts.refresh] bypass the header TTL
+   * @returns {Promise<Snapshot>}
+   */
   async function snapshot(opts = {}) {
     const startedAt = performance.now();
     const home = options.dshHome();
@@ -228,7 +236,9 @@ export function createReader(options) {
 
   /** The projection cache for one DSH home, shared by concurrent callers: the read itself is 99 stats once
    * sources/projcache.js is warm, but a burst of requests would still repeat it, so they join one read.
-   * @param {string} home @param {{ facts: Map<string, any> } | null} known @returns {Promise<Map<string, object>>} */
+   * @param {string} home
+   * @param {{ facts: Map<string, any> } | null} known
+   * @returns {Promise<Map<string, object>>} */
   function projcacheOf(home, known) {
     if (projcacheInflight && projcacheInflight.home === home) return projcacheInflight.run;
     const entry = { home, run: null };
@@ -241,7 +251,10 @@ export function createReader(options) {
 
   /** Classify every log: has it ever started a turn? The manifest answers for a log whose header and file version
    * it recorded, which is what makes a warm start open no logs; the rest are read with a fixed worker count and a
-   * per-log cache keyed by size+mtime, and an unreadable log stores nothing so the next scan tries again. @param {{ logs: Map<string, { size: number, mtimeMs: number, ctimeMs: number, header: object }> }} scan @param {{ logs: Map<string, any> } | null} known @returns {Promise<Map<string, { turnStart: boolean | null }>>} */
+   * per-log cache keyed by size+mtime, and an unreadable log stores nothing so the next scan tries again.
+   * @param {{ logs: Map<string, { size: number, mtimeMs: number, ctimeMs: number, header: object }> }} scan
+   * @param {{ logs: Map<string, any> } | null} known
+   * @returns {Promise<Map<string, { turnStart: boolean | null }>>} */
   async function logFactsOf(scan, known) {
     /** @type {Map<string, { turnStart: boolean | null }>} */
     const out = new Map();
@@ -329,7 +342,10 @@ export function createReader(options) {
 
   /** Replace the log mirror with what this scan actually found. Replacing rather than merging is what drops the
    * sessions that were removed; not dirty means byte-for-byte the same mirror, and a quiet panel never touches the disk.
-   * @param {object | null} known @param {string | null} knownPath @param {{ logs: Map<string, { size: number, mtimeMs: number, ctimeMs: number, header: object }> }} scan @param {Map<string, { turnStart: boolean | null }>} logFacts */
+   * @param {object | null} known
+   * @param {string | null} knownPath
+   * @param {{ logs: Map<string, { size: number, mtimeMs: number, ctimeMs: number, header: object }> }} scan
+   * @param {Map<string, { turnStart: boolean | null }>} logFacts */
   function rememberScan(known, knownPath, scan, logFacts) {
     if (known === null || known.path !== knownPath) return;
     let dirty = scan.logs.size !== known.logs.size;
@@ -356,7 +372,8 @@ export function createReader(options) {
   }
 
   /** Replace the facts mirror with what the projection cache just returned. @param {object | null} known
-   * @param {string | null} knownPath the mirror path this read was made against @param {Map<string, { size?: number, mtimeMs?: number, version?: number, facts?: object }>} cacheMap */
+   * @param {string | null} knownPath the mirror path this read was made against
+   * @param {Map<string, { size?: number, mtimeMs?: number, version?: number, facts?: object }>} cacheMap */
   function rememberFacts(known, knownPath, cacheMap) {
     if (known === null || known.path !== knownPath) return;
     /** @type {Map<string, any>} */

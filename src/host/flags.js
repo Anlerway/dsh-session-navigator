@@ -9,7 +9,11 @@ import { normalizeAnnotation } from "../domain/annotations.js";
 import { SHORTCUT_NODE_PREFIX } from "../domain/shortcuts.js";
 
 /** Give one session a shortcut in `container` unless it already has one; not `createShortcut`, which validates against a built tree and would fail on a stale flag.
- * @param {{ shortcuts?: Record<string, any> }} draft @param {string} container @param {string} targetId @param {() => string} newId @returns {{ id: string, created: boolean }}
+ * @param {{ shortcuts?: Record<string, any> }} draft
+ * @param {string} container
+ * @param {string} targetId
+ * @param {() => string} newId
+ * @returns {{ id: string, created: boolean }}
  */
 function ensureShortcut(draft, container, targetId, newId) {
   const shortcuts = draft.shortcuts ?? (draft.shortcuts = {});

@@ -12,7 +12,10 @@ export const SHORTCUT_NODE_PREFIX = "s-";
 /** Kinds a shortcut may point at. */
 const SHORTCUT_KINDS = Object.freeze(["folder", "workspace", "session"]);
 
-/** @param {any} nodeId @returns {boolean} */
+/**
+ * @param {any} nodeId
+ * @returns {boolean}
+ */
 export function isShortcutNodeId(nodeId) {
   return typeof nodeId === "string" && nodeId.startsWith(SHORTCUT_NODE_PREFIX);
 }
@@ -21,7 +24,8 @@ export function isShortcutNodeId(nodeId) {
  * Containers that hold shortcuts rather than a subtree: favorites and todos. Unfiled is *not* one — it holds
  * real sessions, and a session with no workspace has no other home.
  *
- * @param {string} nodeId @returns {boolean}
+ * @param {string} nodeId
+ * @returns {boolean}
  */
 export function isShortcutContainer(nodeId) {
   return nodeId === FIXED_NODES.favorites || nodeId === FIXED_NODES.todos;
@@ -31,7 +35,8 @@ export function isShortcutContainer(nodeId) {
  * May this *node* hold shortcuts? The root and all-sessions are views, the bin is a bin, and a shortcut is not
  * a container; a folder, a workspace, favorites, todos and unfiled are all real homes.
  *
- * @param {any} node @returns {boolean}
+ * @param {any} node
+ * @returns {boolean}
  */
 export function canHoldShortcuts(node) {
   if (!node) return false;
@@ -46,7 +51,8 @@ export function canHoldShortcuts(node) {
  * A shortcut in another container, or one pointing at a folder or workspace, is not a member.
  *
  * @param {Record<string, any> | null | undefined} shortcuts raw sidecar map
- * @param {string} container id of the container node (f-favorites / f-todos) @returns {Set<string>} session ids
+ * @param {string} container id of the container node (f-favorites / f-todos)
+ * @returns {Set<string>} session ids
  */
 export function shortcutTargetsIn(shortcuts, container) {
   const ids = new Set();
@@ -63,7 +69,8 @@ export function shortcutTargetsIn(shortcuts, container) {
  * Normalize one stored shortcut, or null when it is unusable (wrong prefix, unknown kind,
  * no target).
  *
- * @param {any} raw @param {string} id
+ * @param {any} raw
+ * @param {string} id
  * @returns {any | null}
  */
 export function normalizeShortcut(raw, id) {
@@ -90,7 +97,8 @@ export function normalizeShortcut(raw, id) {
  *
  * @param {{ shortcuts?: Record<string, any> }} draft
  * @param {{ kind: string, targetId: string, parent?: string, label?: string }} input
- * @param {() => string} newId @param {object} [tree] the real tree, when the host has one
+ * @param {() => string} newId
+ * @param {object} [tree] the real tree, when the host has one
  * @returns {string} the new shortcut node id
  */
 export function createShortcut(draft, input, newId, tree) {
@@ -162,7 +170,8 @@ export function deleteShortcut(draft, shortcutId) {
  * opens nothing, which is worse than the row being gone.
  *
  * @param {{ shortcuts?: Record<string, any> }} draft
- * @param {string} kind @param {string} targetId
+ * @param {string} kind
+ * @param {string} targetId
  * @returns {string[]} removed shortcut ids
  */
 export function dropShortcutsTo(draft, kind, targetId) {
@@ -183,7 +192,9 @@ export function dropShortcutsTo(draft, kind, targetId) {
  * that no longer exists — the projection drops such a row, making it invisible and undeletable.
  *
  * @param {{ shortcuts?: Record<string, any> }} draft
- * @param {string} fromNodeId @param {string} toNodeId @returns {string[]} moved shortcut ids
+ * @param {string} fromNodeId
+ * @param {string} toNodeId
+ * @returns {string[]} moved shortcut ids
  */
 export function liftShortcutsFrom(draft, fromNodeId, toNodeId) {
   if (!draft.shortcuts) return [];

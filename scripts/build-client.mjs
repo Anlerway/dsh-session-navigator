@@ -105,7 +105,10 @@ function build() {
 
 /** Expand every `@inline` marker: `""` inlines one file as a template literal (so quotes, backslashes, newlines and
  * `${}` in the asset need no escaping), `{}` inlines a directory of .json as an object keyed by name. Both forms must sit
- * in expression position and may only read assets/. @param {string} text @returns {string} @throws {Error} on a marker */
+ * in expression position and may only read assets/.
+ * @param {string} text
+ * @returns {string}
+ * @throws {Error} on a marker */
 function applyInlines(text) {
   const expanded = text.replace(INLINE_RE, (whole, spec, placeholder, offset) => {
     const glob = spec.includes("*");
@@ -163,7 +166,8 @@ function applyInlines(text) {
 
 /** The leading whitespace of the line `offset` sits on: markers land at the end of an assignment, so the artefact aligns
  * to that column — read back from the text, never a hard-coded indent that is true of one fragment only. @param {string} text
- * @param {number} offset index of the marker's first character @returns {string} */
+ * @param {number} offset index of the marker's first character
+ * @returns {string} */
 function lineIndentAt(text, offset) {
   const start = text.lastIndexOf("\n", offset - 1) + 1;
   const match = /^[ \t]*/.exec(text.slice(start, offset));
@@ -172,7 +176,9 @@ function lineIndentAt(text, offset) {
 
 /** Inline one file verbatim as a template literal: one rule per line, so a diff reads and the style tests can check it.
  * Verbatim is only safe when the asset holds none of the sequences that close a template early, so this rejects.
- * @param {string} text @param {string} spec path shown in the error @returns {string} */
+ * @param {string} text
+ * @param {string} spec path shown in the error
+ * @returns {string} */
 function templateLiteral(text, spec) {
   const opener = "$" + "{";
   if (text.includes(String.fromCharCode(96)) || text.includes("\\") || text.includes(opener)) {
@@ -183,7 +189,8 @@ function templateLiteral(text, spec) {
 
 /** Write one JSON value as a JS literal. Strings, numbers, objects and arrays are already valid JS; the only seam is
  * U+2028 / U+2029 — legal in JSON, a line terminator to older engines — so they are escaped, not dropped.
- * @param {unknown} value @returns {string} */
+ * @param {unknown} value
+ * @returns {string} */
 function jsLiteral(value) {
   return JSON.stringify(value).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 }
@@ -200,7 +207,8 @@ function readAsset(spec) {
 
 /** The two lines the host looks for, verified on every build: fragments can be reordered while every test stays green,
  * but a package that no longer calls itself `dsh-session-navigator` loads as nothing, so the build fails instead.
- * @param {Buffer} output the assembled bundle @throws {Error} when the loader call or exports are missing */
+ * @param {Buffer} output the assembled bundle
+ * @throws {Error} when the loader call or exports are missing */
 function assertContract(output) {
   const head = output.subarray(0, 4000).toString("utf8");
   if (!/window\.__ModuleLoader__\.load\(\{\s*id:\s*"dsh-session-navigator"/.test(head)) {
@@ -214,8 +222,12 @@ function assertContract(output) {
   }
 }
 
-/** At which byte the rebuilt result first differs from the file on disk. @param {Buffer} expected @param {Buffer} actual
- * @returns {{ offset: number, truncated: boolean }} */
+/**
+ * At which byte the rebuilt result first differs from the file on disk.
+ * @param {Buffer} expected
+ * @param {Buffer} actual
+ * @returns {{ offset: number, truncated: boolean }}
+ */
 function firstDifference(expected, actual) {
   const limit = Math.min(expected.length, actual.length);
   let offset = 0;
@@ -223,7 +235,10 @@ function firstDifference(expected, actual) {
   return { offset, truncated: offset === limit };
 }
 
-/** @param {Buffer} buffer @param {number} offset */
+/**
+ * @param {Buffer} buffer
+ * @param {number} offset
+ */
 function describeAt(buffer, offset) {
   const line = buffer.subarray(0, offset).toString("latin1").split("\n").length;
   const column = offset - buffer.subarray(0, offset).lastIndexOf(0x0a);

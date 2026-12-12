@@ -10,7 +10,10 @@ import { codedError } from "../store/sidecar.js";
 import { releaseWriters, stopSession } from "./live-session.js";
 import { registryOrNull } from "./registry.js";
 
-/** @param {any} error @returns {string} */
+/**
+ * @param {any} error
+ * @returns {string}
+ */
 function messageOf(error) {
   return String(error?.message ?? error);
 }
@@ -59,7 +62,10 @@ export async function canonicalWorkspacePath(resolved) {
  * long line naming session, workspace and resolved path becomes the detail behind
  * a short one whose code names the next step.
  *
- * @param {any} entity @param {string} sessionId @param {string} workspacePath @returns {Promise<void>}
+ * @param {any} entity
+ * @param {string} sessionId
+ * @param {string} workspacePath
+ * @returns {Promise<void>}
  */
 export async function attachOrExplain(entity, sessionId, workspacePath) {
   try {
@@ -89,7 +95,8 @@ export async function attachOrExplain(entity, sessionId, workspacePath) {
 /**
  * The workspace registry (native service), or a coded error.
  *
- * @param {any} ctx @returns {any}
+ * @param {any} ctx
+ * @returns {any}
  */
 export function registryOf(ctx) {
   const registry = registryOrNull(ctx);
@@ -104,7 +111,9 @@ export function registryOf(ctx) {
  * Resolve a target workspace entity and the canonical directory its sessions
  * must claim.
  *
- * @param {any} registry @param {any} target @returns {{ id: string, title: string, path: string }}
+ * @param {any} registry
+ * @param {any} target
+ * @returns {{ id: string, title: string, path: string }}
  */
 export async function resolveTarget(registry, target) {
   const workspaceId = typeof target?.workspaceId === "string" ? target.workspaceId : "";
@@ -116,7 +125,13 @@ export async function resolveTarget(registry, target) {
   return { id: workspaceId, title: entity.title || workspaceId, path };
 }
 
-/** Teach the header index the new cwd first: an id left in the missing/invalid sets is filtered out of the sidebar. @param {any} registry @param {string} sessionId @param {string} workspacePath @param {any} header the header the payload now stores */
+/**
+ * Teach the header index the new cwd first: an id left in the missing/invalid sets is filtered out of the sidebar.
+ * @param {any} registry
+ * @param {string} sessionId
+ * @param {string} workspacePath
+ * @param {any} header the header the payload now stores
+ */
 function teachIndex(registry, sessionId, workspacePath, header) {
   if (!registry) return;
   if (header && typeof registry.headers?.set === "function") registry.headers.set(sessionId, header);
@@ -125,7 +140,12 @@ function teachIndex(registry, sessionId, workspacePath, header) {
   registry.missingSessionPaths?.delete?.(sessionId);
 }
 
-/** `mutate` is what `attachSession` itself ends in, so this is the official write with validation skipped. @param {any} entity @param {string} sessionId @returns {Promise<boolean>} whether the ledger could be written at all */
+/**
+ * `mutate` is what `attachSession` itself ends in, so this is the official write with validation skipped.
+ * @param {any} entity
+ * @param {string} sessionId
+ * @returns {Promise<boolean>} whether the ledger could be written at all
+ */
 async function writeLedger(entity, sessionId) {
   if (typeof entity?.mutate !== "function") return false;
   const current = Array.isArray(entity.record?.sessionIds) ? entity.record.sessionIds : [];
@@ -162,7 +182,11 @@ export async function attachThroughIndex(ctx, entity, sessionId, workspacePath, 
   }
 }
 
-/** A spent retry budget arrives as `session-busy`, a first attempt as raw `EBUSY`/`EPERM`/`EACCES`; both deserve a harder try. @param {any} error @returns {boolean} */
+/**
+ * A spent retry budget arrives as `session-busy`, a first attempt as raw `EBUSY`/`EPERM`/`EACCES`; both deserve a harder try.
+ * @param {any} error
+ * @returns {boolean}
+ */
 function isLockError(error) {
   const code = /** @type {any} */ (error)?.code;
   return code === "session-busy" || code === "EBUSY" || code === "EPERM" || code === "EACCES";

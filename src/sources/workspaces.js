@@ -100,7 +100,10 @@ export function readWorkspaceService(service) {
   };
 }
 
-/** @param {string} path @returns {string} */
+/**
+ * @param {string} path
+ * @returns {string}
+ */
 function baseName(path) {
   const trimmed = String(path ?? "").replace(/[\\/]+$/, "");
   const index = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));

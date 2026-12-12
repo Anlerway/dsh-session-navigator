@@ -2,7 +2,10 @@
 
     // A node the list draws as a container row: a workspace, the user's own folder, a reference.
     // Fixed views are navigation, not rows.
-    /** @param {any} node @returns {boolean} */
+        /**
+     * @param {any} node
+     * @returns {boolean}
+     */
     function isListContainer(node) {
       return (
         Boolean(node) &&
@@ -15,9 +18,16 @@
     // Which sessions a search may answer with: the whole library, not the subtree you stand in —
     // a box asks "where is this?", never "what is at this level". the bin keeps its own rows: a
     // search that jumps out of the bin makes Clear impossible to aim at a subset.
-    /** @param {object} input @param {string} input.needle lowercased, "" for none
-     * @param {string} [input.place] "all" (default) or "here" @param {string} input.scope
-     * @param {string} input.trashScope @param {object[]} input.own @param {object[]} input.library @returns {object[]} */
+        /**
+     * @param {object} input
+     * @param {string} input.needle lowercased, "" for none
+     * @param {string} [input.place] "all" (default) or "here"
+     * @param {string} input.scope
+     * @param {string} input.trashScope
+     * @param {object[]} input.own
+     * @param {object[]} input.library
+     * @returns {object[]}
+     */
     function searchBaseSessions({ needle, place, scope, trashScope, own, library }) {
       if (!needle) return own;
       // current folder: the user asked the box to stay where they are. It
@@ -31,9 +41,18 @@
     // The container rows a list shows: which containers are candidates (a container's children, or
     // the whole tree in a result view), which match the box, and which hold a row about to be
     // drawn. A filter asks about sessions, so a folder answers by containing a match, never by name.
-    /** @param {object} input @param {object | null | undefined} input.tree @param {string} input.scope
-     * @param {string} input.needle "" for none @param {boolean} input.filterActive @param {boolean} input.filterAll
-     * @param {object[]} input.sessions @param {boolean} [input.matchNames] false when names are out; @param {boolean} [input.local] true for current folder; @returns {object[]} */
+        /**
+     * @param {object} input
+     * @param {object | null | undefined} input.tree
+     * @param {string} input.scope
+     * @param {string} input.needle "" for none
+     * @param {boolean} input.filterActive
+     * @param {boolean} input.filterAll
+     * @param {object[]} input.sessions
+     * @param {boolean} [input.matchNames] false when names are out;
+     * @param {boolean} [input.local] true for current folder;
+     * @returns {object[]}
+     */
     function listContainers({ tree, scope, needle, filterActive, filterAll, sessions, matchNames = true, local = false }) {
       // The bin lists sessions only: there is no container to navigate out of.
       if (scope === FIXED.trash) return [];
@@ -75,8 +94,11 @@
     // the user read the workspace out of each row's subtitle. The caption is the name the tree draws
     // on the same node. Inside a container, searching or filtering keeps one plain band; ungrouped
     // sinks last, and a workspace the tree cannot order sorts after the rest by name.
-    /** @param {object[]} sessions @param {object | null | undefined} tree
-     * @returns {Array<{ key: string, title: string, icon: string, count: number, sessions: object[] }>} */
+        /**
+     * @param {object[]} sessions
+     * @param {object | null | undefined} tree
+     * @returns {Array<{ key: string, title: string, icon: string, count: number, sessions: object[] }>}
+     */
     function workspaceBands(sessions, tree) {
       /** @type {Map<string, object[]>} sessionId → rows, keyed by workspaceId ("" for none) */
       const buckets = new Map();
@@ -139,7 +161,8 @@
     // from the first row to the third takes all three. A zero-area rectangle (a click) touches
     // nothing, which keeps a click from selecting the row its corner landed on.
     /** @param {{ left: number, top: number, right: number, bottom: number }} rect
-     * @param {Array<{ id: string, left: number, top: number, right: number, bottom: number }>} boxes @returns {string[]} */
+     * @param {Array<{ id: string, left: number, top: number, right: number, bottom: number }>} boxes
+     * @returns {string[]} */
     function marqueeIds(rect, boxes) {
       // A rectangle with no area is a click, not a box — answered here so "a click selects nothing"
       // holds for any geometry a drag could hand over.

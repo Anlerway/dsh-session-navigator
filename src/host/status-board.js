@@ -17,7 +17,11 @@ export function createStatusBoard(options = {}) {
   let at = 0;
 
   return {
-    /** Record an already-normalised snapshot (normalizeStatusRows runs in the route). @param {any} next @returns {{ rows: Array<any>, at: number }} */
+        /**
+     * Record an already-normalised snapshot (normalizeStatusRows runs in the route).
+     * @param {any} next
+     * @returns {{ rows: Array<any>, at: number }}
+     */
     set(next) {
       rows = Array.isArray(next) ? next : [];
       at = now();

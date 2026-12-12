@@ -44,13 +44,18 @@ export function sameVersion(entry, info) {
   return entry.ctimeMs === info.ctimeMs;
 }
 
-/** @param {any} value @returns {value is number} */
+/**
+ * @param {any} value
+ * @returns {value is number}
+ */
 function finiteNumber(value) {
   return typeof value === "number" && Number.isFinite(value);
 }
 
 /** Validate one stored header entry; a bad one is dropped. The user can edit or truncate the file and it feeds the
- * domain layer directly, so every field is checked here once. @param {any} entry @param {string} logPath the key it was stored under
+ * domain layer directly, so every field is checked here once.
+ * @param {any} entry
+ * @param {string} logPath the key it was stored under
  * @returns {LogEntry | null} */
 function logEntryOf(entry, logPath) {
   if (!entry || typeof entry !== "object") return null;
@@ -70,7 +75,10 @@ function logEntryOf(entry, logPath) {
   return clean;
 }
 
-/** @param {any} entry @returns {FactEntry | null} */
+/**
+ * @param {any} entry
+ * @returns {FactEntry | null}
+ */
 function factEntryOf(entry) {
   if (!entry || typeof entry !== "object") return null;
   if (!finiteNumber(entry.size) || !finiteNumber(entry.mtimeMs)) return null;

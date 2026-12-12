@@ -17,7 +17,11 @@ export function registryOrNull(ctx) {
   return registry && typeof registry.list === "function" ? registry : null;
 }
 
-/** @param {any} registry @param {string} workspaceId @returns {any} one workspace entity, or null */
+/**
+ * @param {any} registry
+ * @param {string} workspaceId
+ * @returns {any} one workspace entity, or null
+ */
 function entityOf(registry, workspaceId) {
   const list = registry.list();
   if (!Array.isArray(list)) return null;
@@ -25,7 +29,8 @@ function entityOf(registry, workspaceId) {
 }
 
 /** The raw id list one entity holds: `entity.sessionIds` is filtered by `cwd`, so a just-moved id vanishes; `record.sessionIds` is what makes detach possible.
- * @param {any} entity @returns {string[]}
+ * @param {any} entity
+ * @returns {string[]}
  */
 function idsOf(entity) {
   if (Array.isArray(entity?.record?.sessionIds)) return entity.record.sessionIds;

@@ -76,7 +76,8 @@ function extensionFor(name, type) {
 }
 
 /** Take the extension from the file name first, then from the Content-Type; an empty string when neither is known.
- * @param {string} name @param {string} type
+ * @param {string} name
+ * @param {string} type
  * @returns {string} */
 async function freeBytes(dir) {
   try {
@@ -100,7 +101,8 @@ async function assertRoom(dir, need) {
 }
 
 /** Whether these bytes fit: at least RESERVE_BYTES has to remain after the write.
- * @param {string} dir @param {number} need the bytes still to write */
+ * @param {string} dir
+ * @param {number} need the bytes still to write */
 async function receive(req, path, dir) {
   if (typeof req?.[Symbol.asyncIterator] !== "function") {
     throw codedError("bad-request", "上传的内容为空");
@@ -175,7 +177,8 @@ async function clearDir(dir) {
 
 /** Parse the Range header. Video needs it for a 206: without 206 Chromium downloads the whole file before it can seek, and a thirty-second looping video would be fetched again every time the window opens.
  * @param {string | undefined} header
- * @param {number} total @returns {{ start: number, end: number } | null} null serves the whole file */
+ * @param {number} total
+ * @returns {{ start: number, end: number } | null} null serves the whole file */
 function parseRange(header, total) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(String(header ?? "").trim());
   if (!match) return null;
@@ -198,7 +201,8 @@ function parseRange(header, total) {
 }
 
 /** Stream one range of the file into the response and wait for it to finish.
- * @param {string} path @param {any} res
+ * @param {string} path
+ * @param {any} res
  * @param {{ start?: number, end?: number }} [range] */
 function streamFile(path, res, range) {
   return new Promise((resolve, reject) => {

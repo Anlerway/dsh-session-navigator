@@ -46,7 +46,11 @@ export function pluginVersion() {
   return versionCache;
 }
 
-/** Split `v1.2.3-rc.1+build` into comparable parts. @param {unknown} value @returns {{ numbers: number[], pre: string }} */
+/**
+ * Split `v1.2.3-rc.1+build` into comparable parts.
+ * @param {unknown} value
+ * @returns {{ numbers: number[], pre: string }}
+ */
 function parseVersion(value) {
   const text = String(value ?? "").trim().replace(/^v/i, "");
   const [core = "", ...prerelease] = text.split("-");

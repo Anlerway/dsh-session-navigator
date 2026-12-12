@@ -33,7 +33,11 @@ let sequence = 0;
 /** @type {string | null} */
 let scriptPath = null;
 
-/** Write the reveal script under the temp dir, once per process: it holds a here-string, and stdin-mode PowerShell executes one line at a time. @param {string} script @returns {string} */
+/**
+ * Write the reveal script under the temp dir, once per process: it holds a here-string, and stdin-mode PowerShell executes one line at a time.
+ * @param {string} script
+ * @returns {string}
+ */
 function ensureScript(script) {
   if (scriptPath) return scriptPath;
   const path = join(tmpdir(), `dsh-session-navigator-reveal-${process.pid}.ps1`);

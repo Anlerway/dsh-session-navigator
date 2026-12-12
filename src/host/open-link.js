@@ -24,7 +24,12 @@ export const LINK_TARGETS = Object.freeze({
 /** How long one opener strategy may take before its answer stops mattering. */
 const ATTEMPT_TIMEOUT_MS = 4_000;
 
-/** Opener strategies for one platform, in order: Windows a bare ShellExecute (`rundll32`) then `Start-Process`, darwin `open`, Linux `xdg-open` then `gio`. @param {string} platform @param {string} url @returns {{ command: string, args: string[] }[]} */
+/**
+ * Opener strategies for one platform, in order: Windows a bare ShellExecute (`rundll32`) then `Start-Process`, darwin `open`, Linux `xdg-open` then `gio`.
+ * @param {string} platform
+ * @param {string} url
+ * @returns {{ command: string, args: string[] }[]}
+ */
 function strategiesFor(platform, url) {
   if (platform === "win32") {
     return [
@@ -44,7 +49,12 @@ function strategiesFor(platform, url) {
   ];
 }
 
-/** Run one opener detached with no stdio; the exit code is the answer, since a strategy that merely started proves nothing. @param {{ command: string, args: string[] }} strategy @param {typeof spawn} spawnImpl @returns {Promise<{ ok: true } | { ok: false, reason: string }>}
+/**
+ * Run one opener detached with no stdio; the exit code is the answer, since a strategy that merely started proves nothing.
+ * @param {{ command: string, args: string[] }} strategy
+ * @param {typeof spawn} spawnImpl
+ * @returns {Promise<{ ok: true } | { ok: false, reason: string }>}
+ *
  */
 function attempt(strategy, spawnImpl) {
   const { command, args } = strategy;

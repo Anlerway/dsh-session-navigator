@@ -50,7 +50,10 @@ export function workspaceLabel(title, path, workspaceId, isDefault) {
   return name || path || workspaceId || "";
 }
 
-/** @param {string} folderId @returns {boolean} */
+/**
+ * @param {string} folderId
+ * @returns {boolean}
+ */
 export function isFolderNodeId(folderId) {
   return typeof folderId === "string" && folderId.startsWith(FOLDER_NODE_PREFIX);
 }
@@ -124,7 +127,10 @@ export function buildTree({ registry, sessions, trashedIds, userTree, listSettin
   // Effective parent of a folder: the recorded parent is honoured only when the chain above it ends
   // at the root; a missing parent, a non-folder parent or a cycle degrade to the root (R5). Pure over
   // `folders`, so it does not depend on iteration order.
-  /** @param {string} id @returns {string} */
+    /**
+   * @param {string} id
+   * @returns {string}
+   */
   const folderParent = (id) => {
     const raw = folders[id]?.parent;
     if (typeof raw !== "string" || raw === FIXED_NODES.root) return FIXED_NODES.root;
@@ -377,8 +383,11 @@ export function buildTree({ registry, sessions, trashedIds, userTree, listSettin
 // The placement map with the delegations folded in: a session's own row is an explicit filing decision,
 // a subagent without one inherits its parent's container up the `parentSession` chain (one level below
 // sessions.js's workspace home). Cycle-guarded; a fork is never a child. Returns a copy.
-/** @param {object[]} sessions live, hidden included @param {Record<string, string>} placement
- * @returns {Record<string, string>} */
+/**
+ * @param {object[]} sessions live, hidden included
+ * @param {Record<string, string>} placement
+ * @returns {Record<string, string>}
+ */
 function inheritPlacements(sessions, placement) {
   const own = placement && typeof placement === "object" ? placement : {};
   /** @type {Record<string, string>} */
@@ -386,7 +395,11 @@ function inheritPlacements(sessions, placement) {
   if (sessions.length === 0) return out;
   const byId = new Map(sessions.map((session) => [session.id, session]));
 
-  /** @param {any} session @param {Set<string>} seen @returns {string} */
+    /**
+   * @param {any} session
+   * @param {Set<string>} seen
+   * @returns {string}
+   */
   const chain = (session, seen) => {
     if (!session) return "";
     if (typeof own[session.id] === "string") return own[session.id];

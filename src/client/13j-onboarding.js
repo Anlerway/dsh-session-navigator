@@ -11,7 +11,12 @@
     /** The steps, in the order they are walked. */
     const GUIDE_STEPS = Object.freeze(["welcome", "open", "entry", "sidebar", "switch", "dim"]);
 
-    /** Is `seen` older than `current`? A dotted-numeric compare: anything that is not a number counts as 0 and missing parts are 0, so "1.3" < "1.3.1" and a hand-edited "abc" < every real version. @param {string} seen @param {string} current @returns {boolean} */
+        /**
+     * Is `seen` older than `current`? A dotted-numeric compare: anything that is not a number counts as 0 and missing parts are 0, so "1.3" < "1.3.1" and a hand-edited "abc" < every real version.
+     * @param {string} seen
+     * @param {string} current
+     * @returns {boolean}
+     */
     function guideVersionLess(seen, current) {
       const parts = (value) =>
         String(value ?? "")
@@ -32,7 +37,11 @@
       return false;
     }
 
-    /** Offer the tour, or leave the user alone: `offer` when nothing is recorded or the recorded version is older than this build's (both mean the install has never been walked through), `idle` when this version or a newer one was already finished. @param {string} seen @returns {"offer" | "idle"} */
+        /**
+     * Offer the tour, or leave the user alone: `offer` when nothing is recorded or the recorded version is older than this build's (both mean the install has never been walked through), `idle` when this version or a newer one was already finished.
+     * @param {string} seen
+     * @returns {"offer" | "idle"}
+     */
     function guideDecision(seen) {
       const recorded = String(seen ?? "").trim();
       if (!recorded) return "offer";

@@ -9,7 +9,12 @@ import { normalizeShortcut } from "./shortcuts.js";
 
 // Favorites / todos are shortcut containers: the shortcut *is* the membership, and its id is what
 // un-favoriting has to delete.
-/** @param {Record<string, any> | null | undefined} shortcuts tree sidecar map @param {string} id session id @param {string} container id of the container node (f-favorites / f-todos) @returns {string | null} the shortcut node id */
+/**
+ * @param {Record<string, any> | null | undefined} shortcuts tree sidecar map
+ * @param {string} id session id
+ * @param {string} container id of the container node (f-favorites / f-todos)
+ * @returns {string | null} the shortcut node id
+ */
 function membershipOf(shortcuts, id, container) {
   for (const [key, raw] of Object.entries(shortcuts ?? {})) {
     const shortcut = normalizeShortcut(raw, key);

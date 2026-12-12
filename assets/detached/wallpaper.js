@@ -96,7 +96,8 @@
 
   /** Unwrap the envelope: host routes answer inside `{ ok, result }`, the neighbouring wallpaper plugin with a bare
    * object — skip that and every switch reads as unset, so "beautify off" becomes "keep mirroring".
-   * @param {string} url @returns {Promise<any>} */
+   * @param {string} url
+   * @returns {Promise<any>} */
   async function readResult(url) {
     const data = await readJson(url);
     return data && data.ok === true && data.result && typeof data.result === "object" ? data.result : data;

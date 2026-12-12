@@ -174,8 +174,12 @@ export async function extractZip(zip, dest, onProgress, options = {}) {
   throw wrapped;
 }
 
-/** @param {string} command @param {string[]} args
- * @param {{ signal?: AbortSignal }} [options] @returns {Promise<void>} */
+/**
+ * @param {string} command
+ * @param {string[]} args
+ * @param {{ signal?: AbortSignal }} [options]
+ * @returns {Promise<void>}
+ */
 function spawnChecked(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const signal = options.signal;

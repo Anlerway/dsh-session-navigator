@@ -6,7 +6,10 @@
 
 import { dropShortcutsTo } from "../domain/shortcuts.js";
 
-/** @param {any} ids @returns {Set<string>} the ids usable as document keys */
+/**
+ * @param {any} ids
+ * @returns {Set<string>} the ids usable as document keys
+ */
 function idSet(ids) {
   /** @type {Set<string>} */
   const out = new Set();
@@ -17,7 +20,9 @@ function idSet(ids) {
 }
 
 /** Drop the cached transcript text: the index holds the conversation itself, so a purged session leaving its text behind is the leak this module prevents.
- * @param {any} api @param {string[]} ids @returns {Promise<number>} transcripts dropped
+ * @param {any} api
+ * @param {string[]} ids
+ * @returns {Promise<number>} transcripts dropped
  */
 async function forgetContent(api, ids) {
   if (ids.length === 0) return 0;
@@ -36,7 +41,9 @@ async function forgetContent(api, ids) {
 }
 
 /** Delete every record whose session id `shouldDrop` accepts; a document is written only when it holds something to drop, since every write wakes the revision watcher.
- * @param {any} api @param {(id: string) => boolean} shouldDrop @returns {Promise<{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }>}
+ * @param {any} api
+ * @param {(id: string) => boolean} shouldDrop
+ * @returns {Promise<{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }>}
  */
 async function prune(api, shouldDrop) {
   /** @type {{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }} */

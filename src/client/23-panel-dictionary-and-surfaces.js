@@ -13,7 +13,9 @@
 
     /** One language's panel table, or null when it ships none. The tables are data (assets/i18n/<code>.json,
      * inlined by the build) and Chinese has one too, so its copy lives in zh.json; no table → null, and the caller
-     * falls back to English. @param {string} lang one of LANGS @returns {Record<string, string> | null} */
+     * falls back to English.
+     * @param {string} lang one of LANGS
+     * @returns {Record<string, string> | null} */
     function panelTable(lang) {
       const entry = DICTS[lang];
       return entry && entry.panel ? entry.panel : null;

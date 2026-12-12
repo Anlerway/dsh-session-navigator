@@ -8,7 +8,12 @@ import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promis
 import { basename, dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 
-/** Error carrying the stable code the HTTP layer maps to a status. @param {string} code @param {string} message @returns {Error & { code: string }} */
+/**
+ * Error carrying the stable code the HTTP layer maps to a status.
+ * @param {string} code
+ * @param {string} message
+ * @returns {Error & { code: string }}
+ */
 export function codedError(code, message) {
   const error = /** @type {Error & { code: string }} */ (new Error(message));
   error.code = code;
@@ -35,7 +40,10 @@ export function createSidecar({ path, tmpDir, quarantineDir, version = 1, empty,
   let queue = Promise.resolve();
   const corruptDir = quarantineDir ?? join(dirname(tmpDir), "quarantine");
 
-  /** @param {any} raw @returns {any} */
+    /**
+   * @param {any} raw
+   * @returns {any}
+   */
   function normalize(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       throw codedError("sidecar-corrupt", `${basename(path)} is not a JSON object`);
@@ -105,7 +113,9 @@ export function createSidecar({ path, tmpDir, quarantineDir, version = 1, empty,
   }
 
   /** Read-modify-write with a revision guard; `mutator` gets a deep copy and may return a replacement or throw to abort (nothing persisted).
-   * @param {(draft: any) => any} mutator @param {number | undefined} expectedRevision @returns {Promise<any>} the document as persisted
+   * @param {(draft: any) => any} mutator
+   * @param {number | undefined} expectedRevision
+   * @returns {Promise<any>} the document as persisted
    */
   function mutate(mutator, expectedRevision) {
     const run = queue.then(async () => {
@@ -144,7 +154,12 @@ export function createSidecar({ path, tmpDir, quarantineDir, version = 1, empty,
   };
 }
 
-/** Write bytes atomically: temp file in the same volume, then rename over the target, which replaces on every platform Node supports. @param {string} target @param {string} tmpDir @param {string} text */
+/**
+ * Write bytes atomically: temp file in the same volume, then rename over the target, which replaces on every platform Node supports.
+ * @param {string} target
+ * @param {string} tmpDir
+ * @param {string} text
+ */
 export async function writeAtomic(target, tmpDir, text) {
   const tmp = join(tmpDir, `${basename(target)}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
   // The target's folder is the writer's job: a data directory made without
@@ -159,13 +174,21 @@ export async function writeAtomic(target, tmpDir, text) {
   }
 }
 
-/** Wrap a filesystem failure so the HTTP layer reports "the data directory is unreadable" instead of bad input. @param {any} error @returns {Error & { code: string }} */
+/**
+ * Wrap a filesystem failure so the HTTP layer reports "the data directory is unreadable" instead of bad input.
+ * @param {any} error
+ * @returns {Error & { code: string }}
+ */
 function ioError(error) {
   const code = typeof error?.code === "string" ? error.code : "unknown";
   return codedError("io-error", `${basename(error?.path ?? "") || "document"} cannot be read (${code})`);
 }
 
-/** Move an unreadable document aside instead of deleting it: the user may want the bytes back by hand. @param {string} corruptDir directory to park the bytes in @param {string} target the document that could not be read */
+/**
+ * Move an unreadable document aside instead of deleting it: the user may want the bytes back by hand.
+ * @param {string} corruptDir directory to park the bytes in
+ * @param {string} target the document that could not be read
+ */
 async function quarantine(corruptDir, target) {
   await mkdir(corruptDir, { recursive: true });
   const name = `${basename(target)}.corrupt-${Date.now()}.json`;

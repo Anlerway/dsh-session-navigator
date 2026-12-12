@@ -509,7 +509,8 @@ const COMPILED = Object.entries(ROUTES).map(([pattern, handler]) => ({
 }));
 
 /** Dispatch one request through the route table.
- * @param {PluginApi} api @param {import("node:http").IncomingMessage} req
+ * @param {PluginApi} api
+ * @param {import("node:http").IncomingMessage} req
  * @param {import("node:http").ServerResponse} res */
 async function handle(api, req, res) {
   const route = routeOf(req.url);

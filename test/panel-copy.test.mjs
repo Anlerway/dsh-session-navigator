@@ -20,7 +20,11 @@ const dictionary = () => internals.panelDict();
 
 const CJK = /[\u3400-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]/;
 
-/** Every string literal in the source with its offset; comments are skipped. @param {string} code @returns {{ start: number, text: string, quote: string }[]} */
+/**
+ * Every string literal in the source with its offset; comments are skipped.
+ * @param {string} code
+ * @returns {{ start: number, text: string, quote: string }[]}
+ */
 function literals(code) {
   const found = [];
   let i = 0;
@@ -61,7 +65,11 @@ function literals(code) {
   return found;
 }
 
-/** The ranges the dictionaries occupy: their keys are Chinese on purpose. @param {string} code @returns {{ start: number, end: number }[]} */
+/**
+ * The ranges the dictionaries occupy: their keys are Chinese on purpose.
+ * @param {string} code
+ * @returns {{ start: number, end: number }[]}
+ */
 function dictionaryRanges(code) {
   const opener = "const DICTS = {";
   const at = code.indexOf(opener);

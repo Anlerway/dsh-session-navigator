@@ -68,8 +68,12 @@ export async function readLogFacts(logPath, sizeBytes, mtimeMs) {
   return facts;
 }
 
-/** @param {string} logPath @param {number | null} size @param {number | null} mtime
- * @param {{ turnStart: boolean | null }} facts */
+/**
+ * @param {string} logPath
+ * @param {number | null} size
+ * @param {number | null} mtime
+ * @param {{ turnStart: boolean | null }} facts
+ */
 function remember(logPath, size, mtime, facts) {
   cache.delete(logPath);
   cache.set(logPath, { size, mtime, facts });
@@ -80,7 +84,12 @@ function remember(logPath, size, mtime, facts) {
   }
 }
 
-/** Classify one log. @param {string} logPath @param {number | null} sizeBytes @returns {Promise<{ turnStart: boolean | null } | null>} */
+/**
+ * Classify one log.
+ * @param {string} logPath
+ * @param {number | null} sizeBytes
+ * @returns {Promise<{ turnStart: boolean | null } | null>}
+ */
 async function scanLog(logPath, sizeBytes) {
   const size = Number.isFinite(sizeBytes) ? Number(sizeBytes) : (await stat(logPath)).size;
   if (size === 0) return { turnStart: false };
@@ -97,7 +106,12 @@ async function scanLog(logPath, sizeBytes) {
   return { turnStart: head === null ? null : TURN_START.test(head) ? true : null };
 }
 
-/** The decompressed text of the first frames of a log. @param {string} logPath @param {number} size @returns {Promise<string | null>} */
+/**
+ * The decompressed text of the first frames of a log.
+ * @param {string} logPath
+ * @param {number} size
+ * @returns {Promise<string | null>}
+ */
 async function readHead(logPath, size) {
   const want = Math.min(size, HEAD_BYTES);
   const handle = await open(logPath, "r");
@@ -112,7 +126,11 @@ async function readHead(logPath, size) {
   }
 }
 
-/** @param {Buffer} buf @param {Array<{ start: number, end: number }>} frames @returns {string} */
+/**
+ * @param {Buffer} buf
+ * @param {Array<{ start: number, end: number }>} frames
+ * @returns {string}
+ */
 function framesText(buf, frames) {
   const parts = [];
   for (const frame of frames) parts.push(decompressFrame(buf, frame));

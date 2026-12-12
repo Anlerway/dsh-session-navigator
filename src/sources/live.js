@@ -51,7 +51,11 @@ export function liveSessions(ctx) {
   return split(agents, "sessions");
 }
 
-/** Session ids the registry holds, accepting both shapes it exposes. @param {any} sessions @returns {string[]} */
+/**
+ * Session ids the registry holds, accepting both shapes it exposes.
+ * @param {any} sessions
+ * @returns {string[]}
+ */
 function sessionIdsOf(sessions) {
   try {
     if (Array.isArray(sessions.ids)) return sessions.ids.map(String);
@@ -70,7 +74,10 @@ function sessionIdsOf(sessions) {
   }
 }
 
-/** @param {any} agent @returns {string | null} */
+/**
+ * @param {any} agent
+ * @returns {string | null}
+ */
 function idOf(agent) {
   const raw = agent?.id ?? agent?.session?.id;
   if (raw === undefined || raw === null) return null;
@@ -78,7 +85,11 @@ function idOf(agent) {
   return id === "" ? null : id;
 }
 
-/** @param {Map<string, boolean>} statuses @param {LiveSessions["source"]} source @returns {LiveSessions} */
+/**
+ * @param {Map<string, boolean>} statuses
+ * @param {LiveSessions["source"]} source
+ * @returns {LiveSessions}
+ */
 function split(statuses, source) {
   /** @type {Set<string>} */
   const running = new Set();

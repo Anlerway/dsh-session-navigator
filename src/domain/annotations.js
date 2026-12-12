@@ -37,7 +37,10 @@ export function isAnnotationId(id) {
   return /^[A-Za-z0-9._:-]+$/.test(value);
 }
 
-/** @param {any} value @returns {string} the trimmed text, or `""` */
+/**
+ * @param {any} value
+ * @returns {string} the trimmed text, or `""`
+ */
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -66,7 +69,10 @@ export function normalizeTags(input) {
   return out;
 }
 
-/** @param {any} input @returns {string} */
+/**
+ * @param {any} input
+ * @returns {string}
+ */
 function normalizeNote(input) {
   return text(input).slice(0, NOTE_MAX_LENGTH);
 }
@@ -88,7 +94,10 @@ export function normalizeAnnotation(entry) {
   };
 }
 
-/** @param {{ tags: string[], note: string, favorite: boolean, todo: boolean }} entry @returns {boolean} */
+/**
+ * @param {{ tags: string[], note: string, favorite: boolean, todo: boolean }} entry
+ * @returns {boolean}
+ */
 function hasContent(entry) {
   return entry.tags.length > 0 || entry.note !== "" || entry.favorite || entry.todo;
 }
@@ -98,8 +107,10 @@ function hasContent(entry) {
  * Mutates `document.sessions` in place and returns the resulting entry, or `null`
  * when the entry was deleted.
  *
- * @param {{ sessions: Record<string, any> }} document @param {string} sessionId
- * @param {object} patch @param {number} now
+ * @param {{ sessions: Record<string, any> }} document
+ * @param {string} sessionId
+ * @param {object} patch
+ * @param {number} now
  * @returns {any | null}
  */
 export function patchAnnotation(document, sessionId, patch, now = Date.now()) {
@@ -151,7 +162,10 @@ const TAG_LIBRARY_LIMIT = 120;
 
 // The library is the user's own vocabulary: tags created once, then picked instead of
 // retyped. It lives in the annotations sidecar because it is the plugin's fact, not DSH's (S8).
-/** @param {any} input @returns {string[]} in creation order */
+/**
+ * @param {any} input
+ * @returns {string[]} in creation order
+ */
 function normalizeTagLibrary(input) {
   const list = Array.isArray(input) ? input : [];
   /** @type {string[]} */

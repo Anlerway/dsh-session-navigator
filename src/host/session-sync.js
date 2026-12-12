@@ -41,7 +41,8 @@ export function createSessionSync(options = {}) {
   let disposed = false;
 
   /** Record one event; the first reason in a batch names it, because that is the event the user caused.
-   * @param {string} reason @param {{ refresh?: boolean, structural?: boolean, cosmetic?: boolean }} [effect]
+   * @param {string} reason
+   * @param {{ refresh?: boolean, structural?: boolean, cosmetic?: boolean }} [effect]
    */
   function mark(reason, effect = {}) {
     if (disposed) return;
@@ -115,7 +116,10 @@ export function createSessionSync(options = {}) {
     }
   }
 
-  /** @param {string} name @param {(...args: any[]) => void} handler */
+    /**
+   * @param {string} name
+   * @param {(...args: any[]) => void} handler
+   */
   function on(name, handler) {
     if (!ctx || typeof ctx.on !== "function") return;
     // `global: true` first: the dispatch scope carrier filters listeners, and an engine

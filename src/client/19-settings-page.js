@@ -8,7 +8,12 @@
     /** The panel's side of the bridge: the handler lives at module scope because the subscription is created once in `apply`, and the panel publishes these functions while mounted and clears them on unmount. A command arriving in between is acted on by *opening* the panel first, which mounts and re-publishes. */
     const bridgeActions = { openSession: null, newSession: null, windowClosed: null, windowOpened: null, reveal: null };
 
-    /** Follow a token's `var()` references down to a colour the window can use: the aliases hold references into DSH's palette (`--dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50)`), and the detached window has no `--dsw-static-*` stylesheet — a copied reference resolves to *invalid*, not *missing*, which the window cannot fall back from. `""` means unresolvable, so the Host drops the token and the window keeps its own fallback. @param {CSSStyleDeclaration} computed style of the element that owns the palette @param {string} value the raw custom-property value @returns {string} */
+        /**
+     * Follow a token's `var()` references down to a colour the window can use: the aliases hold references into DSH's palette (`--dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50)`), and the detached window has no `--dsw-static-*` stylesheet — a copied reference resolves to *invalid*, not *missing*, which the window cannot fall back from. `""` means unresolvable, so the Host drops the token and the window keeps its own fallback.
+     * @param {CSSStyleDeclaration} computed style of the element that owns the palette
+     * @param {string} value the raw custom-property value
+     * @returns {string}
+     */
     function resolveThemeValue(computed, value) {
       let current = String(value ?? "").trim();
       // Depth-bounded: a palette that references itself must not spin.

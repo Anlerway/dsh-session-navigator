@@ -13,13 +13,16 @@ import { sameVersion } from "./manifest.js";
 export const PROJCACHE_VERSION = 7;
 
 /** The absolute projection cache directory under one DSH home.
- * @param {string} dshHome @returns {string} */
+ * @param {string} dshHome
+ * @returns {string} */
 export function projcacheDir(dshHome) {
   return join(dshHome, "storages", "session_projcache", "sessions");
 }
 
 /** Read one `{ seq, val }` row, accepting both the wrapped and the bare shape.
- * @param {any} rows @param {string} key @returns {any} the row's value, or `undefined` */
+ * @param {any} rows
+ * @param {string} key
+ * @returns {any} the row's value, or `undefined` */
 function valueOf(rows, key) {
   const row = rows?.[key];
   if (row === undefined || row === null) return undefined;
@@ -27,7 +30,8 @@ function valueOf(rows, key) {
 }
 
 /** Pull the listing facts this plugin needs out of one cache record.
- * @param {any} record `record` from the cache file @returns {object} */
+ * @param {any} record `record` from the cache file
+ * @returns {object} */
 function factsOf(record) {
   const rows = record?.rows ?? {};
   const identity = record?.identity ?? {};
@@ -72,12 +76,18 @@ function factsOf(record) {
   };
 }
 
-/** @param {any} value @returns {number} */
+/**
+ * @param {any} value
+ * @returns {number}
+ */
 function numberOr(value) {
   return Number.isFinite(value) ? value : 0;
 }
 
-/** @param {any} value @returns {string | null} */
+/**
+ * @param {any} value
+ * @returns {string | null}
+ */
 function stringOrNull(value) {
   return typeof value === "string" ? value : null;
 }

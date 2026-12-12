@@ -19,7 +19,11 @@ const sorted = (codes) => [...codes].sort();
 /** The languages on disk: a dictionary per language, and that is the list. */
 const onDisk = sorted(readdirSync(here("assets/i18n")).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)));
 
-/** The `const LANGS = [...]` a file carries; read as source, because importing it is exactly what it cannot do. @param {string} source @returns {string[]} */
+/**
+ * The `const LANGS = [...]` a file carries; read as source, because importing it is exactly what it cannot do.
+ * @param {string} source
+ * @returns {string[]}
+ */
 function langsOf(source) {
   const match = /const LANGS = \[([^\]]*)\]/.exec(source);
   assert.ok(match, "the file carries its own LANGS list");

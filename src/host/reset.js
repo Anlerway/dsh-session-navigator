@@ -18,7 +18,9 @@ export const RESET_CONFIRMATION = "DELETE";
 const DOCUMENT_NAMES = ["tree", "annotations", "settings", "summaries", "trash"];
 
 /** The absolute paths of the five sidecar files, from \`api.documents\` when present (a test can point those anywhere), else from the data directory.
- * @param {any} api @param {ReturnType<typeof dataPaths>} paths @returns {{ name: string, path: string }[]}
+ * @param {any} api
+ * @param {ReturnType<typeof dataPaths>} paths
+ * @returns {{ name: string, path: string }[]}
  */
 function documentFiles(api, paths) {
   const documents = api?.documents ?? {};
@@ -36,7 +38,8 @@ function documentFiles(api, paths) {
 }
 
 /** Delete one file, reporting what it was worth; a missing file is not an error, since it is the desired end state.
- * @param {string} path @returns {{ removed: boolean, bytes: number }}
+ * @param {string} path
+ * @returns {{ removed: boolean, bytes: number }}
  */
 function removeFile(path) {
   if (!existsSync(path)) return { removed: false, bytes: 0 };

@@ -3,7 +3,10 @@
       // failure. A locally guessed new state is exactly the bug this avoids.
       // The row ids a verb was pointed at. A bare onClick hands in a DOM event, which
       // counts as absent, never as "the selection".
-      /** @param {any} wanted @returns {string[]} */
+            /**
+       * @param {any} wanted
+       * @returns {string[]}
+       */
       function explicitIds(wanted) {
         const list = Array.isArray(wanted) ? wanted : typeof wanted === "string" ? [wanted] : [];
         return list.filter((id) => typeof id === "string" && id.length > 0);
@@ -11,7 +14,10 @@
 
       // Error codes → a sentence naming the next step. The host's own English text
       // advises closing a session, which the panel gives no way to do; unknown text passes through.
-      /** @param {any} error @returns {string} */
+            /**
+       * @param {any} error
+       * @returns {string}
+       */
       const describeError = useCallback((error) => {
         const code = String(error?.code ?? "");
         const raw = String(error?.message ?? error ?? "").trim();
@@ -31,7 +37,10 @@
 
       // Put the whole failure on the clipboard: `lastErrorLog` is the registry's own
       // sentence (both paths, the session id) when there was one, the chip's text otherwise.
-      /** @param {string} shown @returns {Promise<void>} */
+            /**
+       * @param {string} shown
+       * @returns {Promise<void>}
+       */
       const copyErrorLog = useCallback(
         async (shown) => {
           const detail = String(lastErrorLog || shown || "").trim();
@@ -71,7 +80,11 @@
       // Per-session move/copy results → one sentence, or null. POST /move answers 200
       // with `results[]` even when half the batch was refused, so the status code alone
       // would toast "N sessions copied" for copies that never happened.
-      /** @param {any} payload @param {boolean} copy @returns {string | null} */
+            /**
+       * @param {any} payload
+       * @param {boolean} copy
+       * @returns {string | null}
+       */
       const moveFailureHint = useCallback(
         (payload, copy) => {
           const results = Array.isArray(payload?.results) ? payload.results : [];
@@ -96,7 +109,11 @@
       );
 
       // Same for the bin: /trash and /restore report per session.
-      /** @param {string} verb @param {any} payload @returns {string | null} */
+            /**
+       * @param {string} verb
+       * @param {any} payload
+       * @returns {string | null}
+       */
       const binFailureHint = useCallback(
         (verb, payload) => {
           const errors = Array.isArray(payload?.errors) ? payload.errors.filter((entry) => entry?.sessionId) : [];
@@ -196,7 +213,10 @@
       // Refuse a selection holding a subagent: it follows its parent, and the host refuses
       // too (`subagent-unsupported`). Checking here turns a failed round-trip into an
       // explanation before half of a bulk action runs.
-      /** @param {string[]} ids @returns {boolean} true when the caller must stop */
+            /**
+       * @param {string[]} ids
+       * @returns {boolean} true when the caller must stop
+       */
       const blockedByBinding = useCallback(
         (ids) => {
           const bound = ids.filter((id) => sessionsById.get(id)?.isSubagent === true);

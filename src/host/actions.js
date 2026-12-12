@@ -15,7 +15,11 @@ import { revealNatively } from "./native-reveal.js";
 import { revealWithAgent } from "./reveal-agent.js";
 import { FIXED_NODES } from "../constants.js";
 
-/** The session controller, or a `capability-missing` error. @param {any} ctx @returns {any} */
+/**
+ * The session controller, or a `capability-missing` error.
+ * @param {any} ctx
+ * @returns {any}
+ */
 function sessionControllerOf(ctx) {
   const controller = getService(ctx, "sessionController");
   if (!controller) {
@@ -27,7 +31,11 @@ function sessionControllerOf(ctx) {
   return controller;
 }
 
-/** The workspace controller, or a `capability-missing` error. @param {any} ctx @returns {any} */
+/**
+ * The workspace controller, or a `capability-missing` error.
+ * @param {any} ctx
+ * @returns {any}
+ */
 function workspaceControllerOf(ctx) {
   const controller = getService(ctx, "workspaceController");
   if (!controller) {
@@ -48,7 +56,11 @@ function refresh(api) {
   }
 }
 
-/** Flush the L1 projection cache for one session, if this build has one; best effort on purpose, since the rename already succeeded and a stale *cache* beats a failed request. @param {any} ctx @param {string} sessionId */
+/**
+ * Flush the L1 projection cache for one session, if this build has one; best effort on purpose, since the rename already succeeded and a stale *cache* beats a failed request.
+ * @param {any} ctx
+ * @param {string} sessionId
+ */
 async function flushProjection(ctx, sessionId) {
   try {
     const cache = getService(ctx, "sessionProjectionCache");
@@ -64,7 +76,9 @@ async function flushProjection(ctx, sessionId) {
 /**
  * Rename a session by appending a user-authored `session/title` event, which DSH treats as authoritative:
  * it supersedes automatic title generation, so the name sticks across later turns.
- * @param {any} api @param {string} sessionId @param {string} title
+ * @param {any} api
+ * @param {string} sessionId
+ * @param {string} title
  * @returns {Promise<{ sessionId: string, title: string, seq: number }>}
  */
 export async function renameSession(api, sessionId, title) {
@@ -81,7 +95,9 @@ export async function renameSession(api, sessionId, title) {
 /**
  * Rename a workspace. Duplicate names are rejected by DSH itself (`workspace/name-conflict`) and deliberately
  * not pre-validated, so the plugin's rule can never drift from the host's.
- * @param {any} api @param {string} workspaceId @param {string} title
+ * @param {any} api
+ * @param {string} workspaceId
+ * @param {string} title
  * @returns {Promise<{ workspaceId: string, title: string }>}
  */
 export async function renameWorkspace(api, workspaceId, title) {
@@ -97,7 +113,8 @@ export async function renameWorkspace(api, workspaceId, title) {
 /**
  * Delete a workspace registration, keeping its files and its sessions: only the registry entry goes away, so a
  * session grouped under it has no workspace any more and shows up under the ungrouped node instead of vanishing.
- * @param {any} api @param {string} workspaceId
+ * @param {any} api
+ * @param {string} workspaceId
  * @returns {Promise<{ workspaceId: string, deleted: boolean }>}
  */
 export async function deleteWorkspace(api, workspaceId) {
@@ -126,7 +143,8 @@ export async function deleteWorkspace(api, workspaceId) {
  * Reveal a path in the OS file manager, asking the OS directly and falling back to DSH: `session.openWorkspacePath`
  * **resolves successfully** where there is no desktop host to receive it (the Web GUI), which is how the panel came to
  * report "opened" while no window had opened, whereas a native spawn either starts a process or fails.
- * @param {any} api @param {string} path
+ * @param {any} api
+ * @param {string} path
  * @param {{ select?: boolean }} [options] `select` reveals the item inside its parent window instead of opening the
  *   path itself — right for a file, wrong for a folder.
  * @returns {Promise<{ path: string, opened: boolean, via: "native" | "dsh" }>}
@@ -164,13 +182,23 @@ export async function revealPath(api, path, options = {}) {
   return { path: target, opened: true, via: "dsh" };
 }
 
-/** The path in the shape the OS launcher needs: Windows accepts forward slashes almost everywhere but not here — the shell automation interface ignores `C:/x/y` and `explorer.exe` opens Documents — and the caller's own path stays untouched. @param {NodeJS.Platform} platform @param {string} path @returns {string} */
+/**
+ * The path in the shape the OS launcher needs: Windows accepts forward slashes almost everywhere but not here — the shell automation interface ignores `C:/x/y` and `explorer.exe` opens Documents — and the caller's own path stays untouched.
+ * @param {NodeJS.Platform} platform
+ * @param {string} path
+ * @returns {string}
+ */
 export function nativePath(platform, path) {
   const given = String(path ?? "");
   return platform === "win32" ? given.replace(/\//g, "\\") : given;
 }
 
-/** Start `command` detached and report whether the OS really launched it: `spawn` reports "no such command" as an async `error` event, never a throw, so it has to be awaited; `stdio: "ignore"` + `unref()` lets the host exit without waiting. @param {string} command @param {string[]} args @returns {Promise<boolean>} */
+/**
+ * Start `command` detached and report whether the OS really launched it: `spawn` reports "no such command" as an async `error` event, never a throw, so it has to be awaited; `stdio: "ignore"` + `unref()` lets the host exit without waiting.
+ * @param {string} command
+ * @param {string[]} args
+ * @returns {Promise<boolean>}
+ */
 function spawnDetached(command, args) {
   return new Promise((resolve) => {
     try {
@@ -186,7 +214,12 @@ function spawnDetached(command, args) {
   });
 }
 
-/** Hand a path to the OS file manager without going through DSH: Windows has its own tower (`revealOnWindows`), `open -R` is the select gesture on macOS, and Linux has no select so the containing directory opens. `ok: false` sends the caller back to DSH. @param {string} path @param {boolean} select @returns {Promise<{ ok: boolean, via: string, detail?: string }>} */
+/**
+ * Hand a path to the OS file manager without going through DSH: Windows has its own tower (`revealOnWindows`), `open -R` is the select gesture on macOS, and Linux has no select so the containing directory opens. `ok: false` sends the caller back to DSH.
+ * @param {string} path
+ * @param {boolean} select
+ * @returns {Promise<{ ok: boolean, via: string, detail?: string }>}
+ */
 async function openNatively(path, select) {
   const platform = process.platform;
   const target = nativePath(platform, path);
@@ -264,7 +297,12 @@ try {
 if ($state -eq 'focused' -and $fresh) { '#R:opened#' } else { '#R:' + $state + '#' }
 `;
 
-/** Windows: open + select + activate + verify. @param {string} target @param {boolean} select @returns {Promise<{ ok: boolean, via: string, detail?: string }>} */
+/**
+ * Windows: open + select + activate + verify.
+ * @param {string} target
+ * @param {boolean} select
+ * @returns {Promise<{ ok: boolean, via: string, detail?: string }>}
+ */
 async function revealOnWindows(target, select) {
   // First choice: the shell's own API, which opens *and* foregrounds in one call (~15ms) because
   // Explorer performs the reveal itself; `select` only decides whether the item is highlighted.
@@ -322,7 +360,8 @@ async function revealOnWindows(target, select) {
 /**
  * Where one session's log file lives on disk right now: a live session's from the snapshot, a trashed one's from
  * `<dataDir>/trash/<trashId>/` under its pre-move name (the trash index records that origin).
- * @param {any} api @param {string} sessionId
+ * @param {any} api
+ * @param {string} sessionId
  * @returns {Promise<string>}
  */
 export async function sessionLogFile(api, sessionId) {
@@ -340,7 +379,12 @@ export async function sessionLogFile(api, sessionId) {
   throw codedError("session-not-found", `${id} has no session log to locate`);
 }
 
-/** The directory a workspace points at, for the copy-folder-path action: same resolution as `POST /workspaces/:id/reveal` minus the OS call. @param {any} api @param {string} workspaceId @returns {Promise<{ path: string, name: string }>} */
+/**
+ * The directory a workspace points at, for the copy-folder-path action: same resolution as `POST /workspaces/:id/reveal` minus the OS call.
+ * @param {any} api
+ * @param {string} workspaceId
+ * @returns {Promise<{ path: string, name: string }>}
+ */
 export async function workspaceDirPath(api, workspaceId) {
   const snapshot = await api.reader.snapshot({});
   const workspace = snapshot.registry?.workspaces?.get(workspaceId) ?? null;
@@ -353,7 +397,8 @@ export async function workspaceDirPath(api, workspaceId) {
 /**
  * The session's log file as a plain path for the copy-file-path action — the gesture that works everywhere, since a
  * clipboard path can be pasted anywhere while an OS window can only open where the host is. Same resolution as reveal.
- * @param {any} api @param {string} sessionId
+ * @param {any} api
+ * @param {string} sessionId
  * @returns {Promise<{ path: string, name: string }>}
  */
 export async function sessionLogPath(api, sessionId) {
@@ -409,7 +454,12 @@ export async function revealSessionDir(api, sessionId) {
   }
 }
 
-/** Append one line per reveal attempt to `<dataDir>/logs/reveal.log`: a reveal otherwise fails without a trace, since the click is a POST and the toast is gone by the time it is reported. Never throws — diagnostics must not be why a reveal fails. @param {any} api @param {{ sessionId?: string, path?: string, ok: boolean, via?: string, error?: string }} entry @returns {Promise<void>} */
+/**
+ * Append one line per reveal attempt to `<dataDir>/logs/reveal.log`: a reveal otherwise fails without a trace, since the click is a POST and the toast is gone by the time it is reported. Never throws — diagnostics must not be why a reveal fails.
+ * @param {any} api
+ * @param {{ sessionId?: string, path?: string, ok: boolean, via?: string, error?: string }} entry
+ * @returns {Promise<void>}
+ */
 async function traceReveal(api, entry) {
   try {
     const { mkdir, appendFile } = await import("node:fs/promises");
@@ -522,7 +572,10 @@ export async function forkSession(api, sessionId, atSeq) {
   return { sessionId: childId, parentSessionId: sessionId };
 }
 
-/** @param {any} value @returns {string[]} */
+/**
+ * @param {any} value
+ * @returns {string[]}
+ */
 function listOf(value) {
   return Array.isArray(value) ? value.map((entry) => String(entry)) : [];
 }

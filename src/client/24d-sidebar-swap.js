@@ -112,7 +112,10 @@
     // The status dot one Session row draws, or "" for a quiet row. The order is the host's own:
     // pending outranks live work, which outranks the unread reminder — a dot on every row would
     // be a second colour with no meaning.
-    /** @param {object} session @returns {"" | "warn" | "run" | "done"} */
+        /**
+     * @param {object} session
+     * @returns {"" | "warn" | "run" | "done"}
+     */
     function dotOf(session) {
       const dsh = session?.dsh ?? null;
       if (dsh?.pending) return "warn";
@@ -125,7 +128,11 @@
     // The compact relative time the host's rows print. The words are this plugin's own, not the
     // host's `time.*` keys: those are younger than the hosts we support, so a slot asking for
     // them draws the key itself ("time.minutes") on an older build.
-    /** @param {number} at @param {number} now @returns {string} */
+        /**
+     * @param {number} at
+     * @param {number} now
+     * @returns {string}
+     */
     function timeLabelOf(at, now) {
       if (!Number.isFinite(at) || at <= 0) return "";
       const minutes = Math.max(0, Math.floor((now - at) / 60000));
@@ -141,7 +148,10 @@
     // The host menu target one row describes, or null for a row no host menu knows (a folder
     // this plugin made is not a Workspace on disk). The same object feeds the right-click binding
     // and the More button, so a row never offers two menus that disagree.
-    /** @param {object} row @returns {{ kind: string, value: object } | null} */
+        /**
+     * @param {object} row
+     * @returns {{ kind: string, value: object } | null}
+     */
     function targetOf(row) {
       if (row.type === "session") {
         return { kind: "session", value: { sessionId: row.id, displayTitle: row.title } };

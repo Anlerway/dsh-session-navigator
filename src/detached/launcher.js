@@ -17,7 +17,10 @@ import { normalizeLang } from "../lang.js";
 const RETRY_DELAYS_MS = [1000, 3000, 8000];
 
 /** The Chromium profile directory for one DSH profile: a dedicated `--user-data-dir` is mandatory, or the helper
- * fights the main app's single-instance lock. @param {string} dataDir @param {string} profileKey @returns {string} */
+ * fights the main app's single-instance lock.
+ * @param {string} dataDir
+ * @param {string} profileKey
+ * @returns {string} */
 function helperProfileDir(dataDir, profileKey) {
   const id = createHash("sha256").update(profileKey).digest("hex").slice(0, 16);
   return join(dataDir, "detached", "chromium", id);
@@ -55,7 +58,10 @@ export async function sweepStaleProfiles(root, keep) {
   return removed;
 }
 
-/** @param {string[]} lines @returns {string[]} the lines that are safe to log */
+/**
+ * @param {string[]} lines
+ * @returns {string[]} the lines that are safe to log
+ */
 function redactLines(lines) {
   return lines.filter((line) => line.trim() !== "" && !/token=|api[_-]?key|authorization|Bearer\s/i.test(line));
 }
@@ -184,7 +190,10 @@ export function createDetachedController(options) {
     socket.on("error", () => socket.destroy());
   }
 
-  /** @param {string} given @returns {boolean} */
+    /**
+   * @param {string} given
+   * @returns {boolean}
+   */
   function tokenMatches(given) {
     if (typeof given !== "string") return false;
     const a = Buffer.from(given);

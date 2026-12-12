@@ -31,12 +31,18 @@ const SCOPE_MODES = Object.freeze({
   none: "none",
 });
 
-/** @param {string} workspaceId @returns {string} the node id that workspace is shown under */
+/**
+ * @param {string} workspaceId
+ * @returns {string} the node id that workspace is shown under
+ */
 export function workspaceNodeId(workspaceId) {
   return WORKSPACE_NODE_PREFIX + workspaceId;
 }
 
-/** @param {string} nodeId @returns {string | null} the workspace id, or null for a non-workspace node */
+/**
+ * @param {string} nodeId
+ * @returns {string | null} the workspace id, or null for a non-workspace node
+ */
 export function workspaceIdOfNode(nodeId) {
   return typeof nodeId === "string" && nodeId.startsWith(WORKSPACE_NODE_PREFIX)
     ? nodeId.slice(WORKSPACE_NODE_PREFIX.length)
@@ -152,8 +158,12 @@ export function placementOfNode(session, tree) {
 // when it agrees with the session's own workspace (the unfiled bucket always does, a workspace node must be
 // *its*, a user folder must sit inside it), so a folder dragged back out falls back instead of lying. A
 // session with no workspace keeps the permissive reading: any live container may hold it.
-/** @param {{ id: string, workspaceId?: string | null }} session @param {string} nodeId
- * @param {{ nodes: Record<string, any> }} tree @returns {boolean} */
+/**
+ * @param {{ id: string, workspaceId?: string | null }} session
+ * @param {string} nodeId
+ * @param {{ nodes: Record<string, any> }} tree
+ * @returns {boolean}
+ */
 function placementOverrideHolds(session, nodeId, tree) {
   const node = tree.nodes?.[nodeId];
   if (!node) return false;
@@ -234,7 +244,10 @@ export function sessionsUnderNode(nodeId, view, tree, options = {}) {
 // Whether a node can hold a *directory* at all: the root, unfiled, user folders and workspaces are
 // structural containers; favorites/todos hold shortcuts, all-sessions is a view, trash a bin, a shortcut a
 // reference.
-/** @param {any} node @returns {boolean} */
+/**
+ * @param {any} node
+ * @returns {boolean}
+ */
 function holdsDirectories(node) {
   if (!node) return false;
   if (node.kind === NODE_KINDS.root || node.kind === NODE_KINDS.ungrouped) return true;
@@ -246,8 +259,12 @@ function holdsDirectories(node) {
 // workspace its own, and a user folder *inside* a workspace too (a folder layer inside a workspace, and the
 // session keeps the workspace's count and colour). The root and a folder outside every workspace refuse —
 // that would take the session out of its workspace — and favorites/todos/trash are not homes either.
-/** @param {string} nodeId @param {any} node @param {{ nodes: Record<string, any> }} tree
- * @returns {boolean} */
+/**
+ * @param {string} nodeId
+ * @param {any} node
+ * @param {{ nodes: Record<string, any> }} tree
+ * @returns {boolean}
+ */
 function acceptsSessions(nodeId, node, tree) {
   if (nodeId === FIXED_NODES.ungrouped) return true;
   if (!node) return false;
@@ -260,8 +277,11 @@ function acceptsSessions(nodeId, node, tree) {
 // `accepts.workspace` may one that carries a workspace (R1 from the target's side), `accepts.session` may
 // a session be filed here, `accepts.shortcut` may a reference. The client paints a drop target from these
 // four booleans alone, so it never needs to know that unfiled is an id or favorites a special case.
-/** @param {string} nodeId @param {{ nodes: Record<string, any> }} tree
- * @returns {{ session: boolean, folder: boolean, workspace: boolean, shortcut: boolean }} */
+/**
+ * @param {string} nodeId
+ * @param {{ nodes: Record<string, any> }} tree
+ * @returns {{ session: boolean, folder: boolean, workspace: boolean, shortcut: boolean }}
+ */
 function acceptsOf(nodeId, tree) {
   const node = tree.nodes?.[nodeId];
   const folder = holdsDirectories(node);
@@ -353,7 +373,10 @@ export function canMove(nodeId, parentId, tree) {
   return { ok: true };
 }
 
-/** @param {any} node @returns {string} the scope mode its list pane uses */
+/**
+ * @param {any} node
+ * @returns {string} the scope mode its list pane uses
+ */
 export function scopeOf(node) {
   switch (node?.kind) {
     case NODE_KINDS.all:

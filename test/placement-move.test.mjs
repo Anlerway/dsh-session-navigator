@@ -149,7 +149,11 @@ async function scene(options = {}) {
   };
 }
 
-/** @param {string} home @param {string} workspacePath @param {string} sessionId */
+/**
+ * @param {string} home
+ * @param {string} workspacePath
+ * @param {string} sessionId
+ */
 function logIn(home, workspacePath, sessionId) {
   return join(home, "sessions", projectKey(workspacePath), sessionId, LOG);
 }

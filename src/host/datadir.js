@@ -21,19 +21,31 @@ const TRASH_DIR = "trash";
 /** Files whose presence means "this directory is already in use". */
 const OCCUPANCY_MARKERS = [join("userdata", "tree.v1.json"), "tree.v1.json", join("trash", "index.v1.json")];
 
-/** Production passes nothing and gets `process.env`; tests hand in a fake home. @param {any} api @returns {NodeJS.ProcessEnv} */
+/**
+ * Production passes nothing and gets `process.env`; tests hand in a fake home.
+ * @param {any} api
+ * @returns {NodeJS.ProcessEnv}
+ */
 function envOf(api) {
   return api?.env ?? process.env;
 }
 
 
-/** A migration to a filesystem root (`/` or `C:\`) would make a later "clear the trash" catastrophic. @param {string} path @returns {boolean} */
+/**
+ * A migration to a filesystem root (`/` or `C:\`) would make a later "clear the trash" catastrophic.
+ * @param {string} path
+ * @returns {boolean}
+ */
 function isRoot(path) {
   const parsed = parse(resolve(path));
   return parsed.root === resolve(path) || parsed.base === "";
 }
 
-/** Writable check on the nearest existing ancestor, since the directory itself may not exist yet. @param {string} path @returns {Promise<boolean>} */
+/**
+ * Writable check on the nearest existing ancestor, since the directory itself may not exist yet.
+ * @param {string} path
+ * @returns {Promise<boolean>}
+ */
 async function writable(path) {
   let current = resolve(path);
   for (let hop = 0; hop < 64; hop += 1) {
@@ -49,7 +61,10 @@ async function writable(path) {
   return false;
 }
 
-/** @param {string} dir @returns {Promise<number>} total bytes, ignoring anything unreadable */
+/**
+ * @param {string} dir
+ * @returns {Promise<number>} total bytes, ignoring anything unreadable
+ */
 async function sizeOf(dir) {
   let total = 0;
   /** @type {string[]} */
@@ -77,7 +92,9 @@ async function sizeOf(dir) {
 /**
  * Inspect a candidate directory without touching it.
  *
- * @param {{ dataDir: string }} api @param {any} target @returns {Promise<any>}
+ * @param {{ dataDir: string }} api
+ * @param {any} target
+ * @returns {Promise<any>}
  */
 export async function inspectDataDir(api, target) {
   if (typeof target !== "string" || target.trim() === "") {
@@ -144,7 +161,12 @@ export async function inspectDataDir(api, target) {
   };
 }
 
-/** `cp` serves both modes: it recurses, preserves timestamps and fails on a missing source. @param {string} from @param {string} to @returns {Promise<string[]>} the top-level names written, for rollback */
+/**
+ * `cp` serves both modes: it recurses, preserves timestamps and fails on a missing source.
+ * @param {string} from
+ * @param {string} to
+ * @returns {Promise<string[]>} the top-level names written, for rollback
+ */
 async function carry(from, to) {
   await mkdir(to, { recursive: true });
   const names = await readdir(from).catch(() => []);
@@ -152,7 +174,12 @@ async function carry(from, to) {
   return names;
 }
 
-/** Remove only what `carry` wrote, and the destination only if this migration created it. @param {string} destination @param {string[]} copied @param {boolean} existed */
+/**
+ * Remove only what `carry` wrote, and the destination only if this migration created it.
+ * @param {string} destination
+ * @param {string[]} copied
+ * @param {boolean} existed
+ */
 async function rollbackCopy(destination, copied, existed) {
   if (!existed) {
     await rm(destination, { recursive: true, force: true }).catch(() => {});
@@ -164,7 +191,9 @@ async function rollbackCopy(destination, copied, existed) {
 }
 
 /**
- * @param {any} api @param {{ target?: any, mode?: any }} body @returns {Promise<any>}
+ * @param {any} api
+ * @param {{ target?: any, mode?: any }} body
+ * @returns {Promise<any>}
  */
 export async function migrateDataDir(api, body) {
   const plan = await inspectDataDir(api, body?.target);
@@ -246,7 +275,10 @@ export async function migrateDataDir(api, body) {
   }
 }
 
-/** @param {string} dir @param {string} keep */
+/**
+ * @param {string} dir
+ * @param {string} keep
+ */
 async function pruneExcept(dir, keep) {
   let entries;
   try {
@@ -263,7 +295,8 @@ async function pruneExcept(dir, keep) {
 /**
  * The current location and what the settings document records, for the page.
  *
- * @param {{ dataDir: string, documents: any }} api @returns {Promise<any>}
+ * @param {{ dataDir: string, documents: any }} api
+ * @returns {Promise<any>}
  */
 export async function describeDataDir(api) {
   const document = await api.documents.settings.read();
@@ -286,7 +319,10 @@ export async function describeDataDir(api) {
   };
 }
 
-/** @param {string} dir @returns {Promise<{ name: string, bytes: number, directory: boolean }[]>} */
+/**
+ * @param {string} dir
+ * @returns {Promise<{ name: string, bytes: number, directory: boolean }[]>}
+ */
 async function listContents(dir) {
   /** @type {{ name: string, bytes: number, directory: boolean }[]} */
   const out = [];
@@ -314,7 +350,11 @@ async function listContents(dir) {
   return out;
 }
 
-/** Read the `.location` pointer of a directory, if it has one. @param {string} dir @returns {{ movedTo: string, mode?: string } | null} */
+/**
+ * Read the `.location` pointer of a directory, if it has one.
+ * @param {string} dir
+ * @returns {{ movedTo: string, mode?: string } | null}
+ */
 export function readLocation(dir) {
   try {
     const parsed = JSON.parse(readFileSync(join(dir, LOCATION_FILE), "utf8"));

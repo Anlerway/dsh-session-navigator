@@ -6,7 +6,10 @@
 
 import { codedError } from "./store/sidecar.js";
 
-/** @param {string} message @returns {Error & { code: string }} */
+/**
+ * @param {string} message
+ * @returns {Error & { code: string }}
+ */
 function badRequest(message) {
   return codedError("bad-request", message);
 }

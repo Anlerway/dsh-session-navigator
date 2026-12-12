@@ -94,7 +94,8 @@ function numeralText(value, like) {
 }
 
 /** Collect every drifted count on one line. @param {string} line source line
- * @param {{name: string, written: string, actual: number}[]} found receiver @returns {void} */
+ * @param {{name: string, written: string, actual: number}[]} found receiver
+ * @returns {void} */
 function quantityHits(line, found) {
   for (const rule of QUANTITIES) {
     for (const match of line.matchAll(rule.pattern)) {

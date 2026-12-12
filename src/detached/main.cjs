@@ -19,7 +19,11 @@ const WINDOW_FILE = DATA_DIR ? join(DATA_DIR, "detached", "window.json") : "";
  * into the Electron runtime where that directory is not there; test/lang-chain.test.mjs keeps the copies honest. */
 const LANGS = ["zh", "en", "ja", "ko", "de", "fr", "es", "ru", "pt", "zh-hant"];
 
-/** A region-tagged code belongs to its base language; anything else is "". @param {unknown} value @returns {string} */
+/**
+ * A region-tagged code belongs to its base language; anything else is "".
+ * @param {unknown} value
+ * @returns {string}
+ */
 function normalizeLang(value) {
   const raw = typeof value === "string" ? value.trim().toLowerCase().replace(/_/g, "-") : "";
   // Traditional Chinese: DSH has no switch of its own, so the codes that reach the panel are zh-TW / zh-HK /
@@ -112,7 +116,10 @@ function initialBounds() {
   }
 }
 
-/** @param {string} event @param {any} payload */
+/**
+ * @param {string} event
+ * @param {any} payload
+ */
 function send(event, payload) {
   if (control?.writable) {
     try {
@@ -124,7 +131,9 @@ function send(event, payload) {
 }
 
 /** Chromium answers with the feature set it actually enabled; a missing report (older Electron) is not evidence
- * against the GPU. @param {any} status @returns {boolean} */
+ * against the GPU.
+ * @param {any} status
+ * @returns {boolean} */
 function gpuUsable(status) {
   const compositing = typeof status?.gpu_compositing === "string" ? status.gpu_compositing : "";
   return compositing === "" || compositing.startsWith("enabled");
@@ -132,7 +141,9 @@ function gpuUsable(status) {
 
 /** Tell the Host that this machine cannot use the GPU: the settings page owns the switch, so the helper reports the
  * fact and the Host remembers it for the next launch. Queued until `hello-ok` — earlier it would look like an
- * unauthenticated client and the Host would drop the connection. @param {string} reason @param {any} [status] */
+ * unauthenticated client and the Host would drop the connection.
+ * @param {string} reason
+ * @param {any} [status] */
 function reportGpu(reason, status) {
   if (DISABLE_GPU || gpuReported) return;
   gpuReported = true;
@@ -144,7 +155,9 @@ function reportGpu(reason, status) {
 
 /** Run `fn` at most once per `ms`, trailing edge: a resize fires dozens of events per second, and writing the geometry
  * (plus posting it to the Host) on each would turn a drag into a disk-thrashing loop.
- * @param {() => void} fn @param {number} ms @returns {() => void} */
+ * @param {() => void} fn
+ * @param {number} ms
+ * @returns {() => void} */
 function throttle(fn, ms) {
   let timer = null;
   return () => {

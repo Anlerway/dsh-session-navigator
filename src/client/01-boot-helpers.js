@@ -1,6 +1,8 @@
     /** Copies text and reports whether it landed: `navigator.clipboard` needs a secure context and a
      * granted permission, so a hidden textarea is the fallback; false rather than throwing, and the
-     * caller shows the path instead. @param {string} text @returns {Promise<boolean>} */
+     * caller shows the path instead.
+     * @param {string} text
+     * @returns {Promise<boolean>} */
     async function copyText(text) {
       try {
         if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -33,7 +35,8 @@
     let lastErrorLog = "";
 
     /** The copyable log line: `code: message`, or whichever half exists.
-     * @param {any} error @returns {string} */
+     * @param {any} error
+     * @returns {string} */
     function errorLogOf(error) {
       const code = String(error?.code ?? "").trim();
       const message = String(error?.message ?? error ?? "").trim();
@@ -42,7 +45,9 @@
     }
 
     /** One clamped line for the 28px bar; the full sentence stays one click away in the copy button and
-     * the tooltip. @param {string} text @returns {string} */
+     * the tooltip.
+     * @param {string} text
+     * @returns {string} */
     function clampErrorText(text) {
       const clean = String(text ?? "").replace(/\s+/g, " ").trim();
       const LIMIT = 120;
@@ -108,7 +113,9 @@
 
     /** `announce` when nothing (or another version) is recorded — a first install is exactly that case —
      * `idle` once this version was delivered or when there is no version.
-     * @param {string} version @param {string} seen @returns {"announce" | "idle"} */
+     * @param {string} version
+     * @param {string} seen
+     * @returns {"announce" | "idle"} */
     function notesDecision(version, seen) {
       const current = String(version ?? "");
       if (!current) return "idle";
@@ -281,7 +288,9 @@
 
     /** Where a "more settings…" press goes: the detached window has no settings shell, so the press becomes
      * a request to the DSH page and the hint says where it landed — a button that seems to do nothing is
-     * indistinguishable from broken; "" means the window is up here. @param {string} [label] @returns {Promise<string>} */
+     * indistinguishable from broken; "" means the window is up here.
+     * @param {string} [label]
+     * @returns {Promise<string>} */
     async function openSettingsTarget(label) {
       const bridge = windowHost();
       if (bridge) {

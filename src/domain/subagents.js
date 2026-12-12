@@ -18,7 +18,8 @@ export function isBound(session) {
  * Ids of every subagent below `id`, at any depth, parents before children.
  * Cycle-guarded: a corrupt sidecar or a hand-edited header must not hang the route.
  *
- * @param {Array<object>} sessions @param {string} id
+ * @param {Array<object>} sessions
+ * @param {string} id
  * @returns {string[]}
  */
 export function descendantsOf(sessions, id) {
@@ -47,7 +48,8 @@ export function descendantsOf(sessions, id) {
  * `ids` plus every subagent below them, deduped, in input order.
  * Ids that name no session are dropped: a child that is not listed cannot be cascaded to.
  *
- * @param {Array<object>} sessions @param {string[]} ids
+ * @param {Array<object>} sessions
+ * @param {string[]} ids
  * @returns {string[]}
  */
 export function withDescendants(sessions, ids) {
@@ -71,7 +73,8 @@ export function withDescendants(sessions, ids) {
  * The ids in `ids` that are subagents; a standalone operation refuses when this is
  * non-empty and the caller turns the first id into "open the parent instead".
  *
- * @param {Array<object>} sessions @param {string[]} ids
+ * @param {Array<object>} sessions
+ * @param {string[]} ids
  * @returns {string[]}
  */
 export function boundIds(sessions, ids) {

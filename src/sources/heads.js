@@ -13,14 +13,18 @@ import { SESSION_FORMAT_VERSION, SESSION_LOG_FILE } from "./artifact.js";
 
 export { SESSION_FORMAT_VERSION, SESSION_LOG_FILE };
 
-/** @param {string} dshHome @returns {string} the sessions root */
+/**
+ * @param {string} dshHome
+ * @returns {string} the sessions root
+ */
 export function sessionsDir(dshHome) {
   return join(dshHome, "sessions");
 }
 
 /** Shape a decoded header line the way the domain layer wants it; `null` when it is not a header or the version is unknown.
  * @param {any} raw
- * @param {{ logPath?: string, sizeBytes?: number, mtimeMs?: number }} [meta] @returns {object | null} */
+ * @param {{ logPath?: string, sizeBytes?: number, mtimeMs?: number }} [meta]
+ * @returns {object | null} */
 function normalizeHeader(raw, meta = {}) {
   if (!raw || typeof raw !== "object") return null;
   if (raw.type !== "session") return null;
@@ -54,7 +58,10 @@ const headerCache = new Map();
 /** How many decoded headers are cached: one entry is a small object. */
 const HEADER_CACHE_LIMIT = 20000;
 
-/** @param {{ size: number, mtimeMs: number, ctimeMs: number }} info @returns {string} */
+/**
+ * @param {{ size: number, mtimeMs: number, ctimeMs: number }} info
+ * @returns {string}
+ */
 function versionKeyOf(info) {
   return `${info.size}\u0000${info.mtimeMs}\u0000${info.ctimeMs}`;
 }
@@ -87,7 +94,9 @@ export function clearHeaderCache() {
 
 /** Read one session header, reusing the last decode while the log is unchanged; the `stat` it was decoded against comes
  * back too, so the manifest needs no second stat.
- * @param {string} logPath @param {import("node:fs").Stats | null} [knownInfo] @returns {Promise<{ header: object, info: import("node:fs").Stats } | null> } */
+ * @param {string} logPath
+ * @param {import("node:fs").Stats | null} [knownInfo]
+ * @returns {Promise<{ header: object, info: import("node:fs").Stats } | null> } */
 async function readSessionHeader(logPath, knownInfo) {
   /** @type {import("node:fs").Stats | null} */
   let info = knownInfo ?? null;
@@ -131,8 +140,10 @@ const HEAD_CONCURRENCY = 8;
 
 /** Run `fn` over `items`, at most `limit` in flight, keeping order.
  * @template T, R
- * @param {T[]} items @param {number} limit
- * @param {(item: T, index: number) => Promise<R>} fn @returns {Promise<R[]>} */
+ * @param {T[]} items
+ * @param {number} limit
+ * @param {(item: T, index: number) => Promise<R>} fn
+ * @returns {Promise<R[]>} */
 async function mapLimit(items, limit, fn) {
   /** @type {R[]} */
   const out = new Array(items.length);
@@ -151,7 +162,8 @@ async function mapLimit(items, limit, fn) {
 
 /** The newest log in a session directory, or `null`. Names carry the format version, so joining the current constant
  * would silently lose sessions another version wrote; listing keeps old logs, and the highest version reads once.
- * @param {string} dir @returns {Promise<string | null>} */
+ * @param {string} dir
+ * @returns {Promise<string | null>} */
 async function newestLog(dir) {
   let entries;
   try {
