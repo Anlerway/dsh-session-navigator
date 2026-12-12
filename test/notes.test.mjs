@@ -166,13 +166,18 @@ test("every language has notes, and they cover the same ground", async () => {
     const named = /([0-9]+(?:\.[0-9]+){2})\s*$/.exec(parsed.title);
     assert.ok(named, `${lang} names a version in its title`);
     versions.set(lang, named[1]);
-  // The document opens with the main-changes heading, and one list under it is the whole change set: the release says what it changed, in the user's words.
+  // The document opens with the main-changes heading: the release says what it changed, in the user's words.
     assert.equal(parsed.blocks[0]?.kind, "p", `${lang} opens with the highlights heading`);
   // The bullets are the contract between the ten files; a translation that drops one fails here rather than silently telling less.
     shapes.set(lang, parsed.blocks.map((block) => block.kind + (block.kind === "list" ? block.items.length : "")).join(","));
   }
   assert.deepEqual([...new Set(shapes.values())].length, 1, "every language says the same amount");
-  assert.match([...shapes.values()][0], /^p,list[1-9][0-9]*$/, "and it is a heading over one list");
+  // A heading over one list, or a run of heading-and-list sections once the release has enough to say: both parse as paragraphs and lists, never headings.
+  const [shape] = shapes.values();
+  const tokens = shape.split(",");
+  assert.ok(tokens.length > 1, "and it is headings over lists");
+  assert.ok(tokens.every((token) => token === "p" || /^list[1-9][0-9]*$/.test(token)), "and it is headings over lists");
+  assert.match(tokens.at(-1), /^list/, "and it ends on a list, not a dangling heading");
   // One version for all ten, and never one behind the package: the notes are written for what is on npm or for the release they ship with.
   assert.equal(new Set(versions.values()).size, 1, "the ten name one version");
   const [named] = versions.values();

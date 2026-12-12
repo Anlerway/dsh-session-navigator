@@ -6,7 +6,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 包名 | `dsh-session-navigator`（npm） |
-| 版本 | 1.2.4 |
+| 版本 | 1.3.0 |
 | 仓库 | https://github.com/Anlerway/dsh-session-navigator |
 | 发行包 | [Releases 最新版](https://github.com/Anlerway/dsh-session-navigator/releases/latest) |
 | 许可 | MIT |
@@ -21,6 +21,9 @@
 - 收藏、待办、置顶、归档；配备回收站，删除后有后悔药
 - 跨工作区剪切粘贴；会话可导出 Markdown 或 JSONL：用户的话、助手的回复、每次工具调用与输出，压缩过的历史按原文保留
 - 侧栏按钮之外还有一个悬浮球入口，拖得动、抛得出，落下会弹跳；五种样式可选
+- 三种打开方式：浮窗、独立窗口、停靠在 DSH 右侧栏的标签页，右侧栏不可用时自动回落
+- 详情栏有列与卡片两种形态，卡片可拖动可缩放，位置大小写进布局
+- DSH 侧边栏可整个换成会话树，分组与归档筛选沿用宿主自己的菜单，拖放规则与面板一致
 - 独立窗口默认 GPU 加速，背景可跟随 dsh-plugin-wallpaper-engine，也能换成自己的图片或视频
 
 ## 界面
@@ -40,13 +43,13 @@
 </p>
 <p align="center"><em>分屏：聊天在左，资源管理器停靠在右，两边各自独立</em></p>
 
-## 本版更新（1.2.4）
+## 本版更新（1.3.0）
 
-- 新增了自定义快捷键功能
-- 新增打开面板快捷键（默认 Ctrl+Shift+E），入口也新增了完全关闭的选项
-- 新增了 DSH 侧边栏右键菜单的注入开关
-- 新增了会话标题顶部按钮的独立显示开关
-- 插件数据做了安全迁移：重要数据存放于 `.dsh-session-navigator/userdata`，缓存存放于 `.dsh-session-navigator/cache`
+- 新增第三种打开方式「右侧边栏」：面板停靠成 DSH 右侧栏里的一个标签页，跟着会话切换；右侧栏用不了时自动回落为浮窗并说明原因
+- 新增插件自绘侧边栏：DSH 侧边栏可以整个换成会话树，文件夹树状展开，随时切回原生侧边栏，分组与归档筛选沿用宿主自己的菜单
+- 首次使用新增六步引导：欢迎、打开方式、入口位置、侧边栏、如何切换；中途关掉已选不丢
+- 详情栏新增「卡片」形态，可拖动可缩放，位置大小记进布局
+- 兼容 0.3.0-rc.1，同时依旧支持 0.2.2；并修掉重命名会话 400、移动会话回滚失败、回收站丢名字、独立窗口打不开、编号文件夹全角括号
 
 ## 安装
 
@@ -73,11 +76,12 @@ Session Navigator manages DSH sessions the way Windows Explorer manages files: a
 per workspace, tags, notes, favourites and a recycle bin on top of the native session store.
 The "All sessions" view is cut into one band per workspace, each caption foldable.
 Session files never move — all state lives in `~/.dsh-session-navigator/`, a sibling of `~/.dsh`,
-so uninstalling means deleting one folder. Version 1.2.4 makes the keys yours: every panel command can be
-rebound from Settings (press the chip, then the new chord; Delete unbinds, Esc stays recordable), and the panel
-opens with Ctrl+Shift+E even with no entry drawn. What the plugin adds is now opt-in per item — the sidebar
-context menu and the buttons above a conversation title each have their own switch. Documents moved to
-`userdata/` and caches to `cache/`, both on the first start after the update.
+so uninstalling means deleting one folder. Version 1.3.0 adds a third way to open it: as a tab docked in
+DSH's right column, following the conversation you switch to, and falling back to the floating window with a
+reason when the right column is unavailable. DSH's own sidebar can now become a session tree, keeping the host's
+grouping and archive menu, and the detail pane gains a card mode you can drag and resize. A six-step first-run
+tour asks how you want the panel to open. Renaming a session, moving one between workspaces and recovering one
+from the bin are fixed. It runs on 0.3.0-rc.1 hosts that enforce their inject list, and still on 0.2.2.
 Zero runtime dependencies, no build step, MIT.
 
 ```bash
