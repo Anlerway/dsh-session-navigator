@@ -1,16 +1,7 @@
 /**
- * dsh-session-navigator — annotation rules.
- *
- * An annotation is the plugin's own opinion about a session: tags, a note, and
- * the two shortcut flags (收藏 / 待办). It never holds a title, a path or a
- * timestamp — those come from DSH (S8).
- *
- * An entry is deleted the moment it carries no information, so the sidecar does
- * not slowly fill with `{ tags: [], note: "" }` shells for every session the
- * user ever clicked.
- *
- * All functions are pure and take/return plain objects, which is what makes them
- * testable without a filesystem.
+ * dsh-session-navigator — annotation rules: the plugin's opinion about a session (tags, a note).
+ * Titles, paths and timestamps come from DSH (S8); an entry is deleted the moment it carries no
+ * information, and the functions are pure over plain objects, testable without a filesystem.
  */
 
 import { codedError } from "../store/sidecar.js";
@@ -31,13 +22,9 @@ const ANNOTATION_ID_MAX_LENGTH = 200;
 const RESERVED_IDS = new Set(["__proto__", "constructor", "prototype"]);
 
 /**
- * Whether `id` may be used as an annotation key.
- *
- * The annotation document is a plain object keyed by session id, so
- * `PATCH /annotations/__proto__` writes the object's prototype: the patch
- * disappears while the route reports success. Ids are therefore limited to the
- * characters a session id is made of, and to the names a plain object already
- * has.
+ * Whether `id` may be used as an annotation key. The document is a plain object keyed by
+ * session id, so `PATCH /annotations/__proto__` writes the prototype: the patch vanishes
+ * while the route reports success. Hence session-id characters only, minus reserved names.
  *
  * @param {any} id
  * @returns {boolean}
@@ -50,10 +37,7 @@ export function isAnnotationId(id) {
   return /^[A-Za-z0-9._:-]+$/.test(value);
 }
 
-/**
- * @param {any} value
- * @returns {string}
- */
+/** @param {any} value @returns {string} the trimmed text, or `""` */
 function text(value) {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -82,17 +66,14 @@ export function normalizeTags(input) {
   return out;
 }
 
-/**
- * @param {any} input
- * @returns {string}
- */
+/** @param {any} input @returns {string} */
 function normalizeNote(input) {
   return text(input).slice(0, NOTE_MAX_LENGTH);
 }
 
 /**
- * The annotation for one session, normalized. Unknown keys are dropped so a
- * stale client cannot smuggle state into the sidecar.
+ * The annotation for one session, normalized; unknown keys are dropped so a stale client
+ * cannot smuggle state into the sidecar.
  *
  * @param {any} entry
  * @returns {{ tags: string[], note: string, favorite: boolean, todo: boolean, updatedAt: number | null }}
@@ -107,33 +88,24 @@ export function normalizeAnnotation(entry) {
   };
 }
 
-/**
- * Does this annotation carry any information at all?
- *
- * @param {{ tags: string[], note: string, favorite: boolean, todo: boolean }} entry
- * @returns {boolean}
- */
+/** @param {{ tags: string[], note: string, favorite: boolean, todo: boolean }} entry @returns {boolean} */
 function hasContent(entry) {
   return entry.tags.length > 0 || entry.note !== "" || entry.favorite || entry.todo;
 }
 
 /**
  * Apply a partial patch to one session's annotation, in the sidecar document.
+ * Mutates `document.sessions` in place and returns the resulting entry, or `null`
+ * when the entry was deleted.
  *
- * Mutates `document.sessions` in place (the sidecar hands the mutator a draft)
- * and returns the resulting entry, or `null` when the entry was deleted.
- *
- * @param {{ sessions: Record<string, any> }} document
- * @param {string} sessionId
- * @param {object} patch
- * @param {number} now
+ * @param {{ sessions: Record<string, any> }} document @param {string} sessionId
+ * @param {object} patch @param {number} now
  * @returns {any | null}
  */
 export function patchAnnotation(document, sessionId, patch, now = Date.now()) {
   document.sessions ??= {};
-  // Defensive: the route rejects these ids, but the domain function is also
-  // called from the trash flow and from tests, and a key of `__proto__` here
-  // would write the document's prototype instead of an entry.
+  // Defensive: the route rejects these ids, but the trash flow and tests also call this,
+  // and a `__proto__` key here would write the document's prototype instead of an entry.
   if (!isAnnotationId(sessionId)) return null;
   const current = normalizeAnnotation(document.sessions[sessionId]);
 
@@ -141,8 +113,8 @@ export function patchAnnotation(document, sessionId, patch, now = Date.now()) {
   const next = { ...current };
   if ("tags" in patch) next.tags = normalizeTags(patch.tags);
   if ("note" in patch) next.note = normalizeNote(patch.note);
-  // 收藏 / 待办 are shortcuts, not annotations: the tree sidecar is where those
-  // two facts live, and a second copy here would be read by nobody.
+  // Favorites / todos are shortcuts, not annotations: the tree sidecar is where those two facts live, and a
+  // second copy here would be read by nobody.
 
   if (!hasContent(next)) {
     delete document.sessions[sessionId];
@@ -154,8 +126,8 @@ export function patchAnnotation(document, sessionId, patch, now = Date.now()) {
 }
 
 /**
- * Every tag in use, with the number of sessions carrying it. The client shows
- * this as the tag filter list, so it must be derived, never stored.
+ * Every tag in use, with the number of sessions carrying it. The client shows this as the
+ * tag filter list, so it must be derived, never stored.
  *
  * @param {{ sessions: Record<string, any> }} document
  * @returns {{ tag: string, count: number }[]}
@@ -177,17 +149,9 @@ export function tagIndex(document) {
 /** Most tags the shared library may hold. */
 const TAG_LIBRARY_LIMIT = 120;
 
-/**
- * Normalize the tag library.
- *
- * The library is the user's own vocabulary: tags created once and then picked
- * from the detail pane instead of retyped. It lives in the annotations sidecar
- * because it is the same kind of fact — the plugin's opinion, not something DSH
- * knows (S8). Order is the order the user created them in.
- *
- * @param {any} input
- * @returns {string[]}
- */
+// The library is the user's own vocabulary: tags created once, then picked instead of
+// retyped. It lives in the annotations sidecar because it is the plugin's fact, not DSH's (S8).
+/** @param {any} input @returns {string[]} in creation order */
 function normalizeTagLibrary(input) {
   const list = Array.isArray(input) ? input : [];
   /** @type {string[]} */
@@ -206,8 +170,8 @@ function normalizeTagLibrary(input) {
 }
 
 /**
- * Add one tag to the library. Returns the normalized list; a tag that already
- * exists (case-insensitively) is a no-op so the caller cannot grow duplicates.
+ * Add one tag to the library; a tag that already exists (case-insensitively) is a no-op so
+ * the caller cannot grow duplicates.
  *
  * @param {string[]} current
  * @param {any} tag
@@ -218,9 +182,8 @@ export function addLibraryTag(current, tag) {
   const next = text(tag).slice(0, TAG_MAX_LENGTH);
   if (!next) return list;
   if (list.some((entry) => entry.toLowerCase() === next.toLowerCase())) return list;
-  // A library at the limit stays as it is rather than accepting the tag and
-  // silently forgetting it: normalizeTagLibrary would truncate the new entry
-  // away, and the click would look like it worked.
+  // At the limit, refuse rather than accept-and-truncate: normalizeTagLibrary would drop the
+  // new entry and the click would look like it worked.
   if (list.length >= TAG_LIBRARY_LIMIT) {
     throw codedError("tag-library-full", `标签库最多 ${TAG_LIBRARY_LIMIT} 个标签，先删掉不用的再加`);
   }
@@ -228,8 +191,8 @@ export function addLibraryTag(current, tag) {
 }
 
 /**
- * Remove one tag from the library. Sessions that already carry it keep it: the
- * library is a vocabulary, not a constraint.
+ * Remove one tag from the library. Sessions that already carry it keep it: the library is a
+ * vocabulary, not a constraint.
  *
  * @param {string[]} current
  * @param {any} tag
@@ -241,9 +204,9 @@ export function removeLibraryTag(current, tag) {
 }
 
 /**
- * The picker's vocabulary: every library tag first (in creation order), then
- * the tags that are only in use on sessions, so a tag typed before the library
- * existed is still one click away. Each row carries its usage count.
+ * The picker's vocabulary: library tags first (creation order), then tags only in use on
+ * sessions, so a tag typed before the library existed is still one click away. Each row
+ * carries its usage count.
  *
  * @param {{ sessions?: Record<string, any>, tags?: any }} document
  * @returns {{ tag: string, count: number, preset: boolean }[]}

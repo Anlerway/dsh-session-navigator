@@ -1,15 +1,7 @@
 /**
- * Unit tests for the tree projection — the only part of P1 that encodes rules
- * rather than IO, so it is the only part worth pinning down with assertions.
- *
- *   node --test test/
- *
- * The rules under test (实现粗规划.md §5.3):
- *   R1 a workspace is never nested inside another workspace
- *   R2 every session lands in exactly one container
- *   R3 counts add up to the session total
- *   R4 favorites is a view over pins, not a container
- *   R5 unknown / dangling node ids degrade instead of throwing
+ * Tree projection unit tests — rules, not IO, are what this file pins down.
+ * Rules under test: R1 no workspace nests in a workspace, R2/R3 one container per
+ * session with counts that sum, R4 favorites is a view over pins, R5 dangling ids degrade.
  */
 
 import test from "node:test";
@@ -55,8 +47,8 @@ test("R1: workspaces hang directly off the root, never off each other", () => {
   for (const workspaceId of registry.workspaceIds) {
     assert.equal(tree.nodes[workspaceNodeId(workspaceId)].parent, FIXED_NODES.root);
   }
-  // Only the trash sits outside the root: every live session is reachable from
-  // 根目录, trashed ones leave it.
+// Only the trash sits outside the root: every live session is reachable from
+// the root, trashed ones leave it.
   assert.deepEqual(tree.roots, [FIXED_NODES.root, FIXED_NODES.trash]);
   assert.equal(tree.nodes[FIXED_NODES.trash].parent, null);
 });
@@ -69,8 +61,8 @@ test("the default workspace is an ordinary, movable workspace node", () => {
   const tree = buildAutoTree({ registry: withDefault, sessions });
   const node = tree.nodes[workspaceNodeId("wb")];
   assert.equal(node.parent, FIXED_NODES.root);
-  // 默认工作区 is now a normal workspace: no special kind means no special
-  // rename lock, no pinned position, and moving it is legal.
+// The default workspace is now a normal workspace: no special kind means no
+// special rename lock, no pinned position, and moving it is legal.
   assert.equal(node.kind, "workspace");
   assert.equal(node.name, "Beta");
   assert.equal(node.workspaceId, "wb");
@@ -84,20 +76,20 @@ test("the default workspace is an ordinary, movable workspace node", () => {
 
 test("R2+R3: every session is counted exactly once on its own container", () => {
   const tree = buildAutoTree({ registry, sessions });
-  // 收藏 / 待办 are shortcut containers and 所有会话 mirrors the whole set, so
-  // neither takes part in the container sum. 未分组 owns the sessions that have
-  // no workspace; every workspace owns its own.
+// Favorites and todos are shortcut containers and the all-sessions view mirrors the
+// whole set, so neither takes part in the container sum. The ungrouped container owns
+// sessions without a workspace; every workspace owns its own.
   const excluded = new Set([FIXED_NODES.favorites, FIXED_NODES.todos, FIXED_NODES.all]);
   const containers = tree.children[FIXED_NODES.root].filter(
     (id) => !excluded.has(id) && (tree.nodes[id]?.type === "workspace" || id === FIXED_NODES.ungrouped),
   );
   const sum = containers.reduce((total, id) => total + (tree.counts[id] ?? 0), 0);
   assert.equal(sum, sessions.length);
-  // 所有会话 mirrors the live set exactly.
+// The all-sessions view mirrors the live set exactly.
   assert.equal(tree.counts[FIXED_NODES.all], sessions.length);
-  // 根目录 aggregates the directory tree below it: with every workspace hanging
-  // off the root *and* 未分组 being a real container, that is every live
-  // session — but reached through the tree, not by counting sessions itself.
+// The root aggregates the directory tree below it: with every workspace hanging
+// off the root *and* the ungrouped container being real, that is every live
+// session — reached through the tree, not by counting sessions itself.
   assert.equal(tree.counts[FIXED_NODES.root], sessions.length);
   assert.equal(tree.counts[workspaceNodeId("wa")], 2);
   assert.equal(tree.counts[workspaceNodeId("wb")], 1);
@@ -105,10 +97,9 @@ test("R2+R3: every session is counted exactly once on its own container", () => 
 });
 
 test("A2: a hidden session leaves the counts, not just the list", () => {
-  // 过滤空会话 hides sessions that never started a turn. A badge counting a row
-  // the list will not draw is the same disagreement R2/R3 forbid, so the counts
-  // are computed from the shown set — and turning the setting off restores them,
-  // because nothing was deleted.
+// Hiding empty sessions drops sessions that never started a turn. A badge counting
+// a row the list will not draw is the same disagreement R2/R3 forbid, so counts come
+// from the shown set — and turning the setting off restores them; nothing was deleted.
   const withBlank = [...sessions, { id: "s5", workspaceId: "wa", blank: true }];
   const hidden = buildTree({ registry, sessions: withBlank });
   assert.equal(hidden.counts[FIXED_NODES.root], sessions.length);
@@ -126,7 +117,7 @@ test("R4: favorites and todos mirror the plugin flags and are not part of the co
   assert.equal(tree.counts[FIXED_NODES.todos], 1);
   assert.deepEqual(sessionsOfNode(FIXED_NODES.favorites, { sessions }, tree).map((s) => s.id), ["s2"]);
   assert.deepEqual(sessionsOfNode(FIXED_NODES.todos, { sessions }, tree).map((s) => s.id), ["s3"]);
-  // A pin alone is 置顶, not 收藏: s2 is both here, so assert the independence.
+// A pin alone is not a favorite: s2 is both here, so assert the independence.
   const pinOnly = [{ id: "p1", workspaceId: "wa", pinned: true, favorite: false, todo: false }];
   const tree2 = buildAutoTree({ registry, sessions: pinOnly });
   assert.equal(tree2.counts[FIXED_NODES.favorites], 0);
@@ -139,8 +130,8 @@ test("scope: 所有会话 is the flat list, the root is the directory tree", () 
     sessionsOfNode(FIXED_NODES.all, view, tree).map((session) => session.id).sort(),
     sessions.map((session) => session.id).sort(),
   );
-  // 根目录 is a directory, not a list: it shows folders, workspaces and the
-  // 所有会话 view, and holds no session rows of its own.
+// The root is a directory, not a list: it shows folders, workspaces and the
+// all-sessions view, and holds no session rows of its own.
   assert.deepEqual(sessionsOfNode(FIXED_NODES.root, view, tree), []);
   assert.deepEqual(
     sessionsOfNode(FIXED_NODES.ungrouped, view, tree).map((session) => session.id),
@@ -152,7 +143,7 @@ test("scope follows the selection", () => {
   const tree = buildAutoTree({ registry, sessions });
   const view = { sessions };
   const ids = (nodeId) => sessionsOfNode(nodeId, view, tree).map((s) => s.id);
-  // 根目录 lists no sessions at all; the flat list is 所有会话.
+// The root lists no sessions at all; the flat list is the all-sessions view.
   assert.deepEqual(ids(FIXED_NODES.root), []);
   assert.deepEqual(ids(FIXED_NODES.all), ["s1", "s2", "s3", "s4"]);
   assert.deepEqual(ids(workspaceNodeId("wa")), ["s1", "s2"]);
@@ -160,12 +151,9 @@ test("scope follows the selection", () => {
   assert.deepEqual(ids(FIXED_NODES.trash), []);
 });
 
-// ── virtual session placement ────────────────────────────────────────────────
-//
-// DSH derives a session's workspace from the header `cwd`, so re-homing a
-// session physically would mean moving its directory — which hard constraint 1
-// forbids. The sidecar therefore carries a grouping override: the row moves,
-// the bytes do not.
+// DSH derives a session's workspace from the header `cwd`, so re-homing a row
+// physically would mean moving its directory — which hard constraint 1 forbids.
+// The sidecar therefore carries a grouping override: the row moves, the bytes do not.
 
 test("a virtual placement moves the row without touching the session's workspace", () => {
   const tree = buildAutoTree({
@@ -229,7 +217,7 @@ test("a folder inside a workspace accepts sessions; a folder at the root does no
       },
     },
   });
-  // 工作区内再分类: any folder below the workspace may hold its sessions…
+// Grouping inside a workspace: any folder below the workspace may hold its sessions…
   assert.equal(canAcceptSessions("d-area", tree), true);
   assert.equal(canAcceptSessions("d-deep", tree), true);
   // …but a folder that belongs to no workspace would take a session out of the
@@ -364,7 +352,6 @@ test("an empty registry still yields a navigable tree", () => {
   assert.ok(tree.children[FIXED_NODES.root].includes(FIXED_NODES.ungrouped));
 });
 
-// ── user folders ─────────────────────────────────────────────────────────────
 
 test("a user folder holds a workspace and aggregates its sessions", () => {
   const tree = buildAutoTree({
@@ -381,8 +368,8 @@ test("a user folder holds a workspace and aggregates its sessions", () => {
   assert.equal(tree.counts[workspaceNodeId("wa")], 2);
   assert.equal(tree.counts["d-work"], 2);
   // …and the total is unchanged: a folder is a container, not a new session.
-  // 根目录 no longer counts sessions directly; it aggregates its subtree, which
-  // still reaches every session through the workspaces below it.
+// The root no longer counts sessions directly; it aggregates its subtree, which
+// still reaches every session through the workspaces below it.
   assert.equal(tree.counts[FIXED_NODES.root], sessions.length);
 });
 
@@ -450,11 +437,11 @@ test("canMove enforces the tree rules", () => {
       },
     },
   });
-  // 文件夹可以随意组合：folder in folder, folder in workspace, folder at root.
+// Folders compose freely: folder in folder, folder in workspace, folder at root.
   assert.equal(canMove("d-b", FIXED_NODES.root, tree).ok, true);
   assert.equal(canMove("d-a", "d-b", tree).ok, false, "a folder may not enter its own descendant");
   assert.equal(canMove("d-a", workspaceNodeId("wa"), tree).ok, true, "a plain folder may live in a workspace");
-  // 工作区可以进文件夹或根，永远不能进另一个工作区。
+// A workspace may enter a folder or the root, never another workspace.
   assert.equal(canMove(workspaceNodeId("wa"), "d-a", tree).ok, true);
   assert.equal(canMove(workspaceNodeId("wa"), workspaceNodeId("wb"), tree).ok, false);
   // Fixed nodes are immovable, and unknown ids are rejected.
@@ -477,18 +464,18 @@ test("the only structural rule is that a workspace never nests inside a workspac
     },
   });
 
-  // 一个文件夹里可以放第二个工作区——只要它不是套在工作区里面。
+// A folder may hold a second workspace — as long as it is not nested inside a workspace.
   assert.equal(canMove(workspaceNodeId("wb"), "d-hold", tree).ok, true);
-  // 含工作区的文件夹不能进工作区（那会让里面的工作区嵌套）。
+// A folder holding a workspace cannot enter a workspace (that would nest it).
   assert.equal(canMove("d-hold", workspaceNodeId("wb"), tree).ok, false);
-  // 空文件夹可以进工作区。
+// An empty folder may enter a workspace.
   assert.equal(canMove("d-plain", workspaceNodeId("wb"), tree).ok, true);
-  // 含工作区的文件夹可以进另一个文件夹。
+// A folder holding a workspace may enter another folder.
   assert.equal(canMove("d-hold", "d-plain", tree).ok, true);
-  // 工作区可以进任意文件夹，也可以回到根。
+// A workspace may enter any folder, or return to the root.
   assert.equal(canMove(workspaceNodeId("wa"), "d-under", tree).ok, true);
   assert.equal(canMove(workspaceNodeId("wa"), FIXED_NODES.root, tree).ok, true);
-  // 会话只能落在工作区（这条不约束树结构，只决定拖放目标）。
+// Sessions land only in workspaces — a drop-target rule, not a tree-structure one.
   assert.equal(canAcceptSessions(workspaceNodeId("wa"), tree), true);
   assert.equal(canAcceptSessions(FIXED_NODES.root, tree), false);
   assert.equal(canAcceptSessions("d-hold", tree), false);
@@ -508,8 +495,6 @@ test("ancestorsOf and nearestWorkspace follow the chain", () => {
   assert.equal(nearestWorkspace("d-a", tree), null);
 });
 
-// ── the counts the badges show ──────────────────────────────────────────────
-//
 // A badge has to match the number of rows the list actually renders, or the
 // number is a lie the user can see. The three cases below were all wrong.
 
@@ -521,7 +506,7 @@ test("收藏 counts each favorite once, and a folder shortcut is a row of its ow
     registry,
     sessions: flagged,
     userTree: {
-      // Two references into 收藏: one session (whose row is the session itself,
+      // Two references into favorites: one session (whose row is the session itself,
       // reached through the flag) and one folder (a row of its own).
       shortcuts: {
         "s-one": { kind: "session", targetId: "s1", parent: FIXED_NODES.favorites, order: 0 },
@@ -576,11 +561,9 @@ test("a shortcut row is one row, and it never adds to the session total", () => 
 });
 
 test("a reference to a session survives a trashing and dies with the payload", () => {
-  // A shortcut is a second sighting of a session, and it may not be unlinked by
-  // hand — so the only row it may ever leave behind is one that still points at
-  // something. Trashing keeps it (the session can come back); a payload that is
-  // gone from disk takes the row with it, or the panel would show a reference
-  // to nothing that no command can clean up.
+// A shortcut is a second sighting of a session and may not be unlinked by hand, so
+// the only row it may leave behind still points at something: trashing keeps it, a
+// payload gone from disk takes the row with it or the panel shows an uncleanable link.
   const userTree = { shortcuts: { "s-ref": { kind: "session", targetId: "s2", parent: FIXED_NODES.favorites, order: 0 } } };
   const alive = buildAutoTree({ registry, sessions, userTree });
   assert.ok(alive.nodes["s-ref"], "a live target keeps its reference row");
@@ -616,7 +599,7 @@ test("trashed sessions leave the live views and appear only in the trash", () =>
   const tree = buildAutoTree({ registry, sessions, trashedIds: ["s1"] });
   const view = { sessions };
   const trashed = new Set(["s1"]);
-  // 所有会话 is the live set; the bin is the only place a trashed session shows.
+// The all-sessions view is the live set; the bin is the only place a trashed session shows.
   assert.equal(tree.counts[FIXED_NODES.all], sessions.length - 1);
   assert.equal(tree.counts[FIXED_NODES.trash], 1);
   assert.deepEqual(
@@ -630,8 +613,8 @@ test("trashed sessions leave the live views and appear only in the trash", () =>
 });
 
 test("a reference whose container is gone is dropped, not re-parented to the root", () => {
-  // 根目录 holds directories (canHoldShortcuts(f-root) is false), so rooting a
-  // reference produced a row no branch rendered and no gesture could remove.
+// The root holds directories (canHoldShortcuts(f-root) is false), so rooting a
+// reference produced a row no branch rendered and no gesture could remove.
   const tree = buildAutoTree({
     registry,
     sessions,
@@ -691,7 +674,7 @@ test("a reference does not make its folder carry a workspace", () => {
 });
 test("快速访问 and 置顶 are two lists: a bookmark adds a strip row, a pin only ranks", () => {
   // They shared one map, so pinning a folder also fixed it to the top of the
-  // sidebar and removing it from 快速访问 un-pinned it. The projections have to
+  // sidebar and removing it from the quick-access strip un-pinned it. The projections have to
   // stay independent even when both are set on the same node.
   const tree = buildAutoTree({
     registry,
@@ -709,8 +692,8 @@ test("快速访问 and 置顶 are two lists: a bookmark adds a strip row, a pin 
   assert.deepEqual(tree.pinnedNodes, ["d-box"]);
   assert.deepEqual(tree.pins, { "d-box": 5 });
   assert.deepEqual(tree.quickAccess, { [workspaceNodeId("wa")]: 10, "d-box": 20, "d-gone": 30, [FIXED_NODES.root]: 40 });
-  // A folder that is only pinned is not bookmarked: 置顶 must not leak into the
-  // strip, which is the half of the old behaviour that made the band confusing.
+// A folder that is only pinned is not bookmarked: the pin must not leak into the
+// strip, which is the half of the old behaviour that made the band confusing.
   const pinOnly = buildAutoTree({
     registry,
     sessions,
@@ -738,13 +721,13 @@ test("every node carries the workspace it belongs to", () => {
   // A folder inside a workspace answers with it, however deep it sits.
   assert.equal(tree.nodes["d-in"].homeWorkspaceId, "wa");
   assert.equal(tree.nodes["d-deep"].homeWorkspaceId, "wa");
-  // Above every workspace, and the fixed views, belong to none — which is what
-  // 新建会话 turns into startSession(undefined), DSH's default workspace.
+// Above every workspace, and the fixed views, belong to none — which is what
+// the new-session action turns into startSession(undefined), DSH's default workspace.
   assert.equal(tree.nodes["d-out"].homeWorkspaceId, null);
   assert.equal(tree.nodes[FIXED_NODES.root].homeWorkspaceId, null);
   assert.equal(tree.nodes[FIXED_NODES.ungrouped].homeWorkspaceId, null);
-  // Derived, and never confused with the field that says "this node is a
-  // workspace" — the drop handlers read that one to tell 搬 payload from 摆放.
+// Derived, and never confused with the field that says "this node is a
+// workspace" — the drop handlers read that one to tell moving a payload from placing it.
   assert.equal(tree.nodes["d-deep"].workspaceId, undefined);
   assert.equal(tree.nodes["w-wa"].workspaceId, "wa");
 });

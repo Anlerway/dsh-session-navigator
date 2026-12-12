@@ -1,15 +1,7 @@
     // ── Panel hook: the clipboard ──────────────────────────────────────────
-    // 剪切 / 复制 / 粘贴 is the panel's own clipboard, not the OS one: it names
-    // ids and a mode, never a file, so a cut that was never pasted leaves every
-    // payload exactly where it was. The host route underneath it *is* a real
-    // cross-workspace move (artifact re-homed, header cwd rewritten).
+    // The panel's own clipboard, not the OS one: it names ids and a mode, never a file, so a cut that was never pasted leaves every payload where it was. The host route underneath is a real cross-workspace move (artifact re-homed, header cwd rewritten; src/host/move.js).
 
-    /**
-     * Cut / copy / paste, the two paste targets and the drag-move transaction.
-     *
-     * The setters it writes (`hint`, `errorText`, the undo stack) stay in Panel:
-     * every other write in the panel reports through the same three.
-     */
+    /** Cut / copy / paste, the two paste targets and the drag-move transaction. The setters it writes (`hint`, `errorText`, the undo stack) stay in Panel: every other write in the panel reports through the same three. */
     function useClipboard({
       idsToActOn,
       nodeIdsToActOn,
@@ -25,12 +17,7 @@
       moveFailureHint,
       dialogOpenRef,
       keymap,
-    }) {      // ── clipboard (剪切 / 复制 / 粘贴) ────────────────────────────────────
-      // The host route is a real cross-workspace move (artifact re-homed + the
-      // header cwd rewritten + registry accounting swapped; src/host/move.js).
-      // The clipboard itself is client state: it names the ids and the mode, and
-      // it never stores a file — a cut that was never pasted leaves everything
-      // exactly where it was, which is what users expect from Explorer.
+    }) {
       const [clipboard, setClipboard] = useState({ mode: null, ids: [], nodes: [] });
 
       const cutOrCopy = useCallback(
@@ -46,22 +33,12 @@
             setHint(T("回收站里的会话不能移动；先还原它"));
             return;
           }
-          // A delegation is cut and copied like any session: its log is a
-          // session directory, and the paste is the same cross-workspace move.
-          // Moving the parent takes the children along on the host side, so the
-          // two gestures cannot disagree about where a run lives.
-          // A container is only ever moved: duplicating a folder would have to
-          // duplicate its children, and the registry has no notion of a copied
-          // workspace. This is the one place the rule lives — the menu items and
-          // the command bar disable 复制 to say it before the click, and paste is
-          // refused again below in case a stale clipboard gets that far.
+          // A delegation is cut and copied like any session (its log is a session directory), and moving the parent takes the children along on the host side. A container is only ever moved: duplicating a folder would duplicate its children, and the registry has no notion of a copied workspace. The rule lives here — the menu and the command bar disable copy to say it before the click, and paste refuses a stale copy again below.
           if (mode === "copy" && nodes.length > 0) {
             setHint(T("目录只能剪切，不能复制：只勾选会话才能复制"));
             return;
           }
-          // A container is not pasted into a workspace: it moves to another
-          // *folder*. The clipboard carries both kinds so one 剪切/复制 button
-          // works on whichever row is selected.
+          // A container is not pasted into a workspace: it moves to another *folder*. The clipboard carries both kinds so one cut/copy button works on whichever row is selected.
           setClipboard({ mode, ids: sessions, nodes });
           const total = sessions.length + nodes.length;
           const noun = nodes.length > 0 && sessions.length === 0 ? T("目录") : T("会话");
@@ -74,15 +51,7 @@
         [idsToActOn, nodeIdsToActOn, sessionsById],
       );
 
-      /**
-       * Where a paste would land, as a native workspace id.
-       *
-       * The clipboard needs a *workspace*, not a tree node: a folder is the
-       * plugin's own grouping, and moving a session into it is a virtual
-       * placement, not a file move. Reading the nearest workspace from the tree
-       * is the same rule the rest of the panel uses (nearestWorkspace on the
-       * host, the parent chain here).
-       */
+      /** Where a paste would land, as a native workspace id. The clipboard needs a *workspace*, not a tree node: a folder is the plugin's own grouping, and moving a session into it is a virtual placement, not a file move. The nearest workspace is read off the tree, the same rule the rest of the panel uses. */
       const pasteTarget = useMemo(() => {
         const nodes = tree?.nodes ?? {};
         let cursor = nodes[scope] ?? null;
@@ -95,47 +64,26 @@
         return null;
       }, [scope, tree]);
 
-      /**
-       * Where a *container* paste would land: the node the user is standing in.
-       *
-       * Sessions need a workspace (that is where a session lives); folders and
-       * workspaces need a container, and the current scope already is one. The
-       * two targets are separate because "paste a session" and "paste a folder"
-       * are different operations with different validity rules.
-       */
+      /** Where a *container* paste would land: the node the user is standing in. Sessions need a workspace (that is where a session lives); folders and workspaces need a container, and the current scope already is one. The two targets stay separate because the two pastes have different validity rules. */
       const nodePasteTarget = useMemo(() => {
         const node = tree?.nodes?.[scope] ?? null;
         if (!node) return null;
-        // A fixed view (收藏 / 待办 / 回收站) is not a directory. 未分组 is one — it
-        // holds real sessions and, since folders may live there, directories too.
+        // A fixed view (favorites / todos / trash) is not a directory; ungrouped is one — it holds real sessions and, since folders may live there, directories too.
         if (node.fixed && node.id !== FIXED.root && node.id !== FIXED.ungrouped) return null;
         return { nodeId: node.id, name: nodeLabel(node, tree) };
       }, [scope, tree]);
 
-      /**
-       * Put sessions into a container *without* touching their directory.
-       *
-       * 未分组 holds sessions of its own, but a session that belongs to a
-       * workspace can only be re-homed by moving it — DSH reads the workspace
-       * from the header `cwd`, and hard constraint 1 forbids rewriting
-       * `sessions/`. The host therefore stores a grouping override in the tree
-       * sidecar; this is the one call that writes it.
-       */
+      /** Put sessions into a container *without* touching their directory: a session that belongs to a workspace can only be re-homed by moving it (DSH reads the workspace from the header `cwd`, and hard constraint 1 forbids rewriting `sessions/`), so the host stores a grouping override in the tree sidecar and this is the one call that writes it. */
       const placeSessions = useCallback(
         async (ids, parentId) => {
           if (!ids?.length || !parentId) return false;
           const name = nodeLabel(tree?.nodes?.[parentId], tree) || T("未分组");
-          // The workspace each session is filed in *now*, so undo can put a
-          // payload that had to be re-homed back where it came from.
+          // The workspace each session is filed in *now*, so undo can put a payload that had to be re-homed back where it came from.
           const before = new Map();
           for (const id of ids) before.set(id, sessionsById.get(id)?.workspaceId ?? null);
           let result = null;
           try {
-            // `move: true`: a folder that sits in another workspace pulls the
-            // payload into that workspace first and only then files it inside
-            // the folder — 工作区内的文件夹里移动就是一次真实移动, not a label the
-            // row wears while the file stays behind. Same workspace keeps the
-            // old, purely virtual write.
+            // `move: true`: a folder that sits in another workspace pulls the payload into that workspace first and only then files it inside the folder — a real move, not a label the row wears while the file stays behind. A same-workspace target keeps the purely virtual write.
             result = await apiSend("POST", "/sessions/placement", { ids, parent: parentId, move: true });
             await load(true);
           } catch (error) {
@@ -147,14 +95,11 @@
           const moved = Array.isArray(result?.moved) ? result.moved.filter((id) => typeof id === "string") : [];
           const failed = Array.isArray(result?.failed) ? result.failed.filter((row) => row?.sessionId) : [];
           if (moved.length > 0) {
-            // A real move changed the header cwd, so DSH's own sidebar is
-            // showing a stale workspace until it re-pulls: tell it, exactly as
-            // 剪切/粘贴 does.
+            // A real move changed the header cwd, so DSH's own sidebar shows a stale workspace until it re-pulls: tell it, exactly as cut/paste does.
             await requestDshRefresh();
           }
           if (failed.length > 0) {
-            // Half a batch landed; name the ones that did not instead of
-            // implying the whole drop was accepted.
+            // Half a batch landed; name the ones that did not instead of implying the whole drop was accepted.
             setErrorText(describeError(failed[0]));
             setHint("");
             if (moved.length === 0) return false;
@@ -175,8 +120,7 @@
             run: async () => {
               await apiSend("POST", "/sessions/placement", { ids, parent: "" });
               if (moved.length === 0) return;
-              // Undoing a re-home is a move back, grouped by the workspace each
-              // session came from.
+              // Undoing a re-home is a move back, grouped by the workspace each session came from.
               const groups = new Map();
               for (const id of moved) {
                 const workspaceId = before.get(id) ?? null;
@@ -201,17 +145,12 @@
           setHint(T("剪贴板是空的：先剪切或复制"));
           return;
         }
-        // 收藏 / 待办 are pages of references, not destinations: a session paste
-        // would have to invent a workspace and a folder paste a container, and
-        // quietly turning either into "add a shortcut" would make the page's own
-        // verbs (the star, 收藏 N 项, 粘贴到此处（快捷方式） on the container row)
-        // ambiguous. So paste stays out of these two pages.
+        // Favorites and todos are pages of references, not destinations: a session paste would have to invent a workspace and a folder paste a container, and quietly turning either into "add a shortcut" would make the page's own verbs (the star, the favorites count, the shortcut paste on a container row) ambiguous.
         if (scope === FIXED.favorites || scope === FIXED.todos) {
           setHint(T("收藏和待办页不能粘贴：用星标把会话加进来"));
           return;
         }
-        // Containers first: they are the operation the user can see in the tree,
-        // and a session paste below still needs its own workspace target.
+        // Containers first: they are the operation the user can see in the tree, and a session paste below still needs its own workspace target.
         if ((clipboard.nodes?.length ?? 0) > 0) {
           if (!nodePasteTarget) {
             setHint(T("当前位置不能放目录，先进入一个文件夹或根目录再粘贴"));
@@ -233,11 +172,7 @@
           setHint(T("已移动 {0} 个目录到「{1}」", [moving.length, nodePasteTarget.name]));
           return;
         }
-        // Standing inside a folder makes that folder the destination. A cut is
-        // a real move into the folder's workspace plus a placement inside the
-        // folder; a copy has to duplicate the payload first and then file the
-        // *new* ids. Without this branch the paste landed in the workspace root,
-        // one level above the folder the user had just opened.
+        // Standing inside a folder makes that folder the destination: a cut is a real move into the folder's workspace plus a placement inside the folder, a copy duplicates the payload and then files the *new* ids. Without this branch the paste landed in the workspace root, one level above the folder the user had just opened.
         const hereNode = tree?.nodes?.[scope] ?? null;
         const folderHere =
           hereNode && hereNode.type === "folder" && hereNode.kind === "folder" && !hereNode.fixed ? hereNode : null;
@@ -293,18 +228,11 @@
           (payload) => moveFailureHint(payload, copy),
         );
         if (!ok) return;
-        // A cut is consumed by a successful paste; a copy stays on the
-        // clipboard so the user can paste it into several workspaces.
-        // DSH's sidebar does not know the file moved until it re-pulls its
-        // baseline; do that before the undo entry so the user sees the row in
-        // its new workspace while the toast is still on screen.
+        // A cut is consumed by a successful paste; a copy stays on the clipboard for several workspaces. DSH's sidebar does not know the file moved until it re-pulls its baseline, so refresh before the undo entry, while the toast is still on screen.
         await requestDshRefresh();
         if (!copy) {
           setClipboard({ mode: null, ids: [], nodes: [] });
-          // Undo (S6) sends the sessions back to the workspace they came from,
-          // which is itself a move. It is registered only for a cut: undoing a
-          // copy would mean deleting the copy, a far more dangerous operation
-          // than the one the user asked to take back.
+          // Undo (S6) sends the sessions back to the workspace they came from, which is itself a move; it is registered only for a cut — undoing a copy would mean deleting the copy, far more dangerous than the operation being taken back.
           const groups = new Map();
           for (const session of previous) {
             if (!session.workspaceId || session.workspaceId === pasteTarget.workspaceId) continue;
@@ -319,8 +247,7 @@
                 for (const [workspaceId, movedIds] of groups) {
                   await apiSend("POST", "/move", { ids: movedIds, target: { workspaceId } });
                 }
-                // Undoing a move is a move too — the sidebar was told
-                // about the forward direction, so it has to be told about this.
+                // Undoing a move is a move too — the sidebar was told about the forward direction, so it has to be told about this.
                 await requestDshRefresh();
               },
             });
@@ -342,20 +269,13 @@
         tree,
       ]);
 
-      /**
-       * Drag a session row onto a workspace row: the same transaction as paste,
-       * with the target taken from the row that was dropped on.
-       */
+      /** Drag a session row onto a workspace row: the same transaction as paste, with the target taken from the row dropped on. */
       const moveSessionsTo = useCallback(
         async (ids, workspaceId, copy) => {
           const target = Object.values(tree?.nodes ?? {}).find((node) => node.workspaceId === workspaceId);
           const name = target?.name ?? workspaceId;
           const previous = ids.map((id) => sessionsById.get(id)).filter(Boolean);
-          // A session that is already *shown* in this workspace only needs its
-          // virtual placement cleared; a real move would rewrite the header cwd
-          // and relocate the payload for no visible change. `homeOverride` is
-          // the host's answer to "does a placement override exist", so the
-          // client never reads the placement map itself.
+          // A session already *shown* in this workspace only needs its virtual placement cleared; a real move would rewrite the header cwd and relocate the payload for no visible change. `homeOverride` is the host's answer to "does a placement override exist", so the client never reads the placement map itself.
           const settled = copy
             ? []
             : ids.filter((id) => {
@@ -368,11 +288,7 @@
               T("已把 {0} 个会话放回「{1}」", [settled.length, name]),
             );
           }
-          // A delegation shown inside a folder because its parent is there has
-          // no placement row of its own, so clearing one would be a no-op and it
-          // would stay in the folder. Filing it at the workspace node is the
-          // explicit row that pulls it back out — its own row always wins over
-          // what it would otherwise inherit (see domain/tree.js).
+          // A delegation shown inside a folder because its parent is there has no placement row of its own, so clearing one would be a no-op and it would stay in the folder; filing it at the workspace node is the explicit row that pulls it out (its own row wins over what it would inherit — see src/domain/tree.js).
           const inherited = copy
             ? []
             : ids.filter((id) => {
@@ -395,8 +311,7 @@
           if (ok) await requestDshRefresh();
           if (ok && !copy) setClipboard({ mode: null, ids: [] });
           if (ok && !copy) {
-            // Same undo entry as a paste: a drag-move is a move, and S6 asks
-            // for every destructive write to be reversible.
+            // Same undo entry as a paste: a drag-move is a move, and S6 asks for every destructive write to be reversible.
             const groups = new Map();
             for (const session of previous) {
               if (!session.workspaceId || session.workspaceId === workspaceId) continue;
@@ -421,14 +336,7 @@
         [moveFailureHint, mutate, refreshDshViews, sessionsById, tree],
       );
 
-      // Ctrl+X / Ctrl+C / Ctrl+V belong to the list, not to the browser: the
-      // panel has its own clipboard and the OS one would carry text instead.
-      // A field keeps the native shortcuts (the keymap ignores fields) and a
-      // dialog stands them down entirely.
-      //
-      // Only these three ids are claimed here: the panel's own dispatcher runs
-      // from the same keymap, and each listener answers only the commands it has
-      // a handler for, so the two never fight over a key.
+      // Ctrl+X / Ctrl+C / Ctrl+V belong to the list, not to the browser: the panel has its own clipboard and the OS one would carry text. A field keeps the native shortcuts (the keymap ignores fields) and a dialog stands them down. Only these three ids are claimed: the panel's dispatcher runs from the same keymap and each listener answers only what it has a handler for, so the two never fight over a key.
       useKeymap(
         {
           "list.cut": () => cutOrCopy("cut"),

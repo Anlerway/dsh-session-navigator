@@ -1,9 +1,7 @@
 /**
- * The settings page, rendered for real: one case per thing the page promises.
- *
- * The scaffolding lives in ./support/settings-harness.mjs; every case below
- * starts from renderSettings(), so a break in the page shows up as a failing
- * behaviour rather than a failing helper.
+ * The settings page, rendered for real: one case per thing the page promises. The
+ * scaffolding lives in ./support/settings-harness.mjs; every case starts from
+ * renderSettings(), so a break in the page shows up as a failing behaviour.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -28,8 +26,8 @@ test("打开方式 is the first group on the page, with 浮窗 selected", async 
   const { tree } = await renderSettings({ mode: "panel", component: "absent" });
   const groups = collect(tree, byClass("se-set-grp"));
   assert.ok(groups.length >= 3, "the page renders its groups");
-  // The launch mode is the question the user has every time they press the
-  // entry, so it sits above 列表 / 浮窗 / 浏览器组件.
+// The launch mode is the question the user has every time they press the entry,
+// so it sits above the list, the floating window and the browser component.
   assert.match(textOf(groups[0]), /setGroupOpen/);
 
   const chips = collect(tree, byClass("se-set-chip"));
@@ -37,8 +35,8 @@ test("打开方式 is the first group on the page, with 浮窗 selected", async 
   assert.deepEqual(labels.slice(0, 2), ["setOpenPanel", "setOpenDetached"]);
   assert.match(chips[0].props.className, /\bon\b/, "浮窗 is the selected chip");
   assert.doesNotMatch(chips[1].props.className, /\bon\b/);
-  // Without the browser component the window cannot open, so the chip says so
-  // instead of accepting a value the launch would have to walk back.
+// Without the browser component the window cannot open, so the chip says so
+// instead of accepting a value the launch would have to walk back.
   assert.equal(chips[1].props.disabled, true);
   assert.equal(chips[1].props.title, "setOpenDetachedBlocked");
 });
@@ -60,14 +58,14 @@ test("the page walks from the entry down to the one group that cannot be undone"
     "setGroupAbout",
     "setGroupDanger",
   ];
-  // A heading can carry a hint of its own (the component group does), so match
-  // the key it starts with instead of the whole text.
+// A heading can carry a hint of its own (the component group does), so match the
+// key it starts with instead of the whole text.
   const headings = collect(tree, byClass("se-set-grp")).map((group) => {
     const heading = textOf(collect(group, byClass("se-set-h"))[0]);
     return order.find((key) => heading.startsWith(key)) ?? heading;
   });
-  // 打开方式 first because it is what every press of the entry feels; 清理缓存
-  // sits with 数据目录, whose size row it changes; 危险操作 alone at the bottom.
+// The launch mode first, because it is what every press of the entry feels; the
+// cache clear sits with the data directory whose size row it changes.
   assert.deepEqual(headings, order);
   assert.equal(collect(tree, byClass("se-set-grp")).length, order.length);
 });
@@ -117,10 +115,9 @@ test("入口位置 offers 左下角 / 悬浮球 / 全部 / 全部关闭, and sav
   assert.ok(openGroup(tree), "the group is on the page");
 
   const chips = collect(openGroup(tree), byClass("se-set-chip"));
-  // The three launch modes stay first: 入口位置 says where the launcher is
-  // drawn, not where it opens, so it follows them in the same group. 右侧栏 is
-  // offered whether or not this build can host it — an unavailable chip says so
-  // in its tooltip, which is how the user learns what the mode needs.
+// The three launch modes stay first: the entry location says where the launcher is
+// drawn, not where it opens, so it follows them. The right rail is offered whether
+// or not this build can host it — an unavailable chip says so in its tooltip.
   assert.deepEqual(chips.map(textOf), ["setOpenPanel", "setOpenDetached", "setOpenDocked", "setEntrySidebar", "setEntryBall", "setEntryBoth", "setEntryOff"]);
   assert.match(chips[3].props.className, /\bon\b/, "左下角 is the shape an upgraded install already has");
 
@@ -136,7 +133,7 @@ test("入口位置 offers 左下角 / 悬浮球 / 全部 / 全部关闭, and sav
   assert.match(afterChips[4].props.className, /\bon\b/, "悬浮球 is now the chosen chip");
   assert.doesNotMatch(afterChips[3].props.className, /\bon\b/);
 
-  // 物理效果 sits in the same group and is on unless the document says no.
+// The physics effect sits in the same group and is on unless the document says no.
   const switches = collect(openGroup(after), byClass("se-set-switch"));
   assert.equal(switches.length, 1);
   assert.match(switches[0].props.className, /\bon\b/, "gravity ships on");
@@ -212,8 +209,8 @@ test("显示 offers 详细日期 / 距今时间 and 自动转换 / 固定 KB, ea
   await new Promise((resolve) => setTimeout(resolve, 10));
   const dateWrite = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.ok(dateWrite, "the click writes immediately");
-  // A patch of exactly this key: the page does not echo a document it read
-  // minutes ago back over whatever the panel changed in the meantime.
+// A patch of exactly this key: the page does not echo a document it read minutes
+// ago back over whatever the panel changed in the meantime.
   assert.deepEqual(dateWrite.body, { list: { dateFormat: "relative" } });
 
   const afterDate = await driver.settle(() => page(driver, api, t));
@@ -229,18 +226,17 @@ test("显示 offers 详细日期 / 距今时间 and 自动转换 / 固定 KB, ea
   assert.deepEqual(sizeWrite.body, { list: { sizeFormat: "kb" } });
 });
 
-/** The 关于 group. It is no longer the last one on the page — 危险操作 follows it,
- *  because the only irreversible control must not sit above anything — so find
- *  it by its heading instead of by position. */
+/** The about group. It is no longer the last one — the dangerous group follows it,
+ * because the only irreversible control must not sit above anything — so find it
+ * by its heading instead of by position. */
 const aboutGroup = (tree) => collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupAbout"));
 
-/** The 数据目录 group. 清理缓存 lives in it now: the bytes it frees are the ones
- *  the size row above it measures. */
+/** The data-directory group. The cache clear lives in it now: the bytes it frees are the ones the size row above it measures. */
 const dataGroup = (tree) => collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupData"));
 
 const chipLabelled = (tree, key) => collect(tree, byClass("se-set-chip")).find((chip) => textOf(chip) === key);
 
-/** The 更新说明 document body, once its dialog is up. */
+/** The update-notes document body, once its dialog is up. */
 const notesBox = (tree) => collect(tree, byClass("se-notes-body"))[0];
 
 /** The dialog frame around it: the title, and the footer the chips ride in. */
@@ -251,14 +247,14 @@ test("关于 prints the build it is running", async () => {
   const about = aboutGroup(tree);
   assert.match(textOf(about), /setGroupAbout/);
   assert.equal(textOf(collect(about, byClass("se-set-ver"))[0]), "v1.0.0");
-  // Four things to press, in the order the group explains them: the check, the
-  // notes, and the two pages the project lives on. 清理缓存 left for 数据目录.
+// Four things to press, in the order the group explains them: the check, the notes,
+// and the two pages the project lives on. The cache clear moved out to the data group.
   assert.deepEqual(
     collect(about, byClass("se-set-chip")).map(textOf),
     ["setCheckUpdate", "setNotesOpen", "setStarGo", "setIssueGo"],
   );
-  // Nothing is asked of GitHub until the user presses the button: a settings
-  // page that phones home on open is a settings page people remove.
+// Nothing is asked of GitHub until the user presses the button: a settings page
+// that phones home on open is a settings page people remove.
   assert.equal(collect(about, byClass("se-set-err")).length, 0);
 });
 
@@ -280,7 +276,7 @@ test("检查更新 asks the host once and reports the newer release", async () =
 
   const asked = calls.find((call) => call.method === "GET" && /\/update/.test(call.url));
   assert.ok(asked, "the check is a host request — api.github.com sends no CORS headers");
-  // The first press uses the short-lived cache; only a second press forces.
+// The first press uses the short-lived cache; only a second press forces.
   assert.doesNotMatch(asked.url, /force=1/);
 
   const after = await driver.settle(() => page(driver, api, t));
@@ -337,8 +333,8 @@ test("清理缓存 reports what came back, and skips a download in flight", asyn
 
   const cleared = calls.find((call) => call.method === "POST" && call.url.endsWith("/cache/clear"));
   assert.ok(cleared);
-  // No revision is cited: a clear must not 409 because another window toggled a
-  // switch while this page was open.
+// No revision is cited: a clear must not 409 because another window toggled a
+// switch while this page was open.
   assert.equal(cleared.headers["if-match"], undefined);
 
   const after = await driver.settle(() => page(driver, api, t));
@@ -390,16 +386,16 @@ test("更新说明 is the document, read when it is opened", async () => {
   const after = await driver.settle(() => page(driver, api, t));
   const box = notesBox(after);
   assert.ok(box, "the dialog is up once the notes arrive");
-  // The document's own first line, which already carries the version: the
-  // frame is titled with it and puts no heading of its own above it.
+// The document's own first line already carries the version: the frame is titled
+// with it and puts no heading of its own above it.
   assert.match(textOf(notesFrame(after)), /更新说明：V1\.1\.0/);
   assert.equal(collect(box, byClass("se-notes-list")).length, 2, "one ordered list and one bulleted");
   assert.equal(collect(box, byClass("se-notes-rule")).length, 1);
   assert.match(textOf(box), /新增/);
   assert.match(textOf(box), /更新说明弹窗/, "**bold** keeps its text");
 
-  // Star and Issue ride in the dialog's footer, and still name a target rather
-  // than a URL — the host owns the allowlist.
+// Star and Issue ride in the dialog's footer, and still name a target rather than
+// a URL — the host owns the allowlist.
   const footChip = (key) => collect(notesFrame(after), byClass("se-set-chip")).find((chip) => textOf(chip) === key);
   footChip("setIssueGo").props.onClick();
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -425,9 +421,9 @@ test("更新说明 closes on the backdrop but not on the card, and reads again n
     return driver.settle(() => page(driver, api, t));
   };
 
-  // The frame here is the local layer: this harness lends no dialog primitives,
-  // so SeModal draws its own — and that layer must still be dismissable by a
-  // press that starts on the backdrop, never by a press that lands in the card.
+// The frame here is the local layer: this harness lends no dialog primitives, so
+// the modal draws its own — and that layer must still be dismissable by a press
+// that starts on the backdrop, never by a press that lands in the card.
   let after = await open();
   const self = {};
   notesFrame(after).props.onMouseDown({ target: self, currentTarget: self });
@@ -439,8 +435,8 @@ test("更新说明 closes on the backdrop but not on the card, and reads again n
   after = await driver.settle(() => page(driver, api, t));
   assert.ok(notesBox(after), "a press on the card itself keeps it open");
 
-  // Each open asks again: the file is the source of truth, and remembering the
-  // parse is the host's job (by size + mtime), not the page's.
+// Each open asks again: the file is the source of truth, and remembering the parse
+// is the host's job (by size + mtime), not the page's.
   assert.equal(calls.filter((call) => /\/release-notes/.test(call.url)).length, 2);
 });
 
@@ -458,13 +454,12 @@ test("更新说明 says the file could not be read instead of showing an empty c
   assert.match(textOf(box), /找不到更新说明文件/);
 });
 
-/** The 危险操作 group, found by its heading. */
+/** The dangerous-actions group, found by its heading. */
 const dangerGroup = (tree) => collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupDanger"));
 
 const dangerChip = (tree, key) => collect(dangerGroup(tree), byClass("se-set-chip")).find((chip) => textOf(chip) === key);
 
-/** Open the group and type into its box, settling after each step the way a user
- *  would: the page re-renders between keystrokes. */
+/** Open the group and type into its box, settling after each step: the page re-renders between keystrokes. */
 async function typeConfirmation({ driver, api, t }, text) {
   const after = await driver.settle(() => page(driver, api, t));
   const input = collect(dangerGroup(after), byClass("se-set-input"))[0];
@@ -496,8 +491,8 @@ test("the red button stays asleep until DELETE is typed exactly", async () => {
   const asleep = () => dangerChip(after, "setResetConfirm");
   assert.equal(asleep().props.disabled, true, "an empty box cannot delete anything");
 
-  // A near miss is not a confirmation: the host compares the same string, so the
-  // page must not light up for anything it would then have to refuse.
+// A near miss is not a confirmation: the host compares the same string, so the
+// page must not light up for anything it would then have to refuse.
   after = await typeConfirmation(ctx, "delete");
   assert.equal(dangerChip(after, "setResetConfirm").props.disabled, true, "lower case is a near miss");
 
@@ -527,16 +522,16 @@ test("确认清除 posts the typed word and reports what it freed", async () => 
   const sent = ctx.calls.find((call) => call.method === "POST" && call.url.endsWith("/data/reset"));
   assert.ok(sent, "the reset goes to the host");
   assert.deepEqual(sent.body, { confirm: "DELETE" });
-  // No revision is cited: the document the page read is the one being deleted,
-  // so an If-Match would turn the last step into a 409.
+// No revision is cited: the document the page read is the one being deleted, so an
+// If-Match would turn the last step into a 409.
   assert.equal(sent.headers["if-match"], undefined);
 
   after = await driver.settle(() => page(driver, api, t));
   const done = collect(dangerGroup(after), byClass("se-set-note")).map(textOf).join("");
   assert.match(done, /setResetDone/);
   assert.match(done, /2\.0 KB|2 KB|2048/, "the freed size is printed, not just 'done'");
-  // The page re-read the document it just deleted, so the controls above are the
-  // defaults on disk rather than the values it had been showing.
+// The page re-read the document it just deleted, so the controls above are the
+// defaults on disk rather than the values it had been showing.
   assert.ok(ctx.calls.filter((call) => call.method === "GET" && call.url.endsWith("/settings")).length >= 2);
   // And the box is closed again, so a second press takes the same two steps.
   assert.equal(collect(dangerGroup(after), byClass("se-set-input")).length, 0);
@@ -589,9 +584,8 @@ test("a refused reset shows the host's reason and keeps the box open", async () 
 
 
 
-/** The 搜索索引 group: the only place the index can be kept, built
- *  early, rebuilt or dropped. Found by its heading, like 关于, so the group order
- *  can change without rewriting the test. */
+/** The search-index group: the only place the index can be kept, built early,
+ * rebuilt or dropped. Found by its heading, so the group order can change freely. */
 const indexGroup = (tree) =>
   collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupSearch"));
 
@@ -600,9 +594,9 @@ test("搜索索引 has one switch left: building while idle", async () => {
   const group = indexGroup(tree);
   assert.ok(group, "the group is on the page");
   const switches = collect(group, byClass("se-set-switch"));
-  // 会话内容索引缓存 is gone: the file is always kept, so the only thing
-  // left to choose is when the reading happens — and that is off by default,
-  // because it is a 6.5 s read of the logs.
+// The index cache is not a choice any more — the file is always kept — so the only
+// thing left to choose is when the reading happens, and that is off by default
+// because it is a 6.5 s read of the logs.
   assert.equal(switches.length, 1);
   assert.doesNotMatch(switches[0].props.className, /\bon\b/, "the idle build is off by default");
   assert.match(textOf(group), /setIndexIdle/);
@@ -610,13 +604,13 @@ test("搜索索引 has one switch left: building while idle", async () => {
 
   switches[0].props.onClick();
   await new Promise((resolve) => setTimeout(resolve, 10));
-  // 只写这一个键：一个开了很久的设置页不该把整份文档盖回去。
+// Only this key: a settings page open for a long time must not write the whole document back.
   assert.deepEqual(calls.filter((call) => call.method === "PUT").at(-1).body, { search: { indexIdle: true } });
 });
 
 test("搜索索引 reports where the index stands", async () => {
   const { tree } = await renderSettings({ interpolate: true });
-  // 已建立 63/63 · 4 KB —— 数字来自宿主，不是页面猜的。
+// "Built 63/63 · 4 KB" — the numbers come from the host, not from the page's guess.
   assert.match(textOf(indexGroup(tree)), /setIndexProgress\(63, 63, /);
 });
 
@@ -635,7 +629,7 @@ test("重新建立索引缓存 asks the host, then says it is building", async (
   await new Promise((resolve) => setTimeout(resolve, 10));
   const call = calls.find((entry) => entry.method === "POST" && entry.url.endsWith("/search/index/rebuild"));
   assert.ok(call, "the rebuild is a host action, not a settings write");
-  // 不带 settings 的 revision：重建和设置文档的版本无关，别让它因别人的编辑失败。
+// No settings revision: a rebuild does not depend on the settings document, so another window editing it must not fail this.
   assert.equal(call.headers["if-match"], undefined);
 
   const after = await driver.settle(() => page(driver, api, t));
@@ -654,7 +648,7 @@ test("删除索引缓存 drops it and reports the bytes it freed", async () => {
   const text = textOf(indexGroup(after));
   assert.match(text, /setIndexCleared\(/);
   assert.doesNotMatch(text, /setIndexClearedNone/);
-  // 缓存没了，计划里的总数还在：重建时要知道有多少份会话。
+// The cache is gone but the plan still knows the total: a rebuild needs to know how many sessions there are.
   assert.match(text, /setIndexProgress\(0, 63, /);
 });
 
@@ -672,13 +666,13 @@ test("a failed 删除索引缓存 reports the reason, not a freed size", async (
   assert.doesNotMatch(text, /setIndexCleared/);
 });
 
-// ── AI 摘要 ───────────────────────────────────────────────────────
+// ── AI summary ──────────────────────────────────────────────────────────────
 
 /** The AI group, found by its heading so the group order stays free to move. */
 const aiGroup = (tree) =>
   collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupAi"));
 
-/** A `<select>` by the label the group gave it (its aria-label). */
+/** A `<select>` by the aria-label the group gave it. */
 const selectLabelled = (tree, label) =>
   collect(tree, (node) => node.props?.className === "se-set-select" && node.props?.["aria-label"] === label)[0];
 
@@ -691,8 +685,8 @@ test("AI 摘要 lists the host's models and saves the pick alone", async () => {
   const { tree, calls } = await renderSettings();
   const group = aiGroup(tree);
   assert.ok(group, "the group is on the page");
-  // The names come from the catalogue, not from a list baked into the build: a
-  // provider the user added this morning has to appear without an upgrade.
+// The names come from the catalogue, not from a list baked into the build: a provider
+// the user added this morning has to appear without an upgrade.
   const text = textOf(group);
   assert.match(text, /DeepSeek V4\.1 Flash/);
   assert.match(text, /hy3/);
@@ -708,8 +702,8 @@ test("AI 摘要 lists the host's models and saves the pick alone", async () => {
   await new Promise((resolve) => setTimeout(resolve, 10));
   const write = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.ok(write, "the pick writes immediately");
-  // Choosing a model clears the effort: the word "high" belongs to the old
-  // model's adapter and may not exist on the new one.
+// Choosing a model clears the effort: the word "high" belongs to the old model's
+// adapter and may not exist on the new one.
   assert.deepEqual(write.body, { summary: { provider: "wb-proxy", model: "hy3", effort: "" } });
 });
 
@@ -754,7 +748,7 @@ test("生成哪几项 starts with all three and each chip saves alone", async ()
   chipLabelled(group, "aiFieldDescription").props.onClick();
   await new Promise((resolve) => setTimeout(resolve, 10));
   const write = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
-  // One key, so the other two keep whatever the stored document says.
+// One key, so the other two keep whatever the stored document says.
   assert.deepEqual(write.body, { summary: { fields: { description: false } } });
 });
 
@@ -774,8 +768,8 @@ test("一键总结未总结的会话 hands the host the sweep and reports how ma
   await new Promise((resolve) => setTimeout(resolve, 10));
   const post = calls.find((call) => call.method === "POST" && call.url.endsWith("/summarize/pending"));
   assert.ok(post, "the button asks the host to work out the set");
-  // The page does not decide who is uns summarized: the host owns the ledger,
-  // and a page that computed the set could summarize a session twice.
+// The page does not decide who is unsummarized: the host owns the ledger, and a page
+// that computed the set could summarize a session twice.
   assert.equal(post.body.lang, "zh");
 
   const after = await driver.settle(() => page(driver, api, t));
@@ -784,8 +778,8 @@ test("一键总结未总结的会话 hands the host the sweep and reports how ma
 
 test("a host that answers 所有会话都已经有描述和标签了 is a note, not an error", async () => {
   const { tree, driver, api, t } = await renderSettings({
-    // The page's own copy says there is work; the host says otherwise. The
-    // host owns the ledger, so its answer wins and it is not a failure.
+// The page's own copy says there is work; the host says otherwise. The host owns the
+// ledger, so its answer wins and it is not a failure.
     pendingIds: ["session-1"],
     pendingReply: { ok: false, code: "nothing-pending", error: "所有会话都已经有描述和标签了" },
   });
@@ -882,12 +876,10 @@ test("a host with no model configured says so instead of drawing an empty row", 
   assert.equal(chipLabelled(group, "aiRunNow").props.disabled, true);
 });
 
-// ── 浏览器组件：借用别的插件已经装好的 Electron ────────────────────
-// 150 MB is a lot to ask for twice on one machine. When another plugin already
-// has an Electron, this group can borrow it — read-only, nothing written into
-// that tree — so these cases check both halves of that promise: the page asks
-// the host for a scan and shows what it found, and the borrow it sends carries a
-// path instead of starting a download.
+// ── Browser component: borrowing the Electron another plugin installed ─────
+// 150 MB is a lot to ask for twice on one machine, so this group can borrow an
+// existing Electron — read-only, nothing written into that tree. These cases check
+// both halves: the page asks for a scan, and the borrow carries a path.
 
 const componentGroup = (tree) =>
   collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupComponent"));
@@ -901,8 +893,8 @@ test("扫描其它插件 lists what DSH already has, and 借用 only writes the 
     component: "absent",
     scan: { candidates: [CANDIDATE] },
   });
-  // Nothing is scanned on open — the host would walk someone's plugin tree every
-  // time the settings page is drawn. Two chips: download, or look around first.
+// Nothing is scanned on open — the host would walk someone's plugin tree every time
+// the settings page is drawn. Two chips: download, or look around first.
   const chips = collect(componentGroup(tree), byClass("se-set-chip"));
   assert.deepEqual(chips.map(textOf), ["setCompDownload", "setCompScan"]);
 
@@ -913,8 +905,8 @@ test("扫描其它插件 lists what DSH already has, and 借用 only writes the 
 
   const afterScan = await driver.settle(() => page(driver, api, t));
   const group = componentGroup(afterScan);
-  // The version tells a user which install is newer; the path tells them whose
-  // plugin it came from, which is the whole reason to look before borrowing.
+// The version tells a user which install is newer; the path tells them whose plugin
+// it came from, which is the whole reason to look before borrowing.
   assert.match(textOf(group), /Electron 44\.0\.0/);
   assert.ok(textOf(group).includes(CANDIDATE.root), "the borrowed tree is named on the page");
   const borrowChip = collect(group, byClass("se-set-chip")).find((chip) => textOf(chip) === "setCompBorrow");
@@ -922,8 +914,8 @@ test("扫描其它插件 lists what DSH already has, and 借用 only writes the 
 
   borrowChip.props.onClick();
   await tick();
-  // A borrow is an install that names a path — the same route, so the host has
-  // one place to validate and one state machine to move.
+// A borrow is an install that names a path — the same route, so the host has one
+// place to validate and one state machine to move.
   const install = calls.find((call) => call.method === "POST" && call.url.endsWith("/component/install"));
   assert.ok(install, "borrowing posts an install");
   assert.deepEqual(install.body, { borrowed: CANDIDATE.root });
@@ -936,7 +928,7 @@ test("扫描其它插件 lists what DSH already has, and 借用 only writes the 
   const afterBorrow = await driver.settle(() => page(driver, api, t));
   const ready = componentGroup(afterBorrow);
   assert.deepEqual(collect(ready, byClass("se-set-chip")).map(textOf), ["setCompOpen", "setCompForget"]);
-  // 断开借用, not 卸载: the files belong to someone else and must survive it.
+// Disconnect the borrow, not uninstall: the files belong to someone else and must survive it.
   assert.match(textOf(ready), /setCompBorrowedFrom/);
 });
 
@@ -946,9 +938,9 @@ test("a borrowed runtime is described by whose tree it is, not by a size", async
     interpolate: true,
   });
   const group = componentGroup(tree);
-  // 0 bytes is what a borrow reports (walking someone else's 400 MB tree on every
-  // status poll is not worth a number), so the line has to be absent rather than
-  // claim the install is empty.
+// Borrowing reports 0 bytes (walking someone else's 400 MB tree on every status poll
+// is not worth a number), so the line has to be absent rather than claim the install
+// is empty.
   assert.doesNotMatch(textOf(group), /setCompInstalledSize/);
   assert.match(textOf(group), /setCompBorrowedFrom\(C:\/Users\/me\/\.dsh\/dsh-orb\/electron-runtime\)/);
 });

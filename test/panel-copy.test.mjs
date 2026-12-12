@@ -1,12 +1,7 @@
 
 /**
  * The panel's English copy: every Chinese label the panel draws has a line in
- * `panelDict`, and no Chinese literal is left standing outside it.
- *
- * The panel and the detached window share one render tree, so a label that never
- * went through `T()` is invisible in Chinese review and obvious in English use:
- * it shows Chinese in an English window. This file is the guard against that.
- *
+ * `panelDict`. A label that skipped `T()` shows Chinese in an English window.
  * @module test/panel-copy
  */
 import test from "node:test";
@@ -25,15 +20,7 @@ const dictionary = () => internals.panelDict();
 
 const CJK = /[\u3400-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]/;
 
-/**
- * Every string literal in the source, with the offset it starts at.
- *
- * Comments are skipped, because the plugin's comments are Chinese and always
- * have been: they are for the person reading the file, not the person using it.
- *
- * @param {string} code
- * @returns {{ start: number, text: string, quote: string }[]}
- */
+/** Every string literal in the source with its offset; comments are skipped. @param {string} code @returns {{ start: number, text: string, quote: string }[]} */
 function literals(code) {
   const found = [];
   let i = 0;
@@ -74,12 +61,7 @@ function literals(code) {
   return found;
 }
 
-/**
- * The ranges the dictionaries occupy: their keys are Chinese on purpose.
- *
- * @param {string} code
- * @returns {{ start: number, end: number }[]}
- */
+/** The ranges the dictionaries occupy: their keys are Chinese on purpose. @param {string} code @returns {{ start: number, end: number }[]} */
 function dictionaryRanges(code) {
   const opener = "const DICTS = {";
   const at = code.indexOf(opener);
@@ -92,7 +74,6 @@ function dictionaryRanges(code) {
 
 const inRanges = (offset, ranges) => ranges.some((range) => offset >= range.start && offset <= range.end);
 
-// ── the dictionary ────────────────────────────────────────────────────────
 
 test("every label the panel draws has an English line", () => {
   const table = dictionary();
@@ -118,7 +99,6 @@ test("a translated line keeps every placeholder its key has", () => {
   }
 });
 
-// ── the render tree ───────────────────────────────────────────────────────
 
 test("no Chinese literal is left standing in the panel", () => {
   const ranges = dictionaryRanges(CLIENT);
@@ -126,13 +106,10 @@ test("no Chinese literal is left standing in the panel", () => {
   for (const literal of literals(CLIENT)) {
     if (inRanges(literal.start, ranges)) continue;
     if (!CJK.test(literal.text)) continue;
-    // A Chinese literal is allowed only as the key of T(...): that is the one
-    // place the source text and the lookup key are meant to be the same string.
+// A Chinese literal is allowed only as the key of T(...): the one place source text and lookup key are the same string.
     const before = CLIENT.slice(Math.max(0, literal.start - 3), literal.start);
     if (/\bT\($/.test(before)) continue;
-    // A stylesheet or a markup block is a multi-line literal and its Chinese
-    // lives in comments, which a user never sees. A label is always one line, so
-    // a single-line literal is the only shape this rule has to police.
+// Only a single-line literal is policed: multi-line stylesheets and markup keep Chinese in comments a user never sees.
     if (literal.text.includes("\n")) {
       assert.match(literal.text, /[{;]/, "a multi-line Chinese literal that is not a stylesheet: " + literal.text.slice(0, 60));
       continue;
@@ -144,18 +121,16 @@ test("no Chinese literal is left standing in the panel", () => {
 });
 
 test("the fixed folders and the default workspace follow the reader's language", () => {
-  // These rows are named by the host, in Chinese, because that is what they are
-  // called there. The panel does not print those names: it looks the label up in
-  // FIXED_META, whose label is a getter over T() — a plain string would freeze at
-  // whatever language the module happened to load in.
+// Fixed rows are named in Chinese by the host, and the panel does not print those
+// names: it looks the label up in FIXED_META, a getter over T() that would freeze
+// at whatever language the module loaded in.
   const table = dictionary();
   for (const entry of Object.values(internals.FIXED_META)) {
     const key = entry.label;
     assert.ok(CJK.test(key), "a fixed entry's label getter returns its Chinese source text");
     assert.ok(typeof table[key] === "string" && table[key].length > 0, "no English line for the fixed folder " + key);
   }
-  // The default workspace is not a fixed id: the registry gives it a title of its
-  // own, so the node travels with a flag and the panel decides from that.
+// The default workspace has no fixed id — the registry titles it — so the node travels with a flag.
   assert.equal(table["默认工作区"], "Default workspace");
   assert.match(CLIENT, /if \(node\.fixed && fixed\) return fixed\.label;/);
   assert.match(CLIENT, /if \(node\.default === true\) return T\("默认工作区"\);/);
@@ -176,8 +151,7 @@ test("no Chinese literal is left standing in the detached window's shim", () => 
 
 test("the window's static page is rewritten, not translated twice", () => {
   const page = read("assets/detached/index.html");
-  // The page ships Chinese, because an HTML document is parsed before any script
-  // runs; the shim rewrites the title and the boot line for an English window.
+// The page ships Chinese: HTML is parsed before any script runs, so the shim rewrites the title and boot line.
   assert.match(page, /<title>[^<]+<\/title>/);
   const shim = read("assets/detached/shim.js");
   assert.match(shim, /document\.title = "Session Navigator"/);

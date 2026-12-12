@@ -1,4 +1,4 @@
-// 路由组 layout（3 条）
+// routes group layout (3 routes)
 import { moveNode } from "../domain/folders.js";
 import { canAcceptSessions, canMove, nearestWorkspace } from "../domain/tree.js";
 import { moveSessions } from "../host/move.js";
@@ -8,51 +8,28 @@ import { optionalObject, requireIdArray } from "../validate.js";
 
 export const layoutRoutes = {
 
-
-  /**
-   * Re-home sessions *virtually*: show them under another container without
-   * moving their directory.
-   *
-   * DSH derives a session's workspace from the header `cwd`; changing that means
-   * moving the payload, which hard constraint 1 forbids. So a drop onto 未分组
-   * (or back into a workspace) writes a grouping override into the sidecar and
-   * leaves the file exactly where DSH put it.
-   *
-   * `{ ids, parent }` — `parent` is a container node id; omitting it (or passing
-   * the node the session already lives in) clears the override.
-   */
+  /** Virtual re-homing: show a session under another container without moving its directory. DSH derives the workspace from the header `cwd`, and changing that means moving the payload, which hard rule 1 forbids; so a drop into ungrouped (or back into a workspace) only writes a grouping override to the sidecar and the file stays where DSH put it. `{ ids, parent }`: `parent` is a container node id, and omitting it or passing the node the session already lives in clears the override. Failure codes bad-request, session-not-found. */
   "POST /sessions/placement": async (api, req) => {
     const body = optionalObject(req.body);
     const ids = requireIdArray(body.ids, "ids", { message: "ids is required" });
     const parent = typeof body.parent === "string" && body.parent ? body.parent : "";
-    // `move: true` turns a cross-workspace drop into the real thing. A folder
-    // inside a workspace is that workspace's own sub-group, so a session filed
-    // elsewhere was refused below; with `move` the payload is re-homed into the
-    // folder's workspace first (header cwd rewritten, directory relocated — the
-    // same transaction as 剪切/粘贴) and the placement then only files it inside
-    // the folder. Without it the older, purely virtual behaviour is unchanged.
+    // `move: true` turns a cross-workspace drop into a real move: a folder is a sub-group of its own workspace and a session from elsewhere would be refused underneath it, so with move the payload changes home into the workspace of the folder first (header cwd rewritten, directories moved, the same transaction as cut and paste) and the placement then just puts it in the folder. Without it this stays purely virtual.
     const wantsMove = body.move === true;
-    // One listing answers every question: which ids exist, which are subagents,
-    // what the parent node accepts, and which sessions live in another workspace.
+    // One listing answers every question: which ids exist, which are subagents, what the parent accepts, who sits in another workspace.
     const snapshot = await api.reader.snapshot({});
     const known = new Set(snapshot.sessions.map((session) => session.id));
     const unknown = ids.filter((id) => !known.has(id));
     if (unknown.length > 0) {
-      // A placement for an id no view holds is a map entry that can never be
-      // seen or cleared; the caller that sent it has a stale selection.
+      // Writing a placement for an id no view holds is an entry that can never be seen or cleared; the selection of the sender is stale.
       throw codedError("session-not-found", `unknown session ${unknown[0]}`);
     }
-    // A subagent accepts a placement of its own: it is a row in the same list,
-    // and a user who files it inside a folder means exactly what the row says.
-    // Where it *belongs* is still derived from its parent for the workspace
-    // count, so this override is a folder position, not a second home.
+    // A subagent accepts a placement of its own, it is a row in the list like any other; but the workspace it belongs to still derives from its parent, so this override is a folder position, not a second home.
     const tree = snapshot.tree;
     /** @type {string[]} */
     const moved = [];
     /** @type {{ sessionId: string, code: string, message: string }[]} */
     const failed = [];
-    // Validate against the *live* tree: a placement must name a node that can
-    // actually hold sessions, otherwise the row would disappear from every view.
+    // Checked against the live tree: a placement has to point at a node that can hold a session, otherwise the row disappears from every view.
     if (parent) {
       const node = tree.nodes[parent];
       if (!node) throw badRequest("parent node does not exist");
@@ -64,9 +41,7 @@ export const layoutRoutes = {
           const session = byId.get(id);
           return session ? (session.workspaceId ?? null) !== home : false;
         });
-        // Without `move` this is still a refusal: a virtual placement across
-        // workspaces made the row appear in a container the workspace's own
-        // count did not include.
+        // Without move it is still refused: a virtual placement across workspaces would put the row in a container outside the workspace counts.
         if (foreign.length > 0 && !wantsMove) {
           throw badRequest("这个文件夹只接受它所在工作区里的会话");
         }
@@ -85,8 +60,7 @@ export const layoutRoutes = {
         }
       }
     }
-    // A session that could not be re-homed has no business being filed in the
-    // folder it was dropped on: it keeps whatever placement it had.
+    // A session that cannot change home should not be stuffed into the folder it was dropped on: keep the old placement.
     const keep = ids.filter((id) => !failed.some((row) => row.sessionId === id));
     const document = await api.documents.tree.mutate(
       (draft) => {
@@ -108,26 +82,11 @@ export const layoutRoutes = {
     };
   },
 
-
-  /**
-   * Arm "the next session in this folder" — the other half of 新建会话.
-   *
-   * DSH only takes a workspace (`uiWorkspace.startSession(workspaceId)` opens a
-   * draft at that workspace's root; its own sidebar has no level below one), so
-   * a click inside a folder sends two things: this intent, and then the draft
-   * request. The intent names the folder *and* the sessions that already exist,
-   * and the Host files the first session that appears in that workspace
-   * afterwards (see src/host/pending-drafts.js for why it has to be this way
-   * round).
-   *
-   * `{ parent }` — a container node id that can hold sessions and sits inside a
-   * workspace. Nothing is written here: the answer says what was remembered.
-   */
+  /** Prime the next session in this folder, the other half of creating one. DSH accepts workspaces only (its sidebar has no level below), so a click inside a folder sends two things: this intent, then the draft request; the intent names the folder and the sessions that already exist, and the host folds the first session that appears in that workspace into it (see src/host/pending-drafts.js). `{ parent }`: a container that can hold sessions and sits inside a workspace; nothing is written here, the reply only says what was recorded. Failure code bad-request. */
   "POST /sessions/placement/pending": async (api, req) => {
     const parent = typeof req.body?.parent === "string" ? req.body.parent : "";
     if (!parent) throw badRequest("parent is required");
-    // Validated against the live tree exactly like a placement: an intent for a
-    // node no view draws would file the draft into nothing.
+    // Checked against the live tree like a placement: an intent aimed at a node no view draws files the draft into nothing.
     const snapshot = await api.reader.snapshot({});
     const tree = snapshot.tree;
     if (!tree.nodes[parent]) throw badRequest("parent node does not exist");
@@ -141,8 +100,7 @@ export const layoutRoutes = {
     });
   },
 
-
-  /** Move a folder or workspace to a new parent. */
+  /** Move a folder or workspace under a new parent. Failure code bad-request plus whatever `canMove` decides. */
   "POST /nodes/:id/move": async (api, req) => {
     const nodeId = String(req.params.id ?? "");
     const parentId = String(req.body?.parent ?? "");

@@ -1,14 +1,7 @@
 /**
- * A very small DOM for the detached shell's render tests.
- *
- * The shell builds every pane from template strings and delegates every event
- * from #root, so testing it needs three things the old stub did not have: an
- * HTML parser (so querySelector can find what was rendered), event dispatch with
- * bubbling (so a click on a button reaches the delegated listener), and enough
- * element state for inputs, checkboxes and classList.
- *
- * It is not a browser: no layout, no CSS, no shadow DOM, no HTML error recovery.
- * It parses exactly the markup this project emits and fails loudly otherwise.
+ * A very small DOM for the detached shell's render tests: an HTML parser (querySelector), event
+ * dispatch with bubbling (a delegated click), and enough element state for inputs, checkboxes and
+ * classList. Not a browser — no layout, CSS or shadow DOM — it fails loudly on other markup.
  */
 
 const VOID_TAGS = new Set([
@@ -336,10 +329,7 @@ function walk(node) {
   return out;
 }
 
-/**
- * Match one simple selector: tag, .class, #id and [attr], in any combination.
- * Descendant combinators are not needed by this page and are not supported.
- */
+/** Match one simple selector: tag, .class, #id and [attr], in any combination; descendant combinators are not supported. */
 function matchSimple(node, selector) {
   if (!selector) return false;
   const head = selector.match(/^([a-zA-Z][\w-]*)?((?:\[[^\]]*\]|\.[\w-]+|#[\w-]+)*)$/);

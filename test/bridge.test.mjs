@@ -1,9 +1,7 @@
 /**
- * Tests for src/host/bridge.js — the panel ↔ detached-window command bus.
- *
- * The bridge is small enough that its value is entirely in its edge cases: a
- * consumer that missed commands, a command that went stale, a listener that
- * throws, an unknown kind from a newer window. Those are what this file pins.
+ * Tests for src/host/bridge.js — the panel ↔ detached-window command bus. Its value
+ * is entirely in the edge cases this file pins: a consumer that missed commands, a
+ * command that went stale, a listener that throws, an unknown kind from a newer window.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -96,8 +94,8 @@ test("normalizeCommand accepts the window's kinds and refuses the rest", () => {
 });
 
 test("open-settings is navigation: allowed from the window and carrying no payload", () => {
-  // 更多设置… in the detached window is a request to the DSH page, so the window
-  // has to be allowed to send it — and it names nothing, so nothing is filtered.
+  // Opening Settings in the detached window is a request to the DSH page, so the
+  // window has to be allowed to send it; it names nothing, so nothing is filtered.
   assert.deepEqual(normalizeCommand({ kind: "open-settings" }), { kind: "open-settings", payload: {} });
   assert.deepEqual(normalizeCommand({ kind: "open-settings", payload: { shell: "/bin/sh" } }), {
     kind: "open-settings",
@@ -127,14 +125,13 @@ test("normalizeCommand tolerates a missing or non-object payload", () => {
 
 test("a full bus refuses a new listener instead of growing without bound", () => {
   const bridge = createBridge();
-  /** @type {Array<() => void>} */
   const stops = [];
   for (let index = 0; index < 32; index += 1) stops.push(bridge.subscribe(() => {}));
   assert.equal(bridge.listeners, 32);
   assert.equal(bridge.subscribe(() => {}), null, "the ceiling is a refusal, not a silent drop");
 
-  // A listener that goes away frees its slot, so the panel reconnecting after a
-  // closed tab is not locked out by the connections it left behind.
+  // A listener that goes away frees its slot, so a panel reconnecting after a closed
+  // tab is not locked out by the connections it left behind.
   stops[0]();
   assert.equal(bridge.listeners, 31);
   const stop = bridge.subscribe(() => {});

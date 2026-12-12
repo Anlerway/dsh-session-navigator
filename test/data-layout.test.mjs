@@ -1,12 +1,7 @@
 /**
- * Tests for the documents split: `userdata/` and `cache/`.
- *
- *   node --test test/data-layout.test.mjs
- *
- * Only seven documents move. The trash, wallpaper, quarantine, `.tmp/`, the
- * move journal and the runtime directories keep their root paths, because
- * emptying the trash or wiping a cache names those paths; a test that let them
- * drift would hide the day one of them moved with the documents.
+ * Tests for the documents split: `userdata/` and `cache/`. Only seven documents move; the
+ * trash, wallpaper, quarantine, `.tmp/`, the move journal and runtime directories keep their
+ * root paths because a purge or a wipe names them, and drift there would hide the move.
  */
 
 import test from "node:test";
@@ -24,12 +19,7 @@ async function sandbox() {
   return { root, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
-/**
- * Lay out a data directory exactly as a build before the split left it: every
- * document at the root, beside everything that is staying there.
- *
- * @param {string} dir
- */
+/** Lay out a data directory the way a build before the split left it: every document at the root. */
 async function legacyFlat(dir) {
   await mkdir(dir, { recursive: true });
   const documents = ["tree.v1.json", "annotations.v1.json", "settings.v1.json", "summaries.v1.json", "notes-seen.v1.json", "content-index.v1.json", "sessions-manifest.v1.json"];
@@ -67,8 +57,8 @@ test("the seven documents move into userdata/ and cache/, nothing else moves", a
       assert.equal(existsSync(join(dir, name)), false, `${name} must not stay at the root`);
     }
 
-    // Everything else keeps its old path: a purge of the trash or the cache
-    // relies on it, and a backup that copies the root gets these for free.
+    // Everything else keeps its old path: a purge of the trash or the cache relies
+    // on it, and a backup that copies the root gets these for free.
     for (const kept of [
       join(dir, "trash", "index.v1.json"),
       join(dir, "wallpaper", "wallpaper.png"),
@@ -95,8 +85,8 @@ test("the migration runs on every start and does not overwrite a document that a
     ensureDataDir(dir);
     assert.deepEqual(migrateDocumentsLayout(dir), [], "a second run has nothing left to move");
 
-    // A file at the destination is the newer copy: the next start must not
-    // clobber it with a stale one that a failed earlier migration left behind.
+    // A file at the destination is the newer copy: the next start must not clobber it
+    // with a stale one a failed earlier migration left behind.
     await writeFile(join(dir, "tree.v1.json"), '{"stale":true}', "utf8");
     await writeFile(dataPaths(dir).tree, '{"fresh":true}', "utf8");
     assert.deepEqual(migrateDocumentsLayout(dir), []);

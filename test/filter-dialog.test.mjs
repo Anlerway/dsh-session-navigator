@@ -1,11 +1,7 @@
 /**
- * The 筛选 dialog's two exits.
- *
- * 重置 empties the form and still needs 应用筛选; 取消筛选 drops the filter that is
- * actually in effect and closes in one step. The test pins that difference, and
- * pins that the second one does not exist when there is nothing to cancel.
- *
- *   node --test test/
+ * The filter dialog's two exits: reset empties the form and still needs apply,
+ * while clear drops the filter in effect and closes in one step. The second
+ * button must not exist when there is nothing to cancel.
  */
 
 import test from "node:test";
@@ -41,11 +37,7 @@ const react = {
 
 const { test: api } = loadClientBundle({ expose: ["FilterDialog", "EMPTY_FILTER"], react });
 
-/**
- * Render a function component the way React would: the dialog hands its frame
- * to SeModal (which picks DSH's Modal or the local layer), so the assertions
- * have to look through that wrapper to reach the buttons it draws.
- */
+/** Render a function component the way React would: the dialog hands its frame to SeModal, so assertions look through that wrapper to reach the buttons. */
 const renderComponent = (node) => node.type({ ...node.props, children: node.children });
 
 /** Every element in a rendered tree, depth first. */
@@ -91,7 +83,7 @@ function render({ active, onApply = () => {}, onClear = () => {}, onClose = () =
 test("with no filter in effect there is nothing to cancel", () => {
   const tree = render({ active: false });
   assert.equal(button(tree, "取消筛选"), undefined);
-  // The form is still usable: 重置 and 应用筛选 are always there.
+  // The form is still usable: reset and apply are always there.
   assert.ok(button(tree, "重置"));
   assert.ok(button(tree, "应用筛选"));
 });

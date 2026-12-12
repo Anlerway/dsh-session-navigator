@@ -1,18 +1,7 @@
 /**
- * Tests for taking a session away from the running host.
- *
- *   node --test test/live-session.test.mjs
- *
- * Two contracts here are not obvious from the call sites, and both were the
- * difference between "deleted" and "deleted and now DSH is broken":
- *
- *   1. `stopSession` never disposes the agent's fiber. A dispose also closes the
- *      log handle, which is why it looks right — but it unloads the Cordis scope
- *      the host creates agents on, so the next createSession dies with
- *      `cannot create effect on inactive context`.
- *   2. `releaseWriters` closes the persistence write handle an idle agent leaves
- *      behind. Without it Windows refuses the directory rename forever, which is
- *      the "open it once and it can never be moved again" report.
+ * Taking a session away from the running host: `stopSession` must not dispose the agent's
+ * fiber, or the next `createSession` dies with `cannot create effect on inactive context`;
+ * `releaseWriters` closes the idle agent's write handle, or Windows refuses the rename forever.
  */
 
 import test from "node:test";
@@ -27,11 +16,7 @@ import {
   stopSession,
 } from "../src/host/live-session.js";
 
-/**
- * A ctx whose services are the ones named here.
- *
- * @param {Record<string, any>} [services]
- */
+/** A ctx whose services are the ones named here. */
 function ctxOf(services = {}) {
   return { get: (name) => services[name] };
 }

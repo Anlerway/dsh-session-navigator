@@ -1,16 +1,4 @@
-/**
- * dsh-session-navigator — verify and install the extracted runtime.
- *
- * Two properties matter more than speed:
- *
- *   1. **Never publish an unverified runtime.** The SHA-256 check runs on the
- *      completed zip before anything is extracted, so a truncated, mirrored or
- *      tampered download can never become an executable.
- *   2. **Never destroy a working install with a failed one.** Extraction goes
- *      into `runtime.staging`; only after the marker is written is the staging
- *      directory renamed over `runtime`. A crash leaves staging behind and the
- *      previous runtime intact.
- */
+/** dsh-session-navigator - verify and install an extracted runtime. Two properties matter more than speed: never publish an unverified runtime (the SHA-256 is checked over the whole zip before extraction), and never let a failed install destroy a working one (extraction goes into `runtime.staging` and only after the marker is written is staging renamed into place, so a crash leaves nothing but staging). */
 
 import { createHash } from "node:crypto";
 import { chmod, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -22,17 +10,8 @@ import { exists } from "../fs.js";
 import { COMPONENT_VERSION, DEFAULT_APP_ENTRY, ELECTRON_VERSION } from "./layout.js";
 import { abortError } from "./downloader.js";
 
-/**
- * The app Electron runs for the window, written into the published runtime.
- *
- * A two-file app at `resources/app` replaces the `default_app.asar` that the
- * official zip carries: Electron prefers it over the bundled default app, and
- * it is ordinary files that an uninstall can delete. The real entry point is
- * named by the environment, not hardcoded, so the plugin can move (or be
- * upgraded) without the runtime on disk going stale.
- *
- * @type {{ manifest: object, index: string }}
- */
+/** The app Electron runs for the window, written into the published runtime. The two-file app under `resources/app` replaces the `default_app.asar` of the official zip: Electron prefers it, and it is an ordinary file that can be deleted on uninstall. The entry is named by an environment variable rather than hard-coded, so moving or upgrading the plugin never makes the runtime on disk stale.
+ * @type {{ manifest: object, index: string }} */
 const HELPER_APP = {
   manifest: {
     name: "dsh-session-navigator-runtime",
@@ -55,21 +34,9 @@ const HELPER_APP = {
   ].join("\n"),
 };
 
-/**
- * Write (or refresh) the app into a directory of the caller's choosing.
- *
- * Split out from `installHelperApp` because the app does not always live inside
- * the runtime: when the runtime is borrowed from another plugin (see
- * `src/component/borrow.js`) this plugin must not write into that plugin's
- * tree, so the app is written under this plugin's own data directory and passed
- * to Electron as a path argument.
- *
- * Idempotent and cheap, so it runs on every launch as well: a directory whose
- * files someone moved gets rebuilt without asking the user to reinstall.
- *
+/** Write (or refresh) the app in the directory the caller names. Split out of `installHelperApp` because the app does not always live inside the runtime: when the runtime is borrowed from another plugin (see `src/component/borrow.js`) nothing may be written into that tree, so the app goes under this plugin's own data directory and is handed to Electron as a path argument. Idempotent and cheap, so it runs on every start.
  * @param {string} dir the app directory
- * @returns {Promise<string>} the same directory
- */
+ * @returns {Promise<string>} the same directory */
 export async function writeHelperApp(dir) {
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "package.json"), `${JSON.stringify(HELPER_APP.manifest, null, 2)}\n`, "utf8");
@@ -77,30 +44,15 @@ export async function writeHelperApp(dir) {
   return dir;
 }
 
-/**
- * Write (or refresh) the app directory inside a runtime this plugin installed.
- *
- * Electron looks for `<runtime>/resources/app` when it is started without a path
- * argument, so an owned runtime needs the app exactly there.
- *
+/** Write the app directory into the runtime this plugin installed itself. Started without a path argument, Electron looks for `<runtime>/resources/app`, so an own runtime needs the app exactly there.
  * @param {string} runtime the runtime directory
- * @returns {Promise<string>} the app directory
- */
+ * @returns {Promise<string>} the app directory */
 export async function installHelperApp(runtime) {
   return writeHelperApp(join(runtime, "resources", "app"));
 }
 
-/**
- * Delete the entries this build does not want in an extracted runtime.
- *
- * Deleting through `cmd` rather than `node:fs` is the point: Electron's asar
- * layer intercepts any path ending in `.asar`, and `rm` on one of those reads
- * it first — which caches the file handle until the process exits, i.e. exactly
- * the leak this function exists to avoid. A plain child process has no asar
- * layer at all.
- *
- * @param {string} dest
- */
+/** Delete the entries this build does not want. It goes through `cmd` rather than `node:fs` on purpose: the asar layer of Electron intercepts any path ending in `.asar`, and `rm` would read it and cache the handle until the process exits - exactly the leak this avoids; a child process has no asar layer.
+ * @param {string} dest */
 async function dropExcluded(dest) {
   for (const relative of [DEFAULT_APP_ENTRY]) {
     const target = join(dest, relative);
@@ -113,15 +65,12 @@ async function dropExcluded(dest) {
   }
 }
 
-// Re-exported so the manager and the settings page keep one import site.
+// Re-exported so the manager and the settings page have a single import point.
 export { exists };
 
-/**
- * SHA-256 of a file, streamed so a 110 MB zip does not have to fit in memory.
- *
+/** SHA-256 of a file, streamed so a 110MB zip never has to fit in memory.
  * @param {string} file
- * @returns {Promise<string>}
- */
+ * @returns {Promise<string>} */
 export async function sha256File(file) {
   const hash = createHash("sha256");
   await new Promise((resolve, reject) => {
@@ -133,13 +82,10 @@ export async function sha256File(file) {
   return hash.digest("hex");
 }
 
-/**
- * Compare two hex digests without leaking their position through timing.
- *
+/** Compare two hex digests without leaking through timing where they start to differ.
  * @param {string} actual
  * @param {string} expected
- * @returns {boolean}
- */
+ * @returns {boolean} */
 export function sameDigest(actual, expected) {
   if (typeof actual !== "string" || typeof expected !== "string") return false;
   if (actual.length !== expected.length) return false;
@@ -150,13 +96,10 @@ export function sameDigest(actual, expected) {
   return diff === 0;
 }
 
-/**
- * Verify the downloaded zip against the pinned digest.
- *
+/** Verify a downloaded zip against the pinned digest.
  * @param {string} zip
  * @param {string} expected
- * @returns {Promise<string>} the actual digest, for the manifest
- */
+ * @returns {Promise<string>} the actual digest, for the manifest */
 export async function verifyZip(zip, expected) {
   const actual = await sha256File(zip);
   if (!sameDigest(actual, expected)) {
@@ -167,62 +110,41 @@ export async function verifyZip(zip, expected) {
   return actual;
 }
 
-/**
- * The extractors to try, in order.
- *
- * Pulled out of {@link extractZip} so both Windows branches can be asserted: on
- * a machine that ships `tar.exe` the PowerShell fallback is never reached, and
- * a fallback no test ever enters is a fallback nobody knows still works.
- *
+/** The extractors to try, in order. Split out of {@link extractZip} so both Windows branches can be asserted: a machine with `tar.exe` never reaches the PowerShell fallback, and a fallback no test can enter is a fallback nobody knows still works.
  * @param {{ platform?: string, env?: NodeJS.ProcessEnv, zip: string, dest: string }} options
- * @returns {Array<{ command: string, args: string[] }>}
- */
+ * @returns {Array<{ command: string, args: string[] }>} */
 export function extractAttempts({ platform = process.platform, env = process.env, zip, dest }) {
   if (platform !== "win32") {
     return [{ command: platform === "darwin" ? "/usr/bin/unzip" : "unzip", args: ["-q", "-o", zip, "-d", dest, "-x", DEFAULT_APP_ENTRY] }];
   }
-  // `SystemRoot` is set by the OS itself; `C:\Windows` covers an env stripped
-  // down to nothing, which is the only way the variable can be missing.
+  // SystemRoot is set by the operating system itself; C:\\Windows covers a stripped environment, the only case where it is missing.
   const systemRoot = env?.SystemRoot || "C:\\Windows";
   return [
     {
       command: join(systemRoot, "System32", "tar.exe"),
-      // `default_app.asar` is never extracted at all: it is Electron's fallback
-      // app (this plugin starts from `resources/app`), and on Windows it is the
-      // one file DSH can never delete once anything has looked at it. Sub-second
-      // to skip here, and it removes the lock before it can happen.
+      // default_app.asar is not extracted at all: it is the fallback app of Electron (this plugin starts from resources/app) and on Windows it is the file that cannot be deleted once anything has looked at it. Skipping it here costs sub-second time and saves that lock later.
       args: ["-xf", zip, "-C", dest, "--exclude", DEFAULT_APP_ENTRY],
     },
     {
       command: "powershell.exe",
-      // `Expand-Archive` has no exclude switch, so this branch unpacks the file
-      // and `dropExcluded` deletes it afterwards. Single quotes are doubled
-      // because that is PowerShell's only escape inside a quoted string.
+      // Expand-Archive has no exclude switch, so this branch unpacks everything and `dropExcluded` deletes it afterwards. Single quotes are doubled, the only escape inside a PowerShell quoted string.
       args: ["-NoProfile", "-NonInteractive", "-Command", `Expand-Archive -LiteralPath '${zip.replaceAll("'", "''")}' -DestinationPath '${dest.replaceAll("'", "''")}' -Force`],
     },
   ];
 }
 
 /**
- * Extract a zip into `dest`.
- *
- * Windows ships bsdtar as \`%SystemRoot%\\System32\\tar.exe\`, which reads zip
- * natively and is far faster than PowerShell's \`Expand-Archive\`. It must be
- * addressed by **absolute path**: \`tar\` on PATH is frequently Git's bsdtar,
- * which does not support zip and fails with "This does not look like a tar
- * archive". PowerShell remains as a fallback for a stripped Windows install.
- *
- * Every path skips Electron's `default_app.asar` — see `DEFAULT_APP_ENTRY` for
- * why a file that is never used is worth this much trouble.
- *
- * POSIX uses \`unzip\`; a pure-JS unzip would mean shipping a zip parser, and the
- * plugin's zero-dependency rule is worth more than that.
+ * Extract the zip into `dest`. Windows uses the absolute
+ * `%SystemRoot%\System32\tar.exe` (the tar on PATH is often the bsdtar of Git and
+ * does not know zip) with a PowerShell fallback; POSIX uses `unzip`, because a
+ * pure JS unpacker would drag in a zip parser and zero dependencies is worth more.
+ * Both paths skip `default_app.asar` (see `DEFAULT_APP_ENTRY`).
  *
  * @param {string} zip
  * @param {string} dest
  * @param {(count: { files: number }) => void} [onProgress] fires once when done
  * @param {{ signal?: AbortSignal }} [options] `signal` kills the extractor, so a
- *   cancel during the (long) unpack step is not ignored
+ *   long unpack can be cancelled from the caller's dialog.
  */
 export async function extractZip(zip, dest, onProgress, options = {}) {
   const signal = options.signal;
@@ -235,15 +157,13 @@ export async function extractZip(zip, dest, onProgress, options = {}) {
   for (const attempt of attempts) {
     try {
       await spawnChecked(attempt.command, attempt.args, { signal });
-      // Belt and braces: `Expand-Archive` has no exclude switch, and a future
-      // extractor may ignore ours. Dropping the entry here means no install can
-      // ever publish a runtime that cannot be deleted.
+      // Belt and braces: Expand-Archive has no exclude switch and a future extractor may ignore ours. Deleting it here means no install can publish a runtime that cannot be deleted.
       await dropExcluded(dest);
       onProgress?.({ files: 1 });
       return;
     } catch (error) {
       lastError = error;
-      // A partial extraction from a failed attempt must not be published.
+      // A half-finished extraction left by a failed attempt must not be published.
       await removeTree(dest).catch(() => {});
       await mkdir(dest, { recursive: true });
     }
@@ -254,12 +174,8 @@ export async function extractZip(zip, dest, onProgress, options = {}) {
   throw wrapped;
 }
 
-/**
- * @param {string} command
- * @param {string[]} args
- * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<void>}
- */
+/** @param {string} command @param {string[]} args
+ * @param {{ signal?: AbortSignal }} [options] @returns {Promise<void>} */
 function spawnChecked(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const signal = options.signal;
@@ -269,7 +185,7 @@ function spawnChecked(command, args, options = {}) {
     }
     const child = spawn(command, args, { stdio: "ignore", windowsHide: true });
     const onAbort = () => {
-      // `kill()` is best effort: the extractor may already be gone.
+      // kill() is best effort: the extractor may already be gone.
       try {
         child.kill("SIGKILL");
       } catch {
@@ -290,24 +206,16 @@ function spawnChecked(command, args, options = {}) {
   });
 }
 
-/**
- * Publish an extracted staging directory as the live runtime.
- *
- * The old runtime is moved aside first, then deleted after the new one is in
- * place: a rename over a non-empty directory is not portable, and deleting
- * first would leave the user with nothing if the rename failed.
- *
+/** Publish the extracted staging as the live runtime. Move the old runtime aside first and delete it afterwards: renaming over a non-empty directory is not portable, and deleting first would leave the user with nothing if the rename then failed.
  * @param {string} staging
  * @param {string} runtime
- * @param {string} marker
- */
+ * @param {string} marker */
 export async function publishRuntime(staging, runtime, marker) {
   const backup = `${runtime}.old-${Date.now().toString(36)}`;
   await chmod(staging, 0o755).catch(() => {});
   await mkdir(join(marker, ".."), { recursive: true }).catch(() => {});
   if (!(await exists(marker))) {
-    // The marker belongs inside the published directory: write it there before
-    // the rename so a reader can never see a runtime without one.
+    // The marker belongs to the published directory: write it before the rename, so no reader ever sees an unmarked runtime.
     await writeFile(marker.replace(runtime, staging), `${ELECTRON_VERSION}\n`, "utf8").catch(() => {});
   }
   const hadRuntime = await exists(runtime);
@@ -318,44 +226,19 @@ export async function publishRuntime(staging, runtime, marker) {
     if (hadRuntime) await rename(backup, runtime).catch(() => {});
     throw error;
   }
-  // A leftover backup is harmless and may be locked for a moment; a failure
-  // here must not fail an otherwise successful install.
+  // A leftover backup is harmless and may be briefly locked: a failure here must not fail an install that succeeded.
   if (hadRuntime) await removeTree(backup).catch(() => {});
 }
 
-/**
- * Remove a directory, tolerating files Windows will not release.
- *
- * Two different things can block a delete, and they deserve different answers:
- *
- *   1. **Transient** (`EBUSY`/`EPERM`/`EACCES`/`ENOTEMPTY`): Defender's scanner,
- *      the search indexer, a helper that has not fully exited. Retrying a few
- *      times clears it, so the call does that first.
- *   2. **Self-inflicted**: any path ending in `.asar`. Electron's `node:fs`
- *      opens those through its asar layer and caches the handle for the life of
- *      the process — one `stat` is enough — after which Windows refuses to delete
- *      the file no matter how long anyone waits, or how many times they retry.
- *      So on Windows the delete does not run in this process at all: `rmdir` in
- *      a child process has no asar layer and takes the bundle with the rest.
- *
- * This build does not install that bundle (`extractZip` skips it), so case 2 only
- * applies to a runtime published by an earlier version. For those, the delete
- * still succeeds: nothing in DSH has opened the file since.
- *
- * The delete stays best effort for everything else: whatever a scan or a
- * not-quite-exited helper still holds is reported, not thrown, and the caller
- * decides. A leftover 111 KB file is not a reason to make a user re-download
- * 150 MB.
- *
+/** Delete a directory, tolerating the files Windows will not let go of. The two kinds of blocking get different answers: transient (`EBUSY`/`EPERM`/`EACCES`/`ENOTEMPTY`: Defender, the indexer, a helper that has not exited) clears after a few retries; self-inflicted (any `.asar`, whose handle the Electron asar layer caches until the process exits, and one `stat` is enough) is not deleted in this process on Windows but handed to `rmdir` in a child process. Everything else is best effort: whatever is still held is reported rather than thrown and the caller decides - a 111KB leftover is not worth making someone download 150MB again.
  * @param {string} dir
  * @param {{ attempts?: number, delayMs?: number }} [options]
- * @returns {Promise<{ removed: boolean, leftover: string[] }>}
- */
+ * @returns {Promise<{ removed: boolean, leftover: string[] }>} */
 export async function removeTree(dir, options = {}) {
   const attempts = options.attempts ?? 4;
   const delayMs = options.delayMs ?? 120;
 
-  // Windows: retry through `rmdir`, never through `node:fs`.
+  // Windows: the retry goes through rmdir, never through node:fs.
   if (process.platform === "win32") {
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       if (!(await exists(dir))) return { removed: true, leftover: [] };
@@ -382,8 +265,7 @@ export async function removeTree(dir, options = {}) {
     }
   }
 
-  // Still blocked: delete what can be deleted, then report what remains. This
-  // turns "uninstall fails with EBUSY" into "uninstall leaves one 111 KB file".
+  // Still blocked: delete what can be deleted, then report the rest, which turns uninstall failed with EBUSY into uninstall left one 111KB file behind.
   const leftover = await removeChildren(dir);
   if (leftover.length === 0) {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -392,26 +274,17 @@ export async function removeTree(dir, options = {}) {
   return { removed: false, leftover };
 }
 
-/**
- * `rmdir /s /q` in a child process, where no asar layer exists.
- *
- * The path is quoted for `cmd`'s own parser and a path containing `"` is
- * refused outright: nothing under `component/` can look like that, and passing
- * one to a shell is the one mistake this must not make.
- *
+/** Run `rmdir /s /q` in a child process, where there is no asar layer; a path containing a quote or a newline is refused outright - handing that to a shell is a mistake never worth making.
  * @param {string} dir
- * @returns {Promise<boolean>} whether the child reported success
- */
+ * @returns {Promise<boolean>} whether the child reported success */
 function removeTreeWithRmdir(dir) {
   return new Promise((resolve) => {
     if (dir.includes('"') || dir.includes("\n") || dir.includes("\r")) {
       resolve(false);
       return;
     }
-    // Separate arguments, not one command string: Node quotes each argument for
-    // `cmd`'s parser, so a path with a space survives. Joining them into a single
-    // `/c` string leaves nested quotes that `cmd` rejects (exit 123, "syntax is
-    // incorrect") on every path, spaces or not.
+    // Arguments are passed separately instead of joined into one command string: Node quotes each one for the parser of cmd, which is what keeps a path with spaces alive.
+    // Joined into a single /c string they leave nested quotes, and cmd exits 123 (syntax is incorrect) for every path.
     const child = spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", "rmdir", "/s", "/q", dir], {
       stdio: "ignore",
       windowsHide: true,
@@ -421,15 +294,9 @@ function removeTreeWithRmdir(dir) {
   });
 }
 
-/**
- * The paths still on disk under `dir`, without opening any of them.
- *
- * `readdir` only: a `stat` on an `.asar` would be the very leak this file
- * exists to avoid, so "what survived" is answered by listing, never by sizing.
- *
+/** The paths still on disk under `dir`, none of them opened: a `stat` on `.asar` is the leak being avoided, so this answers from directory listings only.
  * @param {string} dir
- * @returns {Promise<string[]>}
- */
+ * @returns {Promise<string[]>} */
 async function listSurvivors(dir) {
   /** @type {string[]} */
   const survivors = [];
@@ -452,15 +319,9 @@ async function listSurvivors(dir) {
   return survivors;
 }
 
-/**
- * Delete every entry inside `dir` that can be deleted.
- *
- * POSIX only: on Windows `removeTree` reports through `listSurvivors` instead,
- * so nothing here ever opens an `.asar`.
- *
+/** Delete every entry in `dir` that can be deleted. POSIX only: on Windows `listSurvivors` reports instead, and `.asar` is never opened here.
  * @param {string} dir
- * @returns {Promise<string[]>} absolute paths that survived
- */
+ * @returns {Promise<string[]>} absolute paths that survived */
 async function removeChildren(dir) {
   /** @type {string[]} */
   const survivors = [];
@@ -486,12 +347,8 @@ async function removeChildren(dir) {
   return survivors;
 }
 
-
-/**
- * Build the manifest written after a successful install.
- *
- * @param {{ source: string, digest: string, sizeBytes: number }} input
- */
+/** The manifest written after a successful install.
+ * @param {{ source: string, digest: string, sizeBytes: number }} input */
 export function manifestOf(input) {
   return {
     version: COMPONENT_VERSION,
@@ -503,14 +360,9 @@ export function manifestOf(input) {
   };
 }
 
-/**
- * Size of a directory tree, for the settings page's "370 MB" line.
- *
- * Best effort: an unreadable entry is skipped rather than failing the summary.
- *
+/** Size of the tree, for the 370 MB line on the settings page. Best effort: an entry that cannot be read is skipped rather than failing the whole digest.
  * @param {string} dir
- * @returns {Promise<number>}
- */
+ * @returns {Promise<number>} */
 export async function directorySize(dir) {
   /** @type {string[]} */
   const pending = [dir];
@@ -528,17 +380,13 @@ export async function directorySize(dir) {
       if (entry.isDirectory()) {
         pending.push(child);
       } else if (/\.asar$/i.test(entry.name)) {
-        // Sized 0 rather than measured: `stat` on an `.asar` goes through
-        // Electron's asar layer, which opens the file and keeps the handle
-        // until this process exits — one status read would make the runtime
-        // undeletable. Current installs contain no such file; an older one is
-        // 111 KB short here, which is the honest price of not touching it.
+        // Recorded as 0 instead of measured: a stat on .asar goes through the asar layer of Electron, opens the file and keeps the handle until this process exits, so a single status read can make the runtime undeletable. Current installs contain no such file; an old install under-counts by 111KB here, which is the price of not touching it.
         continue;
       } else {
         try {
           total += (await stat(child)).size;
         } catch {
-          /* a file that vanished mid-walk contributes nothing */
+          /** files that vanish halfway contribute nothing */
         }
       }
     }
@@ -546,16 +394,9 @@ export async function directorySize(dir) {
   return total;
 }
 
-/**
- * Free bytes on the volume holding `dir`.
- *
- * `statfs` exists from Node 18.15; on a runtime without it (or a filesystem that
- * does not report it) this returns `null` and the caller skips the pre-flight
- * rather than refusing a download it cannot reason about.
- *
+/** Free bytes on the volume holding `dir`. `statfs` exists since Node 18.15; when it is missing (or the fs does not report it) the answer is `null` and the caller skips the preflight instead of refusing a download it cannot size up.
  * @param {string} dir
- * @returns {Promise<number | null>}
- */
+ * @returns {Promise<number | null>} */
 export async function freeBytes(dir) {
   try {
     const fs = await import("node:fs/promises");

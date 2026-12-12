@@ -1,26 +1,7 @@
 /**
- * Picking rows: click, Ctrl+click, right-click, and the two ways to select
- * everything.
- *
- * The gestures live in one hook (13d), and the panel owns the state it moves, so
- * the hook is driven here with plain setters — no renderer, no DOM. That keeps
- * the rules that actually decide what a user gets testable:
- *
- *   - a plain click selects exactly the row under the pointer — a session and a
- *     container the same way;
- *   - Ctrl/⌘+click toggles one row in or out of that set, and the checkbox on
- *     the row is the third way into it;
- *   - a right-click never collapses a multi-selection, because the menu it
- *     opens acts on all of it;
- *   - 全选 means "the rows on screen", and doing it twice is not an undo.
- *
- * Each of them was wrong at some point. Ctrl+clicking a second row replaced the
- * first instead of adding to it; a plain click on a ticked row left the whole
- * set standing, so the tick the user had just made was invisible; a click on a
- * folder checked nothing; and the header box only toggled between "all" and
- * "none".
- *
- *   node --test test/
+ * Picking rows: click, Ctrl/⌘+click, right-click and select-all, driven through
+ * the hook's plain setters (no renderer, no DOM). The rules: a plain click picks
+ * exactly that row, Ctrl toggles one, a right-click never shrinks the set.
  */
 
 import test from "node:test";
@@ -79,9 +60,8 @@ test("a plain click picks one row and drops the rest", () => {
 
 test("a plain click on a ticked row folds the set down to it", () => {
   // Explorer's rule, and the only one that makes the tick the user just made
-  // visible: pressing a row in a five-row set means "this one", not "all six".
-  // 拖动 a multi-selection still moves everything — dragstart reads the set on
-  // mousedown, and a drag that moved never becomes a click.
+  // visible: pressing a row in a five-row set means "this one". A drag of the
+  // multi-selection still moves everything — dragstart reads the set on mousedown.
   const list = selection({ checked: ["a", "b"], visible: ["a", "b", "c"] });
   list.click("a");
   assert.deepEqual(ids(list.checked), ["a"], "one row is what was picked");
@@ -89,8 +69,7 @@ test("a plain click on a ticked row folds the set down to it", () => {
 });
 
 test("a right-click keeps a multi-selection standing", () => {
-  // The menu items are built from the set as the press found it, and they act on
-  // all of it, so the press must not shrink the set underneath them.
+  // The menu items are built from the set as the press found it and act on all of it, so the press must not shrink the set.
   const list = selection({ checked: ["a", "b"], visible: ["a", "b"] });
   list.rightClick("a");
   assert.deepEqual(ids(list.checked), ["a", "b"], "the set the menu will act on survives");
@@ -133,8 +112,7 @@ test("Alt is not a modifier: only Ctrl or ⌘ adds", () => {
 });
 
 test("the header box fills the rows on screen, not the whole scope", () => {
-  // 筛选 and 搜索 shrink what is listed; 全选 must follow the list, because a row
-  // the user cannot see cannot be told apart from one that is not checked.
+  // The filter and the search shrink what is listed; select-all must follow the list, because a row the user cannot see cannot be told apart from one that is not checked.
   const list = selection({ checked: ["a"], visible: ["a", "b"] });
   list.hook.checkRow("all");
   assert.deepEqual(ids(list.checked), ["a", "b"], "a partial selection is completed");
@@ -147,8 +125,7 @@ test("pressing the header box again clears the view", () => {
 });
 
 test("Ctrl+A fills the view and stays idempotent", () => {
-  // A shortcut that emptied the list on its second press would read like a bug
-  // rather than an undo, so the keyboard path asks for "on" explicitly.
+  // A shortcut that emptied the list on its second press would read like a bug rather than an undo, so the keyboard path asks for "on" explicitly.
   const list = selection({ visible: ["a", "b"] });
   list.hook.checkRow("all", "on");
   const once = ids(list.checked);
@@ -165,9 +142,8 @@ test("Ctrl+A on an empty view leaves the set alone", () => {
 
 test("a click on a container row checks it like a session", () => {
   // A folder and a workspace are moved, cut and deleted, not only stood in — the
-  // row already draws a checkbox for them, so a click has to fill it. Treated as
-  // "selected but not checked" it looked broken: the box a click had just ticked
-  // reported itself unchecked on the next render.
+  // row already draws a checkbox for them. Treated as "selected but not checked"
+  // it looked broken: the box a click had just ticked reported itself unchecked.
   const list = selection({ checked: ["a"], visible: ["a"] });
   list.click("d-1");
   assert.equal(list.selected, "d-1");
@@ -183,7 +159,7 @@ test("Ctrl+click puts a container into the set beside the sessions", () => {
 test("全选 takes the rows the pane drew, folders and workspaces included", () => {
   // The hook only knows sessions; the pane also draws a checkbox on every
   // workspace, folder and reference row. "Select all" that filled the sessions
-  // alone left those rows untouched, so a later 拖动 or 删除 missed them.
+  // alone left those rows untouched, so a later drag or delete missed them.
   const list = selection({ visible: ["a"] });
   list.hook.checkRow("all", "on", ["w-ws-1", "d-1", "a"]);
   assert.deepEqual(ids(list.checked), ["a", "d-1", "w-ws-1"], "one set covers the whole list");

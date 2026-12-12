@@ -1,30 +1,7 @@
 /**
- * The contract layer, as a test: one table for the codes, one envelope for every
- * answer.
- *
- *   node --test test/routes-contract.test.mjs
- *
- * Three things used to drift apart in three places: the code a helper threw, the
- * status the dispatcher answered with, and the sentence the panel showed. The
- * first two now come from one table (src/errors.js), and this file pins what
- * that table owes its callers:
- *
- *   1. every row is complete, and its status is the one the old 52-case switch
- *      answered — the table replaced the switch, it did not re-decide;
- *   2. both spellings of the same failure ("session/not-found" from DSH's own
- *      layer, "session-not-found" from this plugin's helpers) answer the same
- *      status, because a table that knew only one of them is what turned a 404
- *      into a 500;
- *   3. every code raised anywhere under src/ has a row, so no raise site can
- *      answer a bare 500 for a failure a client already knows how to handle;
- *   4. every route answers in the envelope src/http.js builds, whatever body it
- *      is handed — a write route that turns a body it cannot use into a server
- *      fault is the exact bug this file exists to catch.
- *
- * The sweep drives the real dispatcher (src/index.js, handle()) with a probe
- * PluginApi on a throwaway data directory. Calling the route handler directly
- * would test the table against itself: the code-to-status mapping only runs in
- * handle()'s catch, which is where the 404-became-500 incident happened.
+ * The contract layer: one table for the codes, one envelope for every answer. Code thrown, status
+ * answered and sentence shown used to drift apart, so this pins what src/errors.js owes its
+ * callers by driving the real dispatcher — the mapping only runs in handle()'s catch.
  */
 
 import test from "node:test";
@@ -113,16 +90,7 @@ const HISTORICAL_STATUS = {
   "open-failed": 502,
 };
 
-/**
- * A sidecar document that really runs the caller's mutation.
- *
- * The revision guard is the point: mutate(fn, expected) is where a stale writer
- * is refused, and a stub that skipped fn would also skip the route's own
- * validation. structuredClone keeps a failed mutation from half-applying, the
- * way the real document does.
- *
- * @param {Record<string, any>} initial
- */
+/** A sidecar document that really runs the caller's mutation: mutate(fn, expected) is where a stale writer is refused, a stub that skipped fn would also skip the route's own validation, and structuredClone keeps a failed mutation from half-applying. */
 function makeDocument(initial) {
   let current = { ...initial, revision: 1 };
   return {
@@ -141,14 +109,7 @@ function makeDocument(initial) {
   };
 }
 
-/**
- * What src/sources/reader.js answers with, emptied out.
- *
- * The shape matters more than the emptiness: sessions is the live list (what
- * src/index.js reads), view is the untrashed-plus-trashed view (what
- * src/host/trash.js reads), and a stub missing either half is how a probe ends
- * up "proving" a route is broken when the route is fine.
- */
+/** What src/sources/reader.js answers with, emptied out: sessions is the live list (what src/index.js reads), view is untrashed-plus-trashed (what src/host/trash.js reads), and a stub missing either half is how a probe ends up "proving" a route is broken when it is fine. */
 function emptySnapshot() {
   return {
     sessions: [],
@@ -162,18 +123,7 @@ function emptySnapshot() {
   };
 }
 
-/**
- * A PluginApi with an empty, throwaway data directory behind it.
- *
- * Every read answers "nothing here" and every command is accepted, because the
- * question is not what the data means but what the dispatcher does with a body
- * it cannot use. The few stubs that are not trivial answer with the shape their
- * real counterpart answers with, so a route that reads .rows or .view off the
- * result is not tripped by the probe.
- *
- * dshHome goes through the same seam the host layer uses (src/host/fsutil.js,
- * dshHomeOf), so nothing here reads the developer's own DSH home.
- */
+/** A PluginApi with an empty, throwaway data directory behind it: every read answers "nothing here" and every command is accepted, because the question is what the dispatcher does with a body it cannot use; dshHome goes through src/host/fsutil.js's dshHomeOf, so nothing reads the developer's own DSH home. */
 function probeApi() {
   return {
     dataDir: DATA_DIR,
@@ -237,12 +187,7 @@ function probeApi() {
   };
 }
 
-/**
- * The response object src/http.js writes into.
- *
- * Only the members the dispatcher and the routes actually touch, and end()
- * records the payload the way ServerResponse would.
- */
+/** The response object src/http.js writes into: only the members the dispatcher and the routes touch, with end() recording the payload the way ServerResponse would. */
 function fakeRes() {
   const chunks = [];
   const headers = {};
@@ -284,12 +229,7 @@ function fakeRes() {
   return res;
 }
 
-/**
- * A request that src/http.js (readJsonBody) can walk.
- *
- * body: null is an empty request: the iterator yields nothing, which is the
- * shape the GUI sends for a command with no arguments.
- */
+/** A request that src/http.js (readJsonBody) can walk; body: null is an empty request — the iterator yields nothing, which is what the GUI sends for a command with no arguments. */
 function fakeReq(url, method, body) {
   return {
     url,
@@ -301,13 +241,7 @@ function fakeReq(url, method, body) {
   };
 }
 
-/**
- * One request through the real dispatcher.
- *
- * @param {string} routeKey e.g. "PATCH /folders/:id"
- * @param {{ body?: string | null, query?: string }} [options]
- * @returns {Promise<{ status: number, json: any, text: string, headers: Record<string, any> }>}
- */
+/** One request through the real dispatcher, e.g. routeKey "PATCH /folders/:id". */
 async function callRoute(routeKey, options = {}) {
   const [method, pattern] = routeKey.split(" ");
   const path = pattern.replace(/:([A-Za-z]+)/g, () => "probe");
@@ -323,16 +257,7 @@ async function callRoute(routeKey, options = {}) {
   return { status: res.statusCode, json, text, headers: res.headers };
 }
 
-/**
- * Assert one answer is the envelope src/http.js defines, and that its status is
- * the one the table gives its own code.
- *
- * The second half is the whole point of the table: an answer whose status and
- * code disagree is a client that cannot tell "gone" from "I broke".
- *
- * @param {string} where what was called, for the failure message
- * @param {{ status: number, json: any, text: string }} answer
- */
+/** Assert one answer is the envelope src/http.js defines, and that its status is the one the table gives its own code — an answer whose status and code disagree is a client that cannot tell "gone" from "I broke". */
 function assertEnvelope(where, answer) {
   const { status, json } = answer;
   assert.ok(json !== null, where + ": the answer is not JSON: " + answer.text.slice(0, 80));

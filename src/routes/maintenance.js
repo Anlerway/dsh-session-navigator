@@ -1,4 +1,4 @@
-// 路由组 maintenance（7 条）
+// routes group maintenance (7 routes)
 import { deleteWorkspace, renameSession } from "../host/actions.js";
 import { moveSessions } from "../host/move.js";
 import { emptyTrash, purgeSessions, restoreSessions, trashSessions } from "../host/trash.js";
@@ -7,85 +7,39 @@ import { requireIdArray, requireText } from "../validate.js";
 
 export const maintenanceRoutes = {
 
-
-  /**
-   * Cross-workspace move / copy.
-   *
-   * `{ ids, target: { workspaceId }, copy? }` — the artifact is re-homed (its
-   * header cwd rewritten, the directory relocated) and the registry accounting
-   * swapped in one transaction; see src/host/move.js. `copy: true` writes a
-   * second, independent session under a fresh id instead of moving.
-   */
+  /** Move or copy across workspaces. `{ ids, target: { workspaceId }, copy? }` gives the payload a new home (header cwd rewritten, directories moved) and swaps the registry bookkeeping in the same transaction, see src/host/move.js. `copy: true` writes a second, independent session under a new id. Failure codes bad-request, session-not-found. */
   "POST /move": async (api, req) => {
-    // 剪切/复制: a subagent may move or be copied on its own — its log is a
-    // session directory like any other, and the host transcription only points at
-    // the id, which does not change. Moving a *parent* takes its children along
-    // (see followChildren in src/host/move.js), so a run never ends up split
-    // across two workspaces.
+    // Cut and copy: a subagent may be moved or copied on its own, because its log is an ordinary session directory and the host transcript points at ids that do not change. Moving the parent takes its children along (followChildren in src/host/move.js), so one run is never split across two workspaces.
     return moveSessions(api, req.body ?? {});
   },
 
-
-  /**
-   * Move sessions to the trash.
-   *
-   * This is a real move: the session directory leaves DSH's sessions tree, so
-   * the session disappears from DSH's own sidebar too. That is the point — the
-   * bin is a bin, not a filter — and it is also why restore has to put the
-   * payload back where it came from (see src/host/trash.js).
-   */
+  /** Move a session to the trash. This is a real move: the session directory leaves the sessions tree DSH walks, so it disappears from the DSH sidebar as well; the trash is a trash and not a filter, which is why restore has to put the payload back where it came from (see src/host/trash.js). */
   "POST /trash": async (api, req) => {
-    // The batch itself must be named here: `withBoundChildren` turns ids it
-    // cannot resolve into an empty list, and "delete nothing" is a malformed
-    // request rather than a successful delete.
+    // The batch has to name something here: withBoundChildren turns unresolvable ids into an empty table, and deleting nothing is a malformed request.
     const ids = requireIdArray(req.body?.ids, "ids", { message: "ids must be a non-empty array", emptyWhen: "input" });
-    // A subagent may be binned on its own. The bin moves the payload and
-    // restore puts it back, so nothing about the parent's run changes and the
-    // parent's transcript still resolves the delegation it points at; a child
-    // nobody wants to keep was otherwise stuck for as long as its parent lived.
-    // The cascade below keeps the other direction: binning a parent still takes
-    // every subagent under it in the same call.
+    // A subagent can be trashed on its own: trashing moves the payload and restore puts it back, the run of the parent is untouched and the transcript still resolves the delegation it points at, and a child nobody wants does not have to live as long as its parent. The cascade below keeps the other direction: trashing a parent takes every child under it in the same call.
     return trashSessions(api, await withBoundChildren(api, ids));
   },
 
-
-  /** Put sessions back. Ids that are not in the bin are skipped, not refused. */
+  /** Put them back. Ids that are not in the trash are skipped, not reported. */
   "POST /restore": async (api, req) => restoreSessions(api, await trashClosure(api, req.body?.ids)),
 
-
-  /** Delete payloads for good. */
+  /** Delete the payload for good. */
   "POST /purge": async (api, req) => purgeSessions(api, await trashClosure(api, req.body?.ids)),
 
-
-  /** Empty the bin in one call. */
+  /** Empty the trash in one call. */
   "POST /trash/empty": async (api) => emptyTrash(api),
 
-
-  /**
-   * Rename a session.
-   *
-   * This is DSH's own rename: it appends a user-authored `session/title` event
-   * and supersedes automatic title generation, so the name survives later
-   * turns. Nothing is written to a sidecar.
-   */
+  /** Rename a session. This is the DSH rename: it appends a user-authored `session/title` event that outranks automatic title generation, so the name survives later turns; no sidecar is written. Failure code bad-request. */
   "POST /sessions/:id/rename": async (api, req) => {
     const sessionId = String(req.params.id ?? "");
-    // The title belongs to the parent's run as a whole: renaming a delegation
-    // would only make the parent's transcript disagree with its own label.
+    // A title belongs to the whole run of the parent session: renaming the delegation would leave the parent transcript and its own label out of step.
     await assertStandalone(api, sessionId);
     const title = requireText(req.body?.title, "title");
     return renameSession(api, sessionId, title);
   },
 
-
-  /**
-   * Delete a workspace registration.
-   *
-   * DSH keeps the directory and every session log: only the grouping entry goes
-   * away, so the sessions fall back to 未分组. That is the behaviour the user
-   * asked for ("删除后内部结构解散，其会话归为未分类") and it is also what the
-   * native delete means, which is why there is no custom unlink here.
-   */
+  /** Drop a workspace registration. DSH keeps the directory and every session log, only the group entry disappears and the sessions fall back to ungrouped, which is what native removal means, so there is no homemade unlink here. Failure codes bad-request, workspace/not-found. */
   "POST /workspaces/:id/delete": async (api, req) => {
     const workspaceId = String(req.params.id ?? "");
     if (!workspaceId) throw badRequest("workspace id is required");

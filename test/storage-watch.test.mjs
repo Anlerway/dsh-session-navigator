@@ -75,9 +75,8 @@ test("a rewritten workspace file is reported once", async () => {
 });
 
 test("a change is published even with no stream listener", async () => {
-  // The bus used to stay silent while no EventSource was attached, which made the
-  // poll fallback useless: it asks the bus, and the bus had never been told. A
-  // ring buffer of 64 events that expire in 30 s costs nothing to fill.
+  // The poll fallback asks the bus, so a change is published even with no
+  // EventSource attached; the ring buffer holds 64 events for 30 s anyway.
   const dshHome = await home();
   const bridge = fakeBridge(0);
   const watch = createStorageWatch({ dshHome, bridge, intervalMs: 1_000_000 });

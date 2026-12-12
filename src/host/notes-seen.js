@@ -1,31 +1,17 @@
 /**
- * dsh-session-navigator — which version's 更新说明 has been delivered.
- *
- * One line of JSON in the data directory, and the reason it is not in
- * localStorage: the DSH web GUI is served from a fresh port on every launch,
- * and browser storage is partitioned by origin, so a record written under one
- * port is invisible under the next — the announcement would fire at every
- * start, which is exactly what "once per version" is not.
- *
- * Machine-wide, not per window, on purpose: "this install has been told what
- * changed" is a fact about the install. A second browser on the same machine
- * missing the notice is the cheaper mistake.
- *
- * Deliberately not a sidecar document (src/store/sidecar.js): there is nothing
- * to merge and nothing to revise — the newest answer wins, and a lost write
- * costs one extra announcement, so it is written the cheap way.
+ * Seen-marker for update notes: one JSON line in the data directory, not
+ * localStorage — DSH picks a new port each start, so origin-scoped storage
+ * cannot see it and the dialog reopens. Machine-wide: a lost write is cheap.
  */
 
 import { readFile, rename, writeFile } from "node:fs/promises";
 
-/** Long enough for any semver, short enough that the file stays a record. */
+/** Wide enough for any semver, narrow enough that a bad file stays a bad file. */
 const MAX_VERSION = 64;
 
 /**
- * The version whose notes were last delivered.
- *
- * Every failure — missing file, unreadable file, hand-edited garbage — means
- * "nothing delivered yet": one announcement more, never a failed start.
+ * Version that already received the update notes; any read failure counts as
+ * "not yet shown" so it can never block startup.
  *
  * @param {string} file absolute path
  * @returns {Promise<string>} `""` when nothing is recorded
@@ -41,12 +27,9 @@ export async function readNotesSeen(file) {
 }
 
 /**
- * Record that `version`'s notes have been delivered.
- *
- * Renamed into place, so a crash mid-write leaves the previous record rather
- * than half a file. Returns what was stored; an empty version is a no-op (the
- * caller had nothing to deliver, and recording `""` would make the next launch
- * announce a version it never showed).
+ * Record one delivered version: write a temp file, then rename, so a crash
+ * leaves the old record rather than half a file. An empty version is a no-op —
+ * storing `""` would make the next start announce a version never shown.
  *
  * @param {string} file absolute path
  * @param {unknown} version

@@ -1,11 +1,7 @@
 /**
- * Tests for the detached window — the page, the routes that serve it, and the
- * shim that stands in for DSH while the panel's module mounts.
- *
- * The window used to carry its own 3.5k-line UI (assets/detached/shell.js) and a
- * test file that drove it through a mini DOM. Both are gone: the window now runs
- * lib/client.js, so the UI itself is covered by test/render-smoke.mjs and what is
- * left to pin down here is the seam — one UI, two surfaces.
+ * The detached window: the page, the routes that serve it, and the shim standing in for DSH
+ * while the panel's module mounts. The window used to carry its own 3.5k-line UI; it now runs
+ * lib/client.js, so what is left to pin here is the seam — one UI, two surfaces.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -22,15 +18,7 @@ const HOST = read("src/index.js");
 
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * A window with just enough of a document for the shim to run.
- *
- * No React and no real DOM: the shim only needs `createElement`, `createRoot`
- * and a container, so the harness can assert on *what* was rendered without
- * rendering it.
- *
- * @param {{ respond?: (call: any) => any }} [options]
- */
+/** A window with just enough of a document for the shim to run: no React, no real DOM, only `createElement`, `createRoot` and a container, so the harness can assert on *what* was rendered without rendering it. */
 function harness(options = {}) {
   const calls = [];
   const rendered = [];
@@ -46,11 +34,7 @@ function harness(options = {}) {
 
   const root = { id: "root" };
 
-  /**
-   * The least an element needs to be: somewhere to hang children, attributes,
-   * and listeners. Enough for the shim to build the caption buttons and for the
-   * test to click them.
-   */
+  /** The least an element needs: somewhere to hang children, attributes and listeners — enough for the shim to build the caption buttons and for the test to click them. */
   const element = (tag) => {
     const node = {
       tag,
@@ -121,7 +105,7 @@ function harness(options = {}) {
   };
 
   // \`lang\` is how the Host tells the page which language to draw in (the window
-  // cannot see DSH's switch), so a harness without it is a 中文 window.
+  // cannot see DSH's switch), so a harness without it is a Chinese window.
   const window = { React, ReactDOM, fetch: fakeFetch };
   if (options.lang) {
     window.location = { href: "http://127.0.0.1:1234/session-navigator/api/ui?lang=" + options.lang };
@@ -140,12 +124,7 @@ function harness(options = {}) {
   return { window, document, root, calls, rendered, bootTitle, bootSub, React, ReactDOM };
 }
 
-/**
- * A module shaped like lib/client.js: an `apply` that registers the footer slot
- * and a panel store that starts closed.
- *
- * @param {{ dictionary?: object }} [options]
- */
+/** A module shaped like lib/client.js: an `apply` that registers the footer slot and a panel store that starts closed. */
 function fakeModule(options = {}) {
   const Component = function Panel() {
     return null;
@@ -202,12 +181,7 @@ function fakeModule(options = {}) {
   return state;
 }
 
-/**
- * Boot the shim with a fake module, the way index.html does.
- *
- * @param {ReturnType<typeof fakeModule>} module
- * @param {ReturnType<typeof harness>} ctx
- */
+/** Boot the shim with a fake module, the way index.html does. */
 function load(module, ctx) {
   ctx.window.__ModuleLoader__.load({
     id: "dsh-session-navigator",
@@ -219,13 +193,7 @@ function load(module, ctx) {
   return module;
 }
 
-/**
- * The first component the shim painted — the panel's own slot entry — with the
- * props it was given. The window renders one Fragment over every registration,
- * so the panel is its first child, not the root element itself.
- *
- * @param {ReturnType<typeof harness>} ctx
- */
+/** The first component the shim painted — the panel's own slot entry — with the props it was given; the window renders one Fragment over every registration, so the panel is its first child, not the root element itself. */
 function panelOf(ctx) {
   return ctx.rendered[0].element.props.children[0];
 }
@@ -384,7 +352,7 @@ test("a panel close the code performed leaves the window standing", async () => 
   const ctx = harness();
   const module = load(fakeModule(), ctx);
 
-  // 在 DSH 中打开, a new draft, moving out to the window: the panel steps aside
+  // Open in DSH, a new draft, moving out to the window: the panel steps aside
   // for a view it would cover. That is an overlay concern, and in a window it
   // would mean the window vanishing the instant a session was opened.
   module.store.set(false);
@@ -558,7 +526,7 @@ test("the window never reports its own palette", async () => {
   assert.ok(ctx.calls.some((call) => call.url.endsWith("/theme") && call.method === "GET"));
 });
 
-// ── 语言 ────────────────────────────────────────────────────────────────────
+// ── language ────────────────────────────────────────────────────────────────────
 // The window is its own process: it cannot observe DSH's language switch, so the
 // Host says which language to draw in when it loads the page (?lang=), and
 // reloads the page when the panel's language changes. Everything below pins that
@@ -709,7 +677,7 @@ test("the panel tells the Host which language it is drawing in", () => {
   // Every entry point that can open the window has to say it: a reveal from the
   // sidebar opens the window on a page that never rendered the panel.
   const opens = [...client.matchAll(/apiSend\("POST", "\/detached\/open", (\{[^}]*\})/g)].map((match) => match[1]);
-  // 默认打开方式, the shortcut, the panel's button, the installer's "open now",
+  // Default open mode, the shortcut, the panel's button, the installer's "open now",
   // and a reveal from the sidebar.
   assert.equal(opens.length, 5, "five places open the window");
   for (const args of opens) assert.match(args, /lang: uiLang\(\)/, "open-window call carries the language: " + args);
@@ -719,7 +687,7 @@ test("the two commands that must answer with the panel shut live at the plugin r
   const client = read("lib/client.js");
   assert.match(client, /const GLOBAL_KEYS = \["panel\.open", "session\.detach"\]/, "one list names them");
   assert.match(client, /ctx\.effect\?\.\(\(\) => installGlobalKeymap\(\)/, "installed once per page, not per mount");
-  // The panel still draws the button and still runs 在独立窗口中打开 from it; what
+  // The panel still draws the button and still runs open-in-detached-window from it; what
   // it no longer owns is the *key* — its listener unmounts with the panel, which
   // is exactly why Shift+D only answered while the panel was open.
   assert.doesNotMatch(client, /"session\.detach": \(\) => openDetachedWindowRef/, "the panel does not dispatch it any more");

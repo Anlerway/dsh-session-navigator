@@ -1,11 +1,7 @@
 /**
  * The keymap: the command table, the chord grammar, and how a keystroke becomes
- * one command.
- *
- * Every assertion here is about a promise the settings page makes — "the same
- * keystroke on this platform is a conflict", "a bare Space cannot be bound",
- * "an override that repeats the default is not stored" — because those are the
- * promises that keep a rebound panel predictable.
+ * one command. Each assertion pins a promise the settings page makes: a platform
+ * conflict, a bare Space that cannot be bound, an override equal to the default.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,14 +22,14 @@ import {
 } from "../src/domain/keymap.js";
 
 test("the catalog names every shortcut once, under the two groups the page draws", () => {
-  // Twelve rows: opening and closing the panel, and the verbs it performs on the
-  // session under the cursor — with 入口位置 = 全部关闭 the first is the only way in.
+// Twelve rows: opening and closing the panel, and the verbs it performs on the
+// session under the cursor — with the "all closed" entry position the first is the only way in.
   assert.equal(KEY_ACTIONS.length, 12);
   assert.deepEqual({ ...KEY_ACTIONS[0] }, { id: "panel.open", group: "panel", chord: "mod+shift+e" });
-  // 在独立窗口中打开 is the panel in a window of its own, so it is listed with
-  // the panel's own ways in and out — not with the verbs that act on a row.
+// "Open in a detached window" is the panel in a window of its own, so it is
+// listed with the panel's ways in and out, not with the verbs that act on a row.
   assert.deepEqual({ ...KEY_ACTIONS[3] }, { id: "session.detach", group: "panel", chord: "shift+d" });
-  // 新建文件夹 keeps the file manager's gesture, so nobody learns a second one.
+// New folder keeps the file manager's gesture, so nobody learns a second one.
   assert.deepEqual({ ...KEY_ACTIONS[4] }, { id: "folder.new", group: "action", chord: "mod+shift+n" });
   const ids = KEY_ACTIONS.map((action) => action.id);
   assert.equal(new Set(ids).size, ids.length, "no id is listed twice");
@@ -44,8 +40,7 @@ test("the catalog names every shortcut once, under the two groups the page draws
     assert.equal(normalizeChord(action.chord), action.chord, action.id + " ships a canonical chord");
     assert.equal(isBindableChord(action.chord), true, action.id + " ships a bindable chord");
   }
-  // The groups run in the order the page draws them, so a user scrolling the
-  // list meets 面板功能, then 操作功能.
+// The groups run in the order the page draws them: the panel group, then the actions group.
   const order = KEY_ACTIONS.map((action) => KEYMAP_GROUPS.indexOf(action.group));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });

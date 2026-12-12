@@ -1,4 +1,4 @@
-// 路由组 release（5 条）
+// routes group release (5 routes)
 import { clearCaches } from "../host/maintenance.js";
 import { writeNotesSeen } from "../host/notes-seen.js";
 import { openLink } from "../host/open-link.js";
@@ -7,57 +7,20 @@ import { checkUpdate } from "../host/update.js";
 
 export const releaseRoutes = {
 
-
-  /**
-   * Is there a newer release than this build?
-   *
-   * Server-side because `api.github.com` sends no CORS headers: the same
-   * request from the page fails in a way that is indistinguishable from "no
-   * update". `?force=1` skips the short-lived cache, for the second press of
-   * the button.
-   */
+  /** Whether a newer version exists above this build. Served here because `api.github.com` sends no CORS headers: the same request from the page fails, and that failure cannot be told apart from no update. `?force=1` skips the short cache, for the second press of the button. */
   "GET /update": async (api, req, res, query) => checkUpdate({ force: query?.get("force") === "1" }),
 
-
-  /**
-   * Open one of the project's pages (repo / star / issues / releases).
-   *
-   * The body names a target, not a URL — see `LINK_TARGETS`. A route that opens
-   * an arbitrary address would be an open-an-app primitive for anything else on
-   * this origin.
-   */
+  /** Open one page of the project (repo / star / issues / releases). The body names a target instead of giving a URL, see `LINK_TARGETS`: a route that opens any address would be a launch-anything primitive for every page on this origin. Failure code bad-request. */
   "POST /about/open": async (api, req) => openLink(req.body?.target),
 
-
-  /**
-   * Mark this version's notes as delivered.
-   *
-   * Written by the panel when the layer closes with something in it, so a
-   * document that failed to parse never burns the announcement. No revision:
-   * the newest answer wins, and losing a write costs one announcement.
-   */
+  /** Mark the update notes of this version as delivered. The panel writes it when the sheet closes with the content, so a document that fails to parse does not burn the announcement. No revision check: the newest answer wins and a lost write costs one announcement. */
   "POST /release-notes/seen": async (api, req) => ({
     version: await writeNotesSeen(api.paths.notesSeen, req.body?.version),
   }),
 
-
-  /**
-   * Free what this plugin accumulated: in-memory answers, `.tmp` leftovers,
-   * half-finished component downloads.
-   *
-   * Never the quarantine, never DSH's own projection cache — see
-   * src/host/maintenance.js for what is excluded and why.
-   */
+  /** Drop what this plugin accumulated: cached answers in memory, `.tmp` leftovers, half-downloaded components. Never the quarantine area, never the projection caches DSH owns, see src/host/maintenance.js for the exclusions and why. */
   "POST /cache/clear": async (api) => clearCaches(api),
 
-
-  /**
-   * 清除数据 — delete every folder, tag, note, bin payload and setting this
-   * plugin owns. Irreversible, so the body has to carry the word `DELETE`; the
-   * gate is enforced here as well as in the panel (src/host/reset.js).
-   *
-   * The Electron component is not user data and is not touched: an install stays
-   * installed across a reset, exactly as it survives 清理缓存.
-   */
+  /** Erase the data: every folder, tag, note, trash payload and setting this plugin owns. Irreversible, so the body must carry the word `DELETE`; the panel and this side both gate it (src/host/reset.js). The Electron component is not user data and is left alone, so an install survives the reset the way it survives clearing the cache. Failure code bad-request. */
   "POST /data/reset": async (api, req) => resetData(api, { confirm: req.body?.confirm }),
 };

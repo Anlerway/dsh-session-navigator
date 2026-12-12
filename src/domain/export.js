@@ -1,50 +1,7 @@
 /**
- * dsh-session-navigator — export one session as a conversation.
- *
- * A session log is the *truth* but not a conversation: it is a JSONL stream of
- * events (turns, steps, tool calls, tool results, compaction markers, surface
- * replacements), and several of them carry chat content in different places.
- * Four things make this module non-trivial, and the first three were wrong in
- * the version that shipped 1.0.4:
- *
- *   1. **Message shape.** Chat content does not live on `event.data.content`.
- *      A `user/message` carries it in `data.content` (a block list), but an
- *      `assistant/message` carries it in `data.message.content`, and a
- *      `tool/result` in `data.message.content` too. Reading the wrong field
- *      exported every user turn and *zero* assistant turns — the whole agent
- *      half of the session was silently missing.
- *
- *   2. **Tool calls are their own events.** A step logs the assistant message
- *      (text / reasoning / tool-call blocks), then a `tool/call` event that
- *      repeats the call with its arguments, then a `tool/result` that carries
- *      the output. A tool call belongs to the turn that made it, so both the
- *      block and the event are folded into that turn — deduplicated by call id,
- *      because they describe the same call.
- *
- *   3. **Not every `user/message` is the user.** DSH injects its own context as
- *      user messages: runtime context, time context, skill catalogues, goal
- *      reminders, approval notices, tool-job lists. In one real log only 635 of
- *      2098 user messages were typed by a human. `data.source.kind` says which
- *      is which; everything that is not `user` is counted and left out, so the
- *      export reads as a conversation instead of as a context dump.
- *
- *   4. **Surface operations.** A replaced event is not deleted from the log; a
- *      later event masks it with `surfaceOp`, and the span it covers can be
- *      thousands of events long (DSH condenses a long session into a checkpoint
- *      and marks everything it condensed as replaced). Honouring that mask by
- *      dropping the span is the other way the export came back incomplete — one
- *      real session lost 5 of its 26 human messages and 900 of its 1393 tool
- *      calls that way. So the mask is *reported*, not applied: the span stays,
- *      a one-line note marks where the original record gives way to DSH's
- *      summary, and the checkpoint that replaced it is exported as a checkpoint.
- *
- * The rule that follows from all four: **nothing that was said is dropped.**
- * What is dropped is what nobody said — injected context, system prompts, tool
- * manifests — and every count of it is printed in the document header so the
- * reader can check the arithmetic instead of trusting it.
- *
- * Pure on the event array: the caller does the I/O, so this is directly
- * testable and the route layer stays a thin adapter.
+ * dsh-session-navigator — export one session as a conversation. Content sits on different fields
+ * per event type, tool calls appear both as a block and as an event, most `user/message`s are DSH's
+ * injected context, and a surface op masks a span without deleting it; nothing said is dropped.
  */
 
 /**
@@ -71,17 +28,10 @@ const CHECKPOINT_SOURCES = new Set(["compact-checkpoint"]);
 /**
  * Which seqs are still visible after every surface operation.
  *
- * DSH v4 logs write exactly one shape: `{op: "replace", startSeq, endSeq}`, an
- * inclusive range that is usually a single seq — the system prompt replacing its
- * previous version. Across 130 real logs (268,208 events) `replace` is the only
- * op that ever appears, which is why `hide` / `mask` / `delete` and the
- * `{kind, ranges, seqs}` spelling this function also accepted are gone: nothing
- * that exists writes them.
- *
- * A later op can mask an earlier one, so the result is simply the union. The
- * ranges are not trusted: `endSeq` is capped, because a log that says
- * `{startSeq: 1, endSeq: 1000000000}` would iterate a billion times on the
- * request thread and build a billion-entry Set.
+ * DSH v4 logs write exactly one shape — `{op: "replace", startSeq, endSeq}`, usually a single seq
+ * — and across 130 real logs it is the only op that ever appears. A later op can mask an earlier
+ * one, so the result is a union. Ranges are not trusted: `endSeq` is capped, because
+ * `{startSeq: 1, endSeq: 1000000000}` would otherwise iterate a billion times on the request thread.
  *
  * @param {any[]} events
  * @returns {Set<number>} seqs a later replace-style op overwrote
@@ -93,8 +43,7 @@ export function maskedSeqs(events) {
   const addRange = (from, to) => {
     const start = Number(from);
     if (!Number.isFinite(start)) return;
-    // A range that names only its start hides that one seq. Requiring both ends
-    // computed NaN and `continue`d, so the mask quietly did nothing.
+    // A range that names only its start hides that one seq (requiring both ends computed NaN).
     const last = Number.isFinite(Number(to)) ? Number(to) : start;
     if (last < start) return;
     const end = Math.min(last, start + MAX_MASKED_RANGE - 1);
@@ -104,8 +53,7 @@ export function maskedSeqs(events) {
   for (const event of events) {
     if (!event || typeof event !== "object") continue;
     const op = event.surfaceOp;
-    // The other 65,990 surface ops in those logs are the string "append", which
-    // appends and therefore masks nothing. Only `replace` objects hide a span.
+    // Every other surface op in those logs is the string "append", which masks nothing.
     if (op && typeof op === "object" && op.op === "replace") {
       addRange(op.startSeq, op.endSeq);
     }
@@ -113,17 +61,9 @@ export function maskedSeqs(events) {
   return masked;
 }
 
-/**
- * Seqs that compaction removed from the model's context.
- *
- * Reported, not applied: a pruned event is still part of what was said, and
- * hiding it is how an export ends up missing whole stretches of a long session.
- * The count goes into the export header so the reader knows the log had been
- * compacted.
- *
- * @param {any[]} events
- * @returns {Set<number>}
- */
+// Reported, not applied: a pruned event is still part of what was said, and hiding it is how an
+// export ends up missing whole stretches of a long session. The count goes into the export header.
+/** @param {any[]} events @returns {Set<number>} */
 function prunedSeqs(events) {
   /** @type {Set<number>} */
   const pruned = new Set();
@@ -164,27 +104,19 @@ export function blocksOf(content) {
     if (type === "text") text += String(block.text ?? "");
     else if (type === "reasoning") reasoning += String(block.text ?? "");
     else if (type === "tool-call") tools.push(block);
-    // Dropping everything else makes a message whose only blocks are images, tool
-    // results or a type this build does not know vanish from both formats entirely.
-    // Whatever the block can say in words is kept, and an image leaves a marker so
-    // the turn is still visibly there.
+    // Dropping everything else would make a message whose only blocks are images or tool results
+    // vanish from both formats; whatever a block can say in words is kept, and an image leaves a
+    // marker so the turn is visibly there.
     else if (typeof block.text === "string") text += block.text;
     else if (type === "image") text += "![图片]";
   }
   return { text, reasoning, tools };
 }
 
-/**
- * The content blocks of one message event.
- *
- * Two carriers, split by who wrote the event: the model's own messages keep
- * their blocks in `data.message.content` (`assistant/message`, `tool/result`,
- * `system/message`), while events DSH constructs — `user/message` and
- * `tool/ptc-dispatch` — put them straight on `data.content`.
- *
- * @param {any} data
- * @returns {any[]}
- */
+// Two carriers, split by who wrote the event: the model's own messages keep their blocks in
+// `data.message.content` (`assistant/message`, `tool/result`, `system/message`), while events DSH
+// constructs — `user/message`, `tool/ptc-dispatch` — put them straight on `data.content`.
+/** @param {any} data @returns {any[]} */
 function contentBlocksOf(data) {
   const content = data?.message?.content ?? data?.content ?? null;
   if (Array.isArray(content)) return content;
@@ -192,31 +124,17 @@ function contentBlocksOf(data) {
   return [];
 }
 
-/**
- * The wall-clock stamp of one event, in milliseconds.
- *
- * Every one of 268,208 real events stamps itself with `time`. The `at` fallback
- * this function used to carry was read by nothing but its own fixtures; the 120
- * events without a stamp are `session` headers, which never reach a turn.
- *
- * @param {any} event
- * @returns {number | null}
- */
+// Every one of 268,208 real events stamps itself with `time`; the 120 without a stamp are
+// `session` headers, which never reach a turn.
+/** @param {any} event @returns {number | null} */
 function atOf(event) {
   const time = event?.time;
   return Number.isFinite(time) ? Number(time) : null;
 }
 
-/**
- * A tool call's arguments, parsed when the log stored JSON.
- *
- * `tool/call.arguments` is always a JSON *string*; the block inside an assistant
- * message carries the same string. Keeping the raw text as well means a log that
- * holds malformed JSON still exports what it holds.
- *
- * @param {any} raw
- * @returns {{ raw: any, value: any }}
- */
+// `tool/call.arguments` is always a JSON *string*; keeping the raw text as well means a log that
+// holds malformed JSON still exports what it holds.
+/** @param {any} raw @returns {{ raw: any, value: any }} */
 function argumentsOf(raw) {
   if (typeof raw !== "string") return { raw, value: raw ?? null };
   try {
@@ -226,16 +144,9 @@ function argumentsOf(raw) {
   }
 }
 
-/**
- * A short human label for one tool call, taken from its arguments.
- *
- * A blocked list reading `工具调用 · ops_bash` forty times in a row says nothing
- * about what the agent was doing; the command or path does.
- *
- * @param {any} args
- * @param {number} [limit]
- * @returns {string}
- */
+// A blocked list reading the tool-call label forty times in a row says nothing about what the agent was
+// doing; the command or path does.
+/** @param {any} args @param {number} [limit] @returns {string} */
 function toolHint(args, limit = 72) {
   const value = args && typeof args === "object" ? args : null;
   if (!value) return "";
@@ -249,11 +160,7 @@ function toolHint(args, limit = 72) {
   return "";
 }
 
-/**
- * @param {string} text
- * @param {number} limit
- * @returns {string}
- */
+/** @param {string} text @param {number} limit @returns {string} */
 function clip(text, limit) {
   const flat = String(text).replace(/\s+/g, " ").trim();
   const points = Array.from(flat);
@@ -261,23 +168,15 @@ function clip(text, limit) {
   return points.length <= limit ? flat : `${points.slice(0, limit).join("")}…`;
 }
 
-/**
- * @param {string} role
- * @param {number | null} at
- * @param {number | null} seq
- * @returns {any}
- */
+/** @param {string} role @param {number | null} at @param {number | null} seq @returns {any} */
 function blankTurn(role, at, seq) {
   return { role, at, seq, text: "", reasoning: "", images: 0, parts: [], tools: [] };
 }
 
 /**
- * Turn the event stream into the conversation, with the counters that let the
- * export say what it left out.
- *
- * Consecutive assistant messages belong to one turn: a step that only calls a
- * tool has no words of its own, and cutting a turn at every step turned one
- * answer into a dozen empty headers. A turn ends at the next user message.
+ * Turn the event stream into the conversation, with the counters that let the export say what it
+ * left out. Consecutive assistant messages belong to one turn: a step that only calls a tool has no
+ * words of its own, and cutting a turn at every step turned one answer into a dozen empty headers.
  *
  * @param {any[]} events
  * @returns {{
@@ -290,8 +189,8 @@ function blankTurn(role, at, seq) {
  */
 export function collectTurns(events) {
   const masked = maskedSeqs(events);
-  // Reported only: `masked` filters nothing out (see the module
-  // comment) — it just marks where to write the "replaced by a summary" note.
+  // Reported only: `masked` filters nothing out (see the module comment) — it marks where to write
+  // the "replaced by a summary" note.
   const pruned = prunedSeqs(events);
   /** @type {any[]} */
   const turns = [];
@@ -321,8 +220,8 @@ export function collectTurns(events) {
     turn.parts.push({ kind: "text", text: value });
   };
   const addTool = (turn, source) => {
-    // A `tool/call` event names the call `callId`; the same call as a block
-    // inside an assistant message names it `id`. No log uses a third spelling.
+    // A `tool/call` event names the call `callId`; the same call as a block inside an assistant
+    // message names it `id`. No log uses a third spelling.
     const callId = source?.callId ?? source?.id ?? null;
     if (typeof callId === "string" && callId !== "" && byCallId.has(callId)) return byCallId.get(callId);
     const args = argumentsOf(source?.arguments ?? null);
@@ -344,11 +243,9 @@ export function collectTurns(events) {
   for (const event of events) {
     if (!event || typeof event !== "object") continue;
     const seq = Number.isFinite(event.seq) ? Number(event.seq) : null;
-    // A replaced event was condensed into a later checkpoint; it was not
-    // deleted, and it is still part of what was said. It stays in the export,
-    // behind one note that marks where the original record gives way to DSH's
-    // compression of it — dropping it is how an export of a long session came
-    // back with two thirds of its conversation missing.
+    // A replaced event was condensed into a later checkpoint; it was not deleted, and it is still
+    // part of what was said, so it stays behind one note that marks where the original record
+    // gives way to DSH's compression of it.
     if (seq !== null && masked.has(seq)) {
       replaced += 1;
       if (!inReplaced) {
@@ -369,9 +266,8 @@ export function collectTurns(events) {
 
     if (type === "user/message") {
       const kind = typeof data.source?.kind === "string" ? data.source.kind : "";
-      // A checkpoint is DSH's own condensation of everything before it. Machine
-      // written, but it is the only remaining record of that span in the
-      // model's context, so it is exported and labelled as what it is.
+      // A checkpoint is DSH's own condensation of everything before it: machine written, but the
+      // only remaining record of that span in the model's context, so it is exported and labelled.
       if (CHECKPOINT_SOURCES.has(kind)) {
         const turn = blankTurn("checkpoint", at, seq);
         const text = blocksOf(contentBlocksOf(data)).text;
@@ -381,9 +277,8 @@ export function collectTurns(events) {
         checkpoints += 1;
         continue;
       }
-      // No `source` at all means an older log, where every user message was the
-      // user. Everything else that is not `user` is DSH talking to itself:
-      // runtime context, timestamps, skill catalogues, approval notices.
+      // No `source` at all means an older log, where every user message was the user. Anything else
+      // that is not `user` is DSH talking to itself: runtime context, timestamps, skill catalogues.
       if (kind !== "" && kind !== HUMAN_SOURCE) {
         omitted.context += 1;
         contextKinds.set(kind, (contextKinds.get(kind) ?? 0) + 1);
@@ -413,8 +308,8 @@ export function collectTurns(events) {
       continue;
     }
 
-    // The same call, once as a block (above) and once as its own event: the
-    // event is where a build that streams blocks leaves the final arguments.
+    // The same call, once as a block (above) and once as its own event: the event is where a build
+    // that streams blocks leaves the final arguments.
     if (type === "tool/call") {
       addTool(assistantTurn(at, seq), data);
       continue;
@@ -429,8 +324,8 @@ export function collectTurns(events) {
         entry.result = result;
         entry.isError = data.message?.isError === true;
       } else if (result.trim() !== "") {
-        // A result whose call was pruned away or written by another build: keep
-        // the output on a turn of its own rather than dropping real content.
+        // A result whose call was pruned away or written by another build: keep the output on a
+        // turn of its own rather than dropping real content.
         const turn = assistantTurn(at, seq);
         turn.parts.push({ kind: "tool", callId: null, name: "(未知工具)", raw: null, args: null, result, isError: data.message?.isError === true });
         turn.tools.push(turn.parts[turn.parts.length - 1]);
@@ -464,10 +359,7 @@ export function turnsOf(events) {
   return collectTurns(events).turns;
 }
 
-/**
- * @param {any} value
- * @returns {string}
- */
+/** @param {any} value @returns {string} */
 function stamp(value) {
   if (!Number.isFinite(value) || value <= 0) return "";
   const date = new Date(value);
@@ -475,19 +367,9 @@ function stamp(value) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/**
- * The facts a reader needs in order to trust the rest of the document.
- *
- * An export that silently drops 1400 injected context messages looks identical
- * to one that lost them to a bug; saying the count out loud is what makes the
- * difference checkable.
- *
- * @param {{ system: number, developer: number, context: number, contextKinds: [string, number][], orphanResults: number }} omitted
- * @param {number} compacted
- * @param {number} replaced
- * @param {number} checkpoints
- * @returns {string[]}
- */
+// An export that silently drops 1400 injected context messages looks identical to one that lost
+// them to a bug; saying the counts out loud is what makes the difference checkable.
+/** @param {{ system: number, developer: number, context: number, contextKinds: [string, number][], orphanResults: number }} omitted @param {number} compacted @param {number} replaced @param {number} checkpoints @returns {string[]} */
 function omissionFacts(omitted, compacted, replaced, checkpoints) {
   const facts = [];
   if (omitted.context > 0) {
@@ -506,13 +388,9 @@ function omissionFacts(omitted, compacted, replaced, checkpoints) {
 }
 
 /**
- * Render a session as Markdown.
- *
- * The title is a heading, every turn a labelled section, and tool calls become
- * collapsible detail blocks so a long agentic session stays readable. Tool
- * output is kept, cut at `toolResultLimit` characters per result: a real session
- * holds megabytes of command output, and a Markdown file nobody can scroll is
- * not an export. The JSONL format keeps it whole.
+ * Render a session as Markdown: the title a heading, every turn a labelled section, tool calls
+ * collapsible detail blocks. Tool output is cut at `toolResultLimit` characters per result — a real
+ * session holds megabytes of command output, and a file nobody can scroll is not an export.
  *
  * @param {{ header: any, events: any[] }} artifact
  * @param {{ title?: string } & ExportOptions} options
@@ -599,11 +477,9 @@ export function toMarkdown(artifact, options) {
 }
 
 /**
- * Render a session as JSONL: one turn per line, plus a header line.
- *
- * This is not the raw log — it is the *conversation*, which is what a JSONL user
- * wants to re-ingest. Every tool call keeps its full arguments and its full
- * output here: this format exists to be complete, not to be scrolled by eye.
+ * Render a session as JSONL: one turn per line, plus a header line. This is not the raw log — it is
+ * the *conversation*, which is what a JSONL consumer wants to re-ingest, with every tool call's full
+ * arguments and full output kept.
  *
  * @param {{ header: any, events: any[] }} artifact
  * @param {ExportOptions} [options]
@@ -627,8 +503,8 @@ export function toJsonl(artifact, options) {
     }),
   ];
   for (const turn of turns) {
-    // The replaced-span note is a reading aid for the Markdown file; a JSONL
-    // consumer wants messages, and the counts above already tell it the story.
+    // The replaced-span note is a reading aid for the Markdown file; a JSONL consumer wants
+    // messages, and the counts above already tell it the story.
     if (turn.role === "note") continue;
     lines.push(
       JSON.stringify({
@@ -666,9 +542,8 @@ export function exportFileName(header, title, format) {
     .replace(/[\\/:*?"<>|\r\n]+/g, "-")
     .replace(/\s+/g, " ")
     .trim();
-  // Truncate by code point, not by UTF-16 unit: `.slice(0, 80)` cut an emoji in
-  // half and left a lone surrogate, which `encodeURIComponent` in the download
-  // route then rejected as `URIError: URI malformed` — the export became a 500.
+  // Truncate by code point, not by UTF-16 unit: `.slice(0, 80)` cut an emoji in half and left a
+  // lone surrogate, which the download route's `encodeURIComponent` rejected as a 500.
   const base = Array.from(cleaned).slice(0, 80).join("") || "session";
   return `${base}.${format === "jsonl" ? "jsonl" : "md"}`;
 }

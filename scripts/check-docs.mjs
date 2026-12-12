@@ -1,27 +1,8 @@
 #!/usr/bin/env node
 /**
- * check-docs.mjs — documentation must not cite line numbers.
- *
- * Prose that says "see src/index.js:2184" is wrong the moment anybody inserts a
- * line above it, and nothing catches that: the reader finds a plausible-looking
- * function and trusts it. Symbol references ("src/index.js 的 handle()") survive
- * every refactor that renames nothing, so the fix is to name the symbol, not the
- * offset.
- *
- * The gate is deliberately narrow. It flags a path immediately followed by a
- * line number, and the parentheses that only carry a bare line number
- * ("（:122-123）", "、:532"); everything else is left to review. --fix rewrites
- * what it can do mechanically — it never invents a symbol name, so a reference
- * that only makes sense with its line number still needs a human sentence.
- *
- * A number in prose drifts the same way. "七十二个测试文件" outlives the
- * seventy-sixth test, and nobody re-reads the sentence when they add one. The
- * quantities below are read out of the repository itself — the test directory,
- * the fragment manifest, ROUTES, ERROR_CODES, LANGS — so a sentence and the
- * tree cannot disagree; --fix rewrites the number in the style it was written
- * (digits stay digits, 汉字 stays 汉字).
- *
- * Usage: node scripts/check-docs.mjs [--fix]
+ * Docs may not carry line numbers: "see src/index.js:2184" goes wrong the moment someone inserts a line and nobody
+ * notices, while a symbol reference survives a rename. Counts drift too, so each one is read from the repository itself
+ * (test directory, fragment manifest, ROUTES, ERROR_CODES); only path+number and number-only parens are caught.
  */
 
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -29,17 +10,14 @@ import { dirname, join, relative } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-/** Repository root — scripts/ is always one level below it. */
+/** The repository root: scripts/ always sits one level below it. */
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
-/** Files checked in every repository, plus every docs/*.md found on disk. */
+/** Files checked in every repository, plus every docs/*.md on disk. */
 const ROOT_FILES = ["README.md", "README.en.md"];
 
-/**
- * The counts a document is allowed to cite, each read from the thing it counts.
- * Importing the modules rather than grepping them keeps the gate honest when a
- * table grows: the number in the sentence follows the table, not the other way.
- */
+/** Counts docs may quote, each read from the thing it counts. Importing the module beats grepping it: the gate stays
+ * honest as the tables grow, because the sentence follows the table, not the other way round. */
 const { ROUTES } = await import(pathToFileURL(join(ROOT, "src", "index.js")).href);
 const { ERROR_CODES } = await import(pathToFileURL(join(ROOT, "src", "errors.js")).href);
 
@@ -51,11 +29,8 @@ const fragmentCount = () =>
 const testFileCount = () =>
   readdirSync(join(ROOT, "test")).filter((name) => name.endsWith(".test.mjs")).length;
 
-/**
- * One sentence shape plus the number it must carry. The first capture group is
- * the numeral and nothing else, so the fixer can swap it and keep the words
- * around it exactly as the author wrote them.
- */
+/** One phrasing plus the count it must carry. Capture group 1 is the numeral alone, so a rewrite replaces just it and
+ * leaves the author's wording around it. */
 const QUANTITIES = [
   {
     pattern: /(\d+|[零一二三四五六七八九十百]+)(\s*个\s*)测试文件/g,
@@ -68,13 +43,13 @@ const QUANTITIES = [
     name: "fragments",
   },
   {
-    // "83 条 HTTP 路由"; bare "九条路由不写信封" counts a subset and stays out.
+    // "83 HTTP routes"; a bare "nine routes skip the envelope" counts a subset and stays out.
     pattern: /(\d+|[零一二三四五六七八九十百]+)(\s*条\s*HTTP\s*)路由/g,
     count: () => Object.keys(ROUTES).length,
     name: "routes",
   },
   {
-    // "83 条路由的键" writes the same total the other way round.
+    // "the keys of 83 routes" writes the same total the other way round.
     pattern: /(\d+|[零一二三四五六七八九十百]+)(\s*条\s*)路由的键/g,
     count: () => Object.keys(ROUTES).length,
     name: "routes",
@@ -86,16 +61,12 @@ const QUANTITIES = [
   },
 ];
 
-/** Digits and place values of the numerals that turn up in prose. */
+/** The Han numerals prose uses: digits and place values. */
 const HAN_DIGITS = { 零: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const HAN_UNITS = { 百: 100, 十: 10 };
 
-/**
- * Read a numeral: "83" and "八十三" are the same claim.
- *
- * @param {string} text the numeral as written
- * @returns {number} its value, or NaN when the text is not a numeral
- */
+/** Read a numeral: "83" and the Han spelling are the same assertion. @param {string} text the numeral as written
+ * @returns {number} its value, or NaN when the text is not a numeral */
 function numeralValue(text) {
   if (/^\d+$/.test(text)) return Number(text);
   let total = 0;
@@ -110,13 +81,9 @@ function numeralValue(text) {
   return total + pending;
 }
 
-/**
- * Write a numeral the way the sentence already writes them.
- *
- * @param {number} value the true count
+/** Write the number the way the sentence already writes it. @param {number} value the true count
  * @param {string} like the numeral being replaced
- * @returns {string} digits for a digit numeral, 汉字 for a 汉字 one
- */
+ * @returns {string} digits for a digit numeral, Han digits for a Han one */
 function numeralText(value, like) {
   if (/^\d+$/.test(like) || value >= 100) return String(value);
   const digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
@@ -126,13 +93,8 @@ function numeralText(value, like) {
   return value % 10 === 0 ? tens : tens + digits[value % 10];
 }
 
-/**
- * Collect every drifted quantity on one line.
- *
- * @param {string} line source line
- * @param {{name: string, written: string, actual: number}[]} found receiver
- * @returns {void}
- */
+/** Collect every drifted count on one line. @param {string} line source line
+ * @param {{name: string, written: string, actual: number}[]} found receiver @returns {void} */
 function quantityHits(line, found) {
   for (const rule of QUANTITIES) {
     for (const match of line.matchAll(rule.pattern)) {
@@ -144,12 +106,8 @@ function quantityHits(line, found) {
   }
 }
 
-/**
- * Rewrite every drifted quantity on one line.
- *
- * @param {string} line source line
- * @returns {string} the corrected line, or the same string when it was right
- */
+/** Rewrite every drifted count on one line. @param {string} line source line
+ * @returns {string} the corrected line, or the same string when it was right */
 function fixQuantities(line) {
   let fixed = line;
   for (const rule of QUANTITIES) {
@@ -165,48 +123,30 @@ function fixQuantities(line) {
 /** Source extensions a path reference may point at. */
 const EXTENSIONS = "js|mjs|cjs|ts|tsx|jsx|json|css|scss|md|ya?ml|html|sh";
 
-/**
- * A path with a line suffix: src/index.js:2184, lib/client.js:6975-7100,
- * assets/detached/shim.js:1-25. Group 1 is the bare path.
- */
+/** A path with a line-number suffix (src/index.js:2184, lib/client.js:6975-7100); group 1 is the bare path. */
 const PATH_WITH_LINE = new RegExp(
   "((?:[A-Za-z0-9_@.~-]+/)*[A-Za-z0-9_@.~-]+" + "\\.(?:" + EXTENSIONS + ")):(\\d+)(?:[-–]\\d+)?",
   "g",
 );
 
-/**
- * A bare line number where a path was given once already: "、:532".
- * Group 0 covers the leading separator so the fix can drop both.
- */
+/** A bare line number after the path was already given; match 0 carries the leading separator, so both go out together. */
 const LIST_CONTINUATION = /、\s*:(?:\d+)(?:[-–]\d+)?/g;
 
-/**
- * The same continuation wrapped in backticks: "（`src/component/manager.js`、`:532`）".
- * The backticks are markdown, not part of the reference, so the fix drops both.
- */
+/** The same continuation inside backticks ("(`src/component/manager.js`, `:532`)"); the backticks are markdown, not part
+ * of the reference, and go out with it. */
 const BACKTICK_CONTINUATION = /、\s*`\s*:(?:\d+)(?:[-–]\d+)?\s*`/g;
 
-/**
- * A parenthetical that carries nothing but a line number: "（:122-123）",
- * "( :250 附近 )". The trailing word is the author admitting the number is a
- * guess, so it goes with the number.
- */
+/** Parentheses holding nothing but a line number ("(:122-123)", "( :250 nearby)"): the trailing word is the author
+ * admitting a guess and goes out with the digits. */
 const BARE_REF = /[（(]\s*`?\s*:(?:\d+)(?:[-–]\d+)?(?:\s*(?:附近|起|一带))?\s*`?\s*[)）]/g;
 
-/** Space that punctuation does not want. */
+/** The space that should not precede punctuation. */
 const SPACE_BEFORE_PUNCTUATION = / +([，。；：、）])/g;
-/**
- * Trailing whitespace is only trimmed on a line the fixer already touched: it
- * would otherwise reflow fenced code, where runs of spaces are column
- * alignment, and markdown hard breaks, where two trailing spaces are markup.
- */
+/** Trailing whitespace is trimmed only on lines the rewrite touched: elsewhere that would wash out alignment spaces in
+ * fenced code and markdown's two-space hard break. */
 const TRAILING_SPACE = /[ \t]+$/;
 
-/**
- * List the documents to check, repository-root files first.
- *
- * @returns {string[]} absolute paths
- */
+/** List the docs to check, repository root first. @returns {string[]} absolute paths */
 function documents() {
   const files = ROOT_FILES.map((name) => join(ROOT, name));
   const docs = join(ROOT, "docs");
@@ -222,15 +162,11 @@ function documents() {
   return files;
 }
 
-/** @returns {string} one line of context for the report, trimmed. */
+/** @returns {string} one trimmed line of context for the report. */
 const excerpt = (line) => line.trim().slice(0, 120);
 
-/**
- * Find every line-number reference on one line.
- *
- * @param {string} line source line
- * @returns {boolean} whether the line carries one
- */
+/** Find every line-number reference on one line. @param {string} line source line
+ * @returns {boolean} whether the line carries one */
 function hasReference(line) {
   PATH_WITH_LINE.lastIndex = 0;
   LIST_CONTINUATION.lastIndex = 0;
@@ -244,12 +180,8 @@ function hasReference(line) {
   );
 }
 
-/**
- * Drop the mechanical line references from one line.
- *
- * @param {string} line source line
- * @returns {string} the line with paths intact and line numbers gone
- */
+/** Delete the mechanical line-number references from one line. @param {string} line source line
+ * @returns {string} the line with paths intact and line numbers gone */
 function stripReferences(line) {
   const fixed = line
     .replace(BACKTICK_CONTINUATION, "")
@@ -260,11 +192,7 @@ function stripReferences(line) {
   return fixed.replace(SPACE_BEFORE_PUNCTUATION, "$1").replace(TRAILING_SPACE, "");
 }
 
-/**
- * Entry point.
- *
- * @returns {number} process exit code
- */
+/** Entry point. @returns {number} process exit code */
 function main() {
   const args = process.argv.slice(2);
   const unknown = args.filter((arg) => arg !== "--fix" && arg !== "--help" && arg !== "-h");
@@ -357,12 +285,9 @@ function main() {
 
 export { fixQuantities, numeralText, numeralValue, quantityHits };
 
-/**
- * Counts the gate compares against, for a caller that wants to build a line
- * that is right today. Nothing in the gate depends on this shape.
- *
- * @returns {{testFiles: number, fragments: number, routes: number, codes: number}}
- */
+/** The counts the gate compares against, for callers that want to fake a line that is true today; the gate itself does
+ * not depend on this shape.
+ * @returns {{testFiles: number, fragments: number, routes: number, codes: number}} */
 export function counts() {
   return {
     testFiles: testFileCount(),
@@ -372,8 +297,7 @@ export function counts() {
   };
 }
 
-// Only a direct `node scripts/check-docs.mjs` runs the gate: a test imports
-// the helpers above and must not have the repository checked under it.
+// The gate only runs when the script is invoked directly: tests import the helpers above and must not audit the repo.
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   process.exitCode = main();
 }

@@ -1,14 +1,7 @@
 /**
- * Tests for the sessions manifest.
- *
- *   node --test test/manifest.test.mjs
- *
- * The manifest exists to answer what the last process already worked out, so
- * every test here asks the same question in a different way: *did this start
- * open the file?* The strongest available answer is to make the stored answer
- * disagree with the file on disk — a header that claims another cwd, facts that
- * claim another title — and see which one the reader returns. Nothing else
- * distinguishes "reused" from "re-read and happened to agree".
+ * The sessions manifest, which answers what the last process already worked out. Every test asks
+ * the same question: *did this start open the file?* — answered by making the stored value
+ * disagree with the disk (another cwd, another title) and seeing which one the reader returns.
  */
 
 import test from "node:test";
@@ -23,13 +16,7 @@ import { PROJCACHE_VERSION, clearProjcacheCache, projcacheDir, readProjcache } f
 import { readManifest, sameVersion, writeManifest } from "../src/sources/manifest.js";
 import { createReader } from "../src/sources/reader.js";
 
-/**
- * Write a session log whose first frame is a header line.
- *
- * @param {string} dshHome
- * @param {string} id
- * @param {{ cwd?: string }} [fields]
- */
+/** Write a session log whose first frame is a header line. */
 async function writeSession(dshHome, id, fields = {}) {
   const dir = join(dshHome, "sessions", "proj", id);
   await mkdir(dir, { recursive: true });
@@ -50,12 +37,7 @@ async function statOf(path) {
   return stat(path);
 }
 
-/**
- * Whether a path exists. The manifest tests ask "has anything been written
- * yet?", which a rejected stat answers without a flag.
- *
- * @param {string} path
- */
+/** Whether a path exists: the manifest tests ask "has anything been written yet?", which a rejected stat answers without a flag. */
 async function exists(path) {
   try {
     await stat(path);
@@ -358,8 +340,8 @@ test("a forgotten mirror is not written back", async () => {
     await reader.flushManifest();
     assert.equal(await exists(manifestPath), true);
 
-    // 清理缓存 deletes the file; the mirror has to let go, or the quiet window
-    // and the flush on the way out put it straight back.
+    // Clear cache deletes the file; the mirror has to let go, or the quiet window and the
+    // flush on the way out put it straight back.
     await rm(manifestPath);
     reader.forgetManifest();
     await delay(120);

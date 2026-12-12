@@ -1,4 +1,4 @@
-// 路由组 summaries（8 条）
+// routes group summaries (8 routes)
 import { addLibraryTag, isAnnotationId, patchAnnotation, tagVocabulary } from "../domain/annotations.js";
 import { normalizeSettings } from "../domain/settings.js";
 import { mergeNote, normalizeSummaries, pendingBreakdown, pickTags } from "../domain/summaries.js";
@@ -9,18 +9,7 @@ import { requireEnum } from "../validate.js";
 
 export const summariesRoutes = {
 
-
-  /**
-   * AI 字段: what is stored, what it cost, and which rows still
-   * need one.
-   *
-   * `pending` is computed here rather than in the client so 一键补齐 and the
-   * settings page's count can never disagree: there is one definition of
-   * "还缺字段" (domain/summaries.js › pendingBreakdown) and it runs on the rows
-   * the panel is already showing. It only looks at the description and the tags
-   * — a session that was renamed by hand is still pending, because a
-   * name is not a summary.
-   */
+  /** AI fields: what is stored, what was spent, which rows are still missing. `pending` is computed on the server so that fill-all and the settings counter can never disagree: [missing field] has exactly one definition (domain/summaries.js > pendingBreakdown), and it looks only at description and tags, so a session renamed by hand still counts as pending - the name is not a summary. */
   "GET /summaries": async (api) => {
     const [document, snapshot, settings] = await Promise.all([
       api.documents.summaries.read(),
@@ -34,60 +23,29 @@ export const summariesRoutes = {
       spend: summaries.spend,
       pending: pendingBreakdown(snapshot.sessions, summaries, choice.fields).ids,
       revision: document.revision,
-      // Echoed so the settings page can show the route that will actually be
-      // used, which is not the stored one when that model has left the profile.
+      // Echo the route that would actually be used: the stored model differs from it once that model leaves the profile.
       choice,
     };
   },
 
-
-  /**
-   * The models this profile can summarize with, with their reasoning efforts.
-   *
-   * `?refresh=1` drops the minute-long cache — the settings page's 刷新 button,
-   * for the case where the user just added a provider in another tab.
-   */
+  /** The summary models this profile can use, with their reasoning efforts. `?refresh=1` drops the one-minute cache, which is the refresh button of the settings page, for when a provider was just added in another tab. */
   "GET /summarize/catalog": async (api, _req, _res, query) => {
-    // The cache is only dropped when the caller says the world changed (a
-    // provider added in another tab); a plain page load reuses it.
+    // Drop the cache only when the caller says the world changed; a plain page load reuses it.
     if (query?.get("refresh") === "1") api.summarizer.refresh();
     return api.summarizer.catalog(query?.get("refresh") === "1");
   },
 
-
-  /**
-   * Progress, for the polling the settings page and the status bar do.
-   *
-   * A GET with no side effect: the panel polls it once a second while a batch
-   * runs, and stops when `running` is false. The spend ledger rides along so the
-   * running total climbs visibly during a batch instead of appearing at the end.
-   */
+  /** Progress, for the settings page and the status bar to poll. The GET has no side effects: during a batch the panel polls once a second and stops as soon as `running` is false. The spend ledger comes along, which is what makes the total visibly climb during a batch. */
   "GET /summarize/state": async (api) => api.summarizer.state(),
 
-
-  /**
-   * Queue one or more sessions for summarization.
-   *
-   * Body: `{ ids: string[], titles?: Record<string,string>, lang?: "zh"|"en" }`.
-   * The titles are whatever the panel calls those rows today (a DSH title or a
-   * user rename); they are used for the progress line and passed to the prompt
-   * as the session title, so a summary names the session the way the list does.
-   */
+  /** Queue one or more sessions for summarization. Body: `{ ids, titles?, lang? }`; titles are the names the panel shows for those rows today (DSH title or user rename), used in progress lines and passed into the prompt as the session title so a summary calls it what the list calls it. */
   "POST /summarize": async (api, req) => {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     const ids = Array.isArray(body.ids) ? body.ids : [];
     return api.summarizer.start(ids, { titles: body.titles, lang: body.lang });
   },
 
-
-  /**
-   * 一键补齐还缺的字段: the pending set, then the same queue.
-   *
-   * Refused with `nothing-pending` when every session already has both halves
-   * the sweep checks, so the button can say so instead of starting a run that
-   * immediately finishes. `skipped` reports how many rows were already done, so
-   * the settings page can say 还有 N 个会话没做 instead of just N.
-   */
+  /** Fill in the fields that are still missing: compute the pending set, then use the same queue. When everything is complete it is refused with `nothing-pending`, so the button can say that instead of starting a run that ends immediately. `skipped` reports how many were already done. Failure code nothing-pending. */
   "POST /summarize/pending": async (api, req) => {
     const body = req.body && typeof req.body === "object" ? req.body : {};
     const [document, snapshot, settings] = await Promise.all([
@@ -105,12 +63,10 @@ export const summariesRoutes = {
     return { ...state, candidates: breakdown.total, skipped: breakdown.skipped };
   },
 
-
-  /** Stop after the call in flight; what completed stays on disk. */
+  /** Stop after the call in flight; what is already finished stays on disk. */
   "POST /summarize/cancel": async (api) => api.summarizer.cancel(),
 
-
-  /** Forget one stored field set (the next run makes a new one). */
+  /** Forget a set of stored fields (the next run regenerates them). Failure code bad-request. */
   "DELETE /summaries/:id": async (api, req) => {
     const sessionId = String(req.params.id ?? "");
     if (!isAnnotationId(sessionId)) throw badRequest("session id is not a valid id");
@@ -122,37 +78,11 @@ export const summariesRoutes = {
     return { sessionId, revision: document.revision };
   },
 
-
-  /**
-   * Take one generated field over.
-   *
-   * Nothing the model writes is applied on its own: a generated title becomes
-   * the session's name only when this route is called, and generated tags land
-   * in the user's own tag list only here. Writing them at generation time would
-   * let a twenty-session batch rename a library nobody has read yet — and an
-   * applied title is also DSH's own `session/title` event, which supersedes
-   * automatic titling, so it has to be the user's decision.
-   *
-   * Body: `{ field: "title" | "tags" }`.
-   */
-  /**
-   * Take one generated field over.
-   *
-   * Three fields, three meanings, all of them one click and none of them
-   * automatic:
-   *
-   * - `title` renames the session through DSH's own rename event.
-   * - `description` is appended to the note the user wrote, never replacing it:
-   *   the note is their words, the description is an addition.
-   * - `tags` merges only the tags the user ticked (`body.tags`), and adds those
-   *   tags to the library so the next run recognises them as existing.
-   */
+  /** Adopt one generated field. Three fields, three meanings, and every one of them is a click by the user: `title` goes through the DSH rename event; `description` is appended after the notes the user wrote and never replaces them; `tags` only merges the ones the user checked and adds them to the tag library. Writing at generation time would turn a batch over twenty sessions into a library nobody reviewed. Body: `{ field, tags? }`. Failure codes bad-request, session/not-found, nothing-to-apply. */
   "POST /summaries/:id/apply": async (api, req) => {
     const sessionId = String(req.params.id ?? "");
     if (!isAnnotationId(sessionId)) throw badRequest("session id is not a valid id");
-    // A name and a tag list belong to a session; a subagent is a part of its
-    // parent's run, so the parent is the thing that carries them (the same rule
-    // the rename and annotation routes follow).
+    // Names and tags belong to a session; a subagent is part of the run of its parent and is carried by it (the same rule as the rename and annotation routes).
     await assertStandalone(api, sessionId);
     const field = requireEnum(String(req.body?.field ?? ""), ["title", "description", "tags"], "field", {
       message: "field must be title, description or tags",
@@ -190,8 +120,7 @@ export const summariesRoutes = {
         applied: document.sessions[sessionId]?.applied ?? null,
       };
     }
-    // A selection that names nothing stored is a refusal, not "everything": a
-    // stale tick from a regenerated record must not silently merge all of it.
+    // When none of the selected items exist that is a refusal, not [everything]: a stale tick on a record must not quietly merge in everything again after a regeneration.
     const picked = pickTags(entry.tags, req.body?.tags);
     if (picked.length === 0) throw codedError("nothing-to-apply", "没有勾选要合并的标签");
     const annotations = await api.documents.annotations.mutate((draft) => {
@@ -199,8 +128,7 @@ export const summariesRoutes = {
       const tags = [];
       for (const tag of [...current, ...picked]) if (!tags.includes(tag)) tags.push(tag);
       patchAnnotation(draft, sessionId, { tags }, Date.now());
-      // The library is the vocabulary the next run is shown: a tag the user just
-      // accepted belongs in it, or the model will invent it again next time.
+      // The tag library is the vocabulary the next run sees: a tag the user just accepted has to go in, or the model will invent it again next time.
       for (const tag of picked) draft.tags = addLibraryTag(draft.tags, tag);
     });
     const document = await api.documents.summaries.mutate((draft) => {

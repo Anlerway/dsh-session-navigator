@@ -1,25 +1,10 @@
 /**
- * dsh-session-navigator — the live theme, as a tiny shared store.
- *
- * The floating panel runs inside the DSH document, so `getComputedStyle` on its
- * own shell resolves every `--dsw-alias-*` token to the theme's current value.
- * The detached window is another document in another process: it runs the same
- * UI, but DSH's stylesheet is not there, so those tokens would fall back to the
- * panel's own defaults.
- *
- * This store is the hand-off. The panel reports what it sees, and the window
- * asks for it, so switching DSH to a light theme or installing a theme plugin
- * repaints the window too.
- *
- * Only the tokens the stylesheet actually uses are accepted, and only as
- * strings: the value ends up inside a CSS custom property, so an unbounded map
- * from the network would be a style-injection channel.
+ * The panel runs in the DSH document, so `getComputedStyle` resolves every
+ * `--dsw-alias-*`; the detached window has no such stylesheet. The panel reports
+ * its tokens here, the window asks for them, and only whitelisted strings pass.
  */
 
-/**
- * Tokens the detached window's stylesheet consumes. `--se-*` is the window's own
- * bridge, `--dsw-alias-*` is DSH's palette.
- */
+/** Tokens the detached window's stylesheet consumes; `--dsw-alias-*` is DSH's palette. */
 export const THEME_TOKENS = Object.freeze([
   "--dsw-alias-bg-layer-1",
   "--dsw-alias-bg-layer-2",
@@ -41,11 +26,8 @@ export const THEME_TOKENS = Object.freeze([
 const VALUE_MAX = 160;
 
 /**
- * Reject anything that could break out of a declaration.
- *
- * A value is written as `root.style.setProperty(name, value)`, so a `;` or a
- * `}` cannot escape on its own — but a URL or an `expression()` still can, and
- * neither belongs in a palette token.
+ * Reject anything that could break out of a declaration: written through
+ * `style.setProperty`, `;`/`}` do not escape, but `url()` and `expression()` can.
  *
  * @param {string} value
  * @returns {boolean}
@@ -69,10 +51,8 @@ export function createThemeStore(options = {}) {
 
   return {
     /**
-     * Record what the panel reports.
-     *
-     * @param {{ mode?: string, tokens?: Record<string, string> }} input
-     * @returns {{ mode: string, tokens: Record<string, string>, at: number }}
+     * Record what the panel reports; only whitelisted, safe string tokens survive.
+     * @param {{ mode?: string, tokens?: Record<string, string> }} input @returns {{ mode: string, tokens: Record<string, string>, at: number }}
      */
     record(input) {
       const mode = input?.mode === "light" ? "light" : "dark";
@@ -87,10 +67,7 @@ export function createThemeStore(options = {}) {
       return current;
     },
 
-    /**
-     * The last reported palette, or `null` when the panel has never reported one
-     * (the window then keeps its own fallbacks).
-     */
+    /** The last palette, or `null` before the panel ever reported one. */
     snapshot() {
       return current;
     },

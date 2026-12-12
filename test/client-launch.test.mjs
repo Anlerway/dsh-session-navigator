@@ -1,27 +1,7 @@
 /**
- * The two entry points, exercised against stub host surfaces.
- *
- * Two things are pinned here, both of which broke in the field rather than in a
- * unit test:
- *
- *   1. 更多设置… must reach DSH's own settings window through a route that does
- *      not depend on the onboarding roster being mounted. The test drives the
- *      real `openNativeSettings` against a stub command registry and asserts the
- *      product command `settings.open` is what gets invoked, with the same
- *      context a native menu would pass.
- *   2. 默认打开方式 must decide where a launch lands, and a 独立弹窗 that cannot
- *      open must fall back to 浮窗 *and say so* instead of doing nothing.
- *   3. 更多设置… must work from the detached window too, where there is no
- *      settings shell to open: the press travels to the DSH page as a bridge
- *      command, and the window's copy of that command is ignored rather than
- *      acted on.
- *   4. 打开 from the window must open the session in DSH even though 独立弹窗 mode
- *      leaves the DSH page without a panel — the page navigates itself instead of
- *      asking a panel that is not there, and the window stays open afterwards
- *      (a window is not an overlay; only the user closes it).
- *
- * No DOM library: the stubs below answer exactly the selectors the bundle uses,
- * which also documents them.
+ * The two entry points against stub host surfaces, pinning what broke in the field: Settings must
+ * reach DSH's own settings window without the onboarding roster, the default open mode must decide
+ * where a launch lands (a popup that cannot open falls back *and says so*), and Open must reach DSH.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -59,13 +39,7 @@ const EXPOSE = [
   "dialogStore",
 ];
 
-/**
- * A DOM just wide enough for the launch path.
- *
- * `settingsOpen` is the whole state of the settings modal; `nav` are the cells
- * its rail would hold. Every fake records what was asked of it, so a test can
- * assert that a selector was *not* used as easily as that it was.
- */
+/** A DOM just wide enough for the launch path: `settingsOpen` is the whole state of the settings modal, `nav` the cells its rail would hold, and every fake records what was asked of it, so a test can assert that a selector was *not* used as easily as that it was. */
 function makeDom() {
   const nav = [
     { textContent: "通用", clicks: 0, click() { this.clicks += 1; } },
@@ -97,7 +71,7 @@ function makeDom() {
     createElement: () => ({ setAttribute() {}, appendChild() {}, style: {}, textContent: "" }),
     head: { appendChild() {} },
     // The overlay host asks for its own root node before creating one; a stub
-    // that lacks the lookup would fail the 悬浮球's portal instead of the test.
+    // that lacks the lookup would fail the floating ball's portal instead of the test.
     getElementById: () => null,
     body: { appendChild() {}, contains: () => true },
     documentElement: { getAttribute: () => null },
@@ -114,15 +88,7 @@ function routedFetch(routes) {
   });
 }
 
-/**
- * The host context the entry points need: a `shortcuts` service, and — only when
- * a test is playing the detached window — a `hostBridge`. `uiWorkspace` is
- * DSH's own navigation service, and only the page inside DSH has it.
- *
- * `locale.bind` answers `navLabel` the way the real dictionaries do, because the
- * section is found by its label: a translator that echoed keys back would hide a
- * regression in the click-the-right-cell step.
- */
+/** The host context the entry points need: a `shortcuts` service and — only when a test plays the detached window — a `hostBridge`; `uiWorkspace` is DSH's own navigation service, and only the page inside DSH has it. `locale.bind` answers `navLabel` the way the real dictionaries do, because the section is found by its label. */
 function makeHost({ invocations, onInvoke, hostBridge, uiWorkspace } = {}) {
   const service = {
     registry: {
@@ -192,7 +158,7 @@ test("a 独立弹窗 that cannot open falls back to 浮窗 with the installer", 
   });
   // Falling back is the point: the user pressed one button and one surface opened.
   assert.equal(bundle.panelStore.getSnapshot(), true);
-  // A sentence used to send the user to 设置 → 会话资源管理器 → Electron 组件; the
+  // A sentence used to send the user to Settings › Session navigator › Electron component; the
   // panel can open that same installer itself, so the answer is the installer.
   assert.equal(api.dialogStore.getSnapshot()?.kind, "panel", "the launch opens the component installer");
   assert.equal(api.peekLaunchHint(), "", "the hint slot is no longer needed");
@@ -212,7 +178,7 @@ test("the launch re-reads 默认打开方式 instead of trusting the first answe
   mode = "detached";
   await api.refreshOpenMode();
   assert.equal(api.openMode.mode, "detached");
-  // An unreadable document is not an error path that guesses: 浮窗 it is.
+  // An unreadable document is not an error path that guesses: the floating window it is.
   mode = "nonsense";
   await api.refreshOpenMode();
   assert.equal(api.openMode.mode, "panel");
@@ -282,7 +248,7 @@ test("the sidebar button launches where the setting says, and closes what it ope
   // The component returns a fragment; one child is the button.
   const buttonOf = (tree) => tree.children.find((child) => child && child.type === "button");
 
-  // Closed button press: 默认打开方式 decides, and it says 独立弹窗.
+  // Closed button press: the default open mode decides, and it says detached popup.
   buttonOf(api.FooterAction({ t, wide: true })).props.onClick();
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(bundle.panelStore.getSnapshot(), false);
@@ -319,11 +285,11 @@ test("入口位置 decides which shapes the footer draws, and the ball stays on 
       .map((node) => node.props.className)
       .filter((name) => name === "se-ball" || name === "se-footerBtn");
 
-  // 左下角: the shape every older install already has, and the default.
+  // Left corner: the shape every older install already has, and the default.
   api.entryMode.set("sidebar");
   assert.deepEqual(shapes(), ["se-footerBtn"], "one button, and no ball");
 
-  // 悬浮球: the ball replaces the footer button rather than joining it.
+  // Floating ball: the ball replaces the footer button rather than joining it.
   api.entryMode.set("ball");
   assert.deepEqual(shapes(), ["se-ball"], "the footer button is gone");
   assert.equal(draw()[0].props["aria-label"], "footerLabel");
@@ -347,7 +313,7 @@ test("入口位置 decides which shapes the footer draws, and the ball stays on 
   assert.equal(api.entryMode.mode, "sidebar");
   assert.deepEqual(shapes(), ["se-footerBtn"]);
 
-  // 全部 in the detached window: hostBridge says this document is the window.
+  // All in the detached window: hostBridge says this document is the window.
   const detached = loadClientBundle({ document: makeDom().document, expose: EXPOSE });
   detached.bundle.apply(makeHost({ hostBridge: { request: async () => null } }));
   detached.test.entryMode.set("both");
@@ -456,13 +422,7 @@ test("the ball is a ball you can throw, and a throw is not a click", async () =>
   }
 });
 
-/**
- * The panel's overlay root is click-through at z-index 900 on purpose. A ball
- * portaled into it inherited `pointer-events: none` — visible but deaf — and no
- * z-index on the button itself could raise it above DSH's dialogs, because the
- * whole layer sat in a 900 context. Hence a second layer at the dsh-pet tier,
- * with only the ball opting back into hit testing.
- */
+/** The panel's overlay root is click-through at z-index 900 on purpose: a ball portaled into it inherited `pointer-events: none` — visible but deaf — and no z-index on the button could raise it above DSH's dialogs, hence a second layer at the dsh-pet tier. */
 test("the ball gets its own click-through layer above every app surface", () => {
   const { document, appended } = makeBallDocument();
   const { test: api } = loadClientBundle({ document, expose: EXPOSE });
@@ -665,10 +625,10 @@ test("the footer asks the host once for 入口位置, then trusts the store", as
   assert.equal(buttons[0].props.className, "se-ball");
 });
 
-// ── 更多设置… from the detached window ──────────────────────────────────────
-// The window is its own document: no settings shell, no command registry. The
-// press therefore has to *travel* to the DSH page, and the panel has to say so
-// rather than closing over a window it cannot open.
+// ── Settings, from the detached window ─────────────────────────────────────
+// The window is its own document: no settings shell, no command registry. The press therefore
+// has to *travel* to the DSH page, and the panel has to say so rather than closing over a window
+// it cannot open.
 
 test("更多设置… inside DSH opens the settings window here and lets the panel step aside", async () => {
   const { document, dom } = makeDom();
@@ -744,11 +704,7 @@ test("inside DSH there is no hostBridge, which is how the panel knows it is not 
 
 // ── The bus, in the direction a surface cannot do itself ────────────────────
 
-/**
- * Run `body` with a stub `EventSource`, so a test can deliver the bus frames the
- * real host would stream. Returns nothing the body gave; the frames are handed
- * to it instead.
- */
+/** Run `body` with a stub `EventSource`, so a test can deliver the bus frames the real host would stream; the frames are handed to the body, and nothing it gave back is returned. */
 async function withBus(body) {
   const sources = [];
   const previous = globalThis.EventSource;
@@ -807,21 +763,17 @@ test("the DSH page ignores a reveal it published itself", async () => {
     const revealed = [];
     api.bridgeActions.reveal = (id) => revealed.push(id);
 
-    // This is the command 独立弹窗 publishes from `revealInExplorer`; acting on
-    // it here would raise the panel over the window it just opened.
+    // This is the command the detached popup publishes from `revealInExplorer`; acting on it
+    // here would raise the panel over the window it just opened.
     sources.at(-1).emit("command", { seq: 5, kind: "reveal", payload: { sessionId: "s1" } });
     api.flushBridgeBursts();
     assert.deepEqual(revealed, []);
   });
 });
 
-// These menus are the other way into the explorer, so they answer to the same
-// setting: 浮窗 opens the panel, 独立弹窗 gets the window, and the panel is only
-// the fallback when the window cannot open.
-
-// ── 在会话资源管理器查看, from DSH's header strip and row menu ───────────────
-// These menus are the other way into the explorer, so they answer to the same
-// setting: 浮窗 opens the panel, 独立弹窗 gets the window, and the panel is only
+// ── Reveal in explorer, from DSH's header strip and row menu ───────────────
+// These menus are the other way into the explorer, so they answer to the same setting: the
+// floating window opens the panel, the detached popup gets the window, and the panel is only
 // the fallback when the window cannot open.
 
 /** One reveal, with the mode the host would answer. */
@@ -878,11 +830,10 @@ test("revealing a session in a panel that is already up never spawns a window", 
   assert.equal(bundle.panelStore.getSnapshot(), true);
 });
 
-// ── 打开, from the detached window ──────────────────────────────────────────
-// In 独立弹窗 mode the panel is never mounted on the DSH page — the window *is*
-// the explorer — so the bridge handler cannot reach the panel's callback. It
-// used to, found nothing, and the request vanished: double-clicking a session in
-// the window opened nothing in DSH.
+// ── Open, from the detached window ─────────────────────────────────────────
+// In detached-popup mode the panel is never mounted on the DSH page — the window *is* the
+// explorer — so the bridge handler cannot reach the panel's callback. It used to, found nothing,
+// and the request vanished: double-clicking a session in the window opened nothing in DSH.
 
 /** Boot the bundle with a bus, a host, and no panel ever mounted. */
 async function withPage({ hostBridge, uiWorkspace } = {}) {
@@ -975,7 +926,7 @@ test("a panel close states whether the user asked for it", () => {
   bundle.panelStore.subscribe((reason) => reasons.push(reason));
 
   bundle.panelStore.set(true);
-  bundle.panelStore.set(false); // 在 DSH 中打开, a new draft, moving out to the window
+  bundle.panelStore.set(false); // Open in DSH, a new draft, moving out to the window
   bundle.panelStore.set(true);
   bundle.panelStore.set(false, "user"); // the × button, Escape
   bundle.panelStore.set(true);

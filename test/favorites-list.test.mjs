@@ -1,10 +1,7 @@
 /**
- * Tests for the membership list `/bootstrap` and `PATCH /annotations/:id` report
- * for 收藏 / 待办.
- *
- * The list answers "which sessions are marked", not "which rows exist": a tree
- * that still carries two shortcuts to one session (an older duplicate the create
- * path now refuses) must not make that session show up twice.
+ * Membership list `/bootstrap` and `PATCH /annotations/:id` report for
+ * favorites and todos. It answers "which sessions are marked", not "which rows
+ * exist": two shortcuts to one session must not list it twice.
  */
 import test from "node:test";
 import assert from "node:assert/strict";

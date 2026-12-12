@@ -1,12 +1,7 @@
 /**
- * Tests for "which sessions are live", as the kernel answers it.
- *
- *   node --test test/live-state.test.mjs
- *
- * The answer decides two things at once: the 进行中 badge and whether archive and
- * delete are refused. A false 进行中 is therefore worse than a missing one — it
- * locks a row that nobody is holding — which is the whole reason `ctx.sessions`
- * is no longer trusted here.
+ * Tests for "which sessions are live", as the kernel answers it. The answer decides the
+ * running badge and whether archive and delete are refused; a false "running" locks a
+ * row nobody holds, which is why `ctx.sessions` is no longer trusted here.
  */
 
 import test from "node:test";

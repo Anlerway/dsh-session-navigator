@@ -1,18 +1,7 @@
 /**
- * When the explorer announces 更新说明, and when it stays quiet.
- *
- * The announcement fires at DSH startup, from the sidebar entry, and speaks
- * once per version. A machine that never recorded a version announces too: the
- * first launch is the only time *that* version will ever be new, and the notes
- * are the one place that says what it does.
- *
- * The record of "already delivered" lives on the host (src/host/notes-seen.js).
- * It used to live in localStorage, which the DSH web GUI defeats by changing
- * port on every launch: a new origin is a new, empty storage, so the notice
- * came back at every start. The tests below cover both the decision (pure) and
- * the record (a real file in a temporary directory).
- *
- * @module test/notes-gate
+ * When the explorer announces the release notes: at DSH startup, from the sidebar entry, once
+ * per version, and when nothing was ever recorded. The record lives on the host
+ * (src/host/notes-seen.js) — in localStorage the web GUI's changing port reset it every start.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -74,11 +63,9 @@ test("a corrupt record reads as nothing delivered, and the next write repairs it
   assert.equal(await readNotesSeen(file), "1.3.0");
 });
 
-// The decision above is worth nothing unless both halves are wired to it, and
-// neither wire has a runtime test that would notice the other one going away:
-// calling the host route with a fake api here would spawn a PowerShell warm-up
-// on Windows, and the gate needs a live page. Source-level guards, in the
-// spirit of test/panel-copy.test.mjs.
+// The decision above is worth nothing unless both halves are wired to it, and neither wire
+// has a runtime test that would notice the other going away (the host route would spawn a
+// PowerShell warm-up, the gate needs a live page): source-level guards, as in panel-copy.
 test("the notes route answers which version it belongs to, and which was delivered", () => {
   const source = read("src/index.js");
   const start = source.indexOf('"GET /release-notes"');
@@ -110,10 +97,9 @@ test("nothing about the record is kept in the page", () => {
   assert.doesNotMatch(source, /notesSeenVersion|rememberNotesVersion|NOTES_SEEN_KEY/);
 });
 
-// The announcement is a dialog like any other, so it is drawn by the same
-// frame — the host's Modal. Drawing its own layer again would put it back
-// outside the app's dialog tier, and firing on the first frame would race the
-// sidebar it mounts with. Both are one line away from regressing silently.
+// The announcement is a dialog like any other, so it is drawn by the host's Modal; drawing
+// its own layer would put it outside the app's dialog tier, and firing on the first frame
+// would race the sidebar it mounts with. Both are one line away from regressing silently.
 test("the announcement is a host dialog, and does not land on the first frame", () => {
   const source = read("lib/client.js");
   const modal = source.slice(source.indexOf("function NotesModal"), source.indexOf("function NotesGate"));
@@ -124,10 +110,9 @@ test("the announcement is a host dialog, and does not land on the first frame", 
   assert.match(gate, /NOTES_DELAY_MS/);
 });
 
-// The tour owns the first launch. On a fresh install both dialogs want the
-// screen in the same second, and the notes must not win: they announce what the
-// tour is still asking about. The hand-off is one flag, and losing it puts two
-// modals back on top of each other — something only a live page would notice.
+// The tour owns the first launch. On a fresh install both dialogs want the screen in the
+// same second, and the notes must not win: they announce what the tour is still asking
+// about. The hand-off is one flag, and losing it stacks two modals on the same screen.
 test("the notes wait for the tour to finish before announcing", () => {
   const source = read("lib/client.js");
   const gate = source.slice(source.indexOf("function NotesGate"), source.indexOf("// ── 关于"));

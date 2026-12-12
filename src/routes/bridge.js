@@ -1,23 +1,12 @@
-// 路由组 bridge（4 条）
+// routes group bridge (4 routes)
 import { WINDOW_COMMANDS, normalizeCommand } from "../host/bridge.js";
 
 export const bridgeRoutes = {
 
-
-  /**
-   * The bridge's write end: a command from the detached window.
-   *
-   * Deliberately unauthenticated beyond the helper token the preload attaches:
-   * the bus carries no data, only "the user clicked 打开" / "the user asked for a
-   * new session", and every consumer still goes through the ordinary routes
-   * (and so through the ordinary validation) when it acts on one.
-   */
+  /** The write end of the bridge: one command from the detached window. No auth beyond the helper token the preload attaches, because no data rides the bus, only actions such as the user pressing open, and consumers still go through the ordinary routes and their validation. */
   "POST /bridge/commands": async (api, req) => {
     const command = normalizeCommand(req.body ?? {});
-    // "my write landed, re-read": the sender is a document that cannot reach
-    // DSH itself (the detached window runs in its own process), so the state the
-    // DSH page is about to read has to be fresh on this side before the event
-    // that asks it to read is even queued.
+    // My write landed, read again: the sender is a document that cannot reach DSH (the detached window runs in its own process), so the state the DSH page is about to read must be refreshed here, even if the event asking it to read is still queued.
     if (command.kind === "refresh") {
       try {
         api.reader.invalidate();
@@ -25,75 +14,37 @@ export const bridgeRoutes = {
         /* a cache that refuses to drop is not a reason to drop the command */
       }
     }
-    // A snapshot is not an event: the newest one is the truth, and a window that
-    // asks later needs it even though the bus has forgotten it (MAX_AGE_MS).
+    // A snapshot is not an event: the newest one is the fact, and a window that asks late still needs it even after the bus forgot it (MAX_AGE_MS).
     const board = api.statusBoard;
     const at = board && command.kind === "session-status" ? board.set(command.payload.rows).at : 0;
     const published = api.bridge.publish(command.kind, at ? { ...command.payload, at } : command.payload);
-    // An ask is answered from this cache alone, without waking the page: the
-    // window asks at mount and on return to the front, and the bus may already
-    // have forgotten the announcement that would have answered it (MAX_AGE_MS).
+    // The question is answered from this cache alone and never wakes the page: a window asks on mount and on return to the foreground, and by then the bus may have forgotten the announcement.
     if (board && command.kind === "status-request") {
       const last = board.snapshot();
       if (last.at > 0) api.bridge.publish("session-status", { rows: last.rows, at: last.at });
     }
-    // How many documents were listening when it went out. The window counts
-    // itself, so 1 means "nobody but me" — that is what lets it say 已经发出去
-    // instead of 已在 DSH 主窗口打开 when DSH is not running at all.
+    // How many documents were listening when it was published; the window counts itself, so 1 means nobody but me, which is how it can say already sent instead of opened in the DSH window when DSH is not running at all.
     return { seq: published.seq, kind: published.kind, listeners: api.bridge.listeners };
   },
 
-
-  /**
-   * The bridge's second read end: polling, for documents that cannot hold a
-   * stream open.
-   *
-   * A stream is the right default (push, one connection, no wake-ups), but it is
-   * also the fragile half: a proxy that buffers, a renderer that throttles a
-   * background document, or a connection the peer believes is alive and the
-   * other end closed all leave a panel listening to nothing. A poll cannot be
-   * silently dead — a failed request is visible as an error, and the next tick
-   * asks again — so both documents run it alongside the stream and drop
-   * duplicates by `seq`.
-   *
-   * @param {any} api
-   * @param {any} req
-   * @param {any} res
-   * @param {URLSearchParams} query
-   */
-  /**
-   * The cache's read end: the last session states the page announced.
-   *
-   * The window pulls this on a timer. A push can be late for reasons this side
-   * cannot see — a background document is throttled by the browser, so the
-   * announcement it *did* send arrives minutes later, and the badge looks stuck
-   * until the user clicks back into DSH. Pulling a timestamped snapshot turns
-   * "how late is late" into a comparison the reader can make for itself, and it
-   * still works when the page is asleep.
-   *
-   * `at` is the announcement's own time, not this response's: a reader that has
-   * already applied a newer snapshot must not go backwards.
-   */
+  /** The read end of the cache: the last session state the page announced. The window pulls this on a timer, because a push can be late (a throttled background document sends its announcement minutes later and the badge looks stuck), and a timestamped snapshot turns how late into a comparison the reader makes for itself. `at` is the announcement's time, not this response's time: a reader that already applied a newer snapshot must not go backwards. */
   "GET /bridge/status": async (api) => {
     const board = api.statusBoard;
     const last = board ? board.snapshot() : { rows: [], at: 0 };
     return { rows: last.rows, at: last.at, cursor: api.bridge.cursor };
   },
 
-
+  /** The second read end of the bridge: polling, for documents that cannot hold a stream open. A stream is the right default (push, one connection, no wake-ups) but also the fragile half (a buffering proxy, a throttled background document, a peer that believes the connection is alive and the other end closed it); a failed poll shows up as an error and the next tick asks again, so both documents run polling and the stream side by side and dedupe by `seq`.
+   * @param {any} api
+   * @param {any} req
+   * @param {any} res
+   * @param {URLSearchParams} query */
   "GET /bridge/poll": async (api, req, res, query) => {
     const cursor = Number(query?.get("since") ?? 0);
     return { cursor: api.bridge.cursor, commands: api.bridge.since(Number.isFinite(cursor) ? cursor : 0) };
   },
 
-
-  /**
-   * The bridge's read end, for the panel.
-   *
-   * Server-sent events, not polling: the panel is usually closed, and a command
-   * is only useful if it lands while the user is looking. `since` lets a
-   * reconnecting panel skip what it already ran.
-   */
+  /** The read end of the bridge, for the panel: SSE instead of polling, because the panel is closed most of the time and a command only matters if it lands now. `since` lets a reconnecting panel skip what already ran. */
   "GET /bridge/events": async (api, req, res, query) => {
     res.statusCode = 200;
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -104,9 +55,7 @@ export const bridgeRoutes = {
     const write = (event, data, id) => {
       try {
         const frame = id === undefined ? `event: ${event}\ndata: ${JSON.stringify(data)}\n\n` : `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-        // A false return means the socket buffer is full. Rather than let it
-        // grow without bound, end the stream: the panel reconnects with
-        // `Last-Event-ID` and picks up from the last frame it actually got.
+        // false means the socket buffer is full: end the stream instead of letting it grow, the panel reconnects with `Last-Event-ID` and resumes from the last frame it really received.
         return res.write(frame);
       } catch {
         /* the panel went away; the close handler cleans up */
@@ -114,9 +63,7 @@ export const bridgeRoutes = {
       }
     };
 
-    // `Last-Event-ID` is what EventSource sends on its own reconnect; the query
-    // parameter is the first connection's cursor. Preferring the header is what
-    // keeps a reconnect from replaying the frames it already ran.
+    // `Last-Event-ID` is what EventSource sends on reconnect and the query parameter is the cursor of the first connection; the header wins, so a reconnect does not replay frames that already ran.
     const lastEventId = Number(req.headers?.["last-event-id"]);
     const since = Number.isFinite(lastEventId) && lastEventId > 0 ? lastEventId : Number(query?.get("since") ?? 0);
     write("ready", { cursor: api.bridge.cursor, kinds: WINDOW_COMMANDS });
@@ -130,8 +77,7 @@ export const bridgeRoutes = {
       if (write("command", command, command.seq) === false) close();
     });
     if (!unsubscribe) {
-      // The bus is full: refuse before replaying, so a reconnect storm cannot
-      // add another buffered response on top of the ones already stuck.
+      // The bus is full: refuse before replaying, so a reconnect storm does not stack onto a response that is already stuck.
       res.statusCode = 503;
       res.end();
       return undefined;

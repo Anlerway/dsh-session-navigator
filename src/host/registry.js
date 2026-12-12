@@ -1,18 +1,7 @@
 /**
- * dsh-session-navigator — workspace-registry accounting.
- *
- * A session appears in two places that do not follow each other: the panel lists
- * whatever artifacts exist under `<home>/sessions`, while DSH's own sidebar
- * lists the ids each workspace accounts for in its registry
- * (`<home>/storages/workspace.json`). Moving a directory therefore makes the
- * row disappear from the panel and *not* from DSH — and a session the user has
- * open in DSH keeps its tab alive, which is what "deleted but still there"
- * looked like.
- *
- * Every helper here tolerates a host without a registry: older hosts, and the
- * unit tests that build an api out of files alone, have no `ctx`. Callers decide
- * whether a missing or refusing registry is fatal, because only they know
- * whether their own file work can still be undone.
+ * Workspace-registry accounting. A session lives in two places that do not
+ * follow each other: the panel's `<home>/sessions` and DSH's sidebar, which lists
+ * `<home>/storages/workspace.json`. Every helper tolerates a host without a registry.
  */
 
 import { getService } from "../capabilities.js";
@@ -28,29 +17,15 @@ export function registryOrNull(ctx) {
   return registry && typeof registry.list === "function" ? registry : null;
 }
 
-/**
- * One workspace entity by id, or null.
- *
- * @param {any} registry
- * @param {string} workspaceId
- * @returns {any}
- */
+/** @param {any} registry @param {string} workspaceId @returns {any} one workspace entity, or null */
 function entityOf(registry, workspaceId) {
   const list = registry.list();
   if (!Array.isArray(list)) return null;
   return list.find((entity) => entity?.id === workspaceId) ?? null;
 }
 
-/**
- * The raw id list one entity holds.
- *
- * `entity.sessionIds` is a filtered view: it hides ids whose stored `cwd` no
- * longer resolves to the workspace path, and an id whose payload was just moved
- * away is exactly such an id. Reading `record.sessionIds` first is what makes a
- * detach possible after the move.
- *
- * @param {any} entity
- * @returns {string[]}
+/** The raw id list one entity holds: `entity.sessionIds` is filtered by `cwd`, so a just-moved id vanishes; `record.sessionIds` is what makes detach possible.
+ * @param {any} entity @returns {string[]}
  */
 function idsOf(entity) {
   if (Array.isArray(entity?.record?.sessionIds)) return entity.record.sessionIds;
@@ -75,10 +50,8 @@ export function holdersOf(registry, sessionId) {
 }
 
 /**
- * Run one registry mutation on the registry's own write chain when it has one.
- *
- * DSH serialises registry writes through `enqueueOperation`. Bypassing it would
- * let our detach race a concurrent rename or attach and lose one of them.
+ * Run one registry mutation on the registry's own write chain (`enqueueOperation`):
+ * bypassing it would let our detach race a rename or attach and lose one of them.
  *
  * @param {any} registry
  * @param {() => Promise<void>} operation
@@ -103,9 +76,8 @@ export async function detachEverywhere(registry, sessionId) {
   /** @type {string[]} */
   let detached = [];
   await enqueue(registry, async () => {
-    // Re-read inside the write chain: another window may have moved the same
-    // session in between, and detaching twice is a no-op, but detaching from a
-    // stale list can miss the workspace that now holds it.
+    // Re-read inside the write chain: a stale list can miss the workspace that
+    // now holds the session (detaching twice is a no-op).
     const holders = holdersOf(registry, sessionId);
     for (const workspaceId of holders) {
       const entity = entityOf(registry, workspaceId);
@@ -119,11 +91,8 @@ export async function detachEverywhere(registry, sessionId) {
 
 /**
  * Account one session to a workspace again, the way a restore expects.
- *
- * `attachSession` validates the header's `cwd` against the workspace path and
- * throws when that directory is gone, so a caller should treat a rejection as
- * "the panel still has it, DSH's sidebar does not" rather than as a failed
- * restore.
+ * `attachSession` validates the header's `cwd` and throws when that directory is
+ * gone: a rejection means "the panel has it, DSH's sidebar does not", not a failed restore.
  *
  * @param {any} registry
  * @param {string} workspaceId

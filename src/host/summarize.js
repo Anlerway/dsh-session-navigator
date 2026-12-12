@@ -1,24 +1,7 @@
 /**
- * dsh-session-navigator — the AI 字段 runner.
- *
- * One queue, one worker, one session at a time. The alternative — a promise per
- * session — would fire twelve requests at a provider that bills per token and
- * rate-limits per minute, and the only thing parallelism would buy is a faster
- * way to hit RATE_LIMIT. Sequential has a second benefit: 进度 in the settings
- * page and in the status bar is a single honest fraction (`done / total`)
- * instead of an aggregate of racing counters.
- *
- * The queue lives in memory on purpose. A summary that was half-made when DSH
- * stopped is worth nothing (there is no partial answer to keep), and a job that
- * survived a restart would be a job whose model call is already gone. What must
- * survive is the result — that is in `summaries.v1.json` — and the ledger of
- * what it cost, which is in the same file.
- *
- * Everything the model sees comes from `domain/summaries.js`; everything this
- * module owns is transport: resolving a route, streaming, and counting. That
- * split is what lets the prompt be tested without a provider.
- *
- * @module src/host/summarize
+ * The AI-fields runner: one queue, one worker, one session at a time, because a promise per session would fire twelve requests
+ * at a token-billed, rate-limited provider and buy only a faster RATE_LIMIT — sequential also keeps progress an honest `done / total`.
+ * The queue is memory-only but the results and spend ledger live in `summaries.v1.json`; everything the model sees comes from `domain/summaries.js`.
  */
 
 import { readArtifact } from "../sources/artifact.js";
@@ -37,15 +20,7 @@ import {
 } from "../domain/summaries.js";
 import { codedError } from "../store/sidecar.js";
 
-/**
- * The identity this plugin calls the model under.
- *
- * A provider that routes by call identity rejects a request without one (the
- * bundled dsh-pet plugin passes its own name for the same reason), and it is
- * deliberately not a real session id: this call is not part of any
- * conversation, so nothing may be loaded into or appended to session history
- * on its behalf.
- */
+/** The identity this plugin calls the model under: a provider that routes by call identity rejects a request without one (dsh-pet passes its own name for the same reason), and it is deliberately not a real session id, so nothing is loaded into or appended to session history on its behalf. */
 const CALL_IDENTITY = "session-navigator";
 
 /** How long a route catalogue is trusted before it is asked for again. */
@@ -68,9 +43,8 @@ const RUN_TIMEOUT_MS = 180_000;
 export function createSummarizer(options) {
   const getLlm = options.getLlm;
   const getSessionController = options.getSessionController ?? (() => undefined);
-  // The tag vocabulary, already in use by this user. Read per session rather
-  // than cached for the run: a batch of twelve can outlive a tag the user adds
-  // to the library in the middle of it, and the newer list is the better hint.
+  // The tag vocabulary already in use by this user, read per session rather than cached for the run: a batch of
+  // twelve can outlive a tag the user adds mid-batch, and the newer list is the better hint.
   const existingTags = options.existingTags ?? (async () => []);
   const summaries = options.summaries;
   const settingsOf = options.settings;
@@ -81,13 +55,7 @@ export function createSummarizer(options) {
   /** @type {{ at: number, value: any } | null} */
   let catalogCache = null;
 
-  /**
-   * The tag vocabulary to put in the prompt.
-   *
-   * Best effort on purpose: a library that cannot be read is a missing hint,
-   * not a failed run. The answer is still checked and the tags that come out
-   * are still snapped onto whatever the caller can tell us it already has.
-   */
+  /** The tag vocabulary to put in the prompt; best effort, since a library that cannot be read is a missing hint, not a failed run. */
   async function tagsOf() {
     try {
       const list = await existingTags();
@@ -117,28 +85,7 @@ export function createSummarizer(options) {
   /** @type {AbortController | null} */
   let abort = null;
 
-  /**
-   * The models this build may offer, grouped by provider.
-   *
-   * The catalogue comes from `sessionController.modelCatalog()` whenever the
-   * deployment has that service. That is the same projection the host's own
-   * model picker draws, so 设置页 offers exactly the routes the rest of DSH
-   * offers — same provider names, same model names, same effort ids — instead
-   * of a second opinion assembled here that could drift from it. (dsh-orb reads
-   * the same service for the same reason.)
-   *
-   * Walking the llm registry directly is the fallback, for a profile that has
-   * no session controller. It costs one `resolveModelInfo` call per model —
-   * which may reach the network — so it is the slow path, not the default.
-   *
-   * Either way the answer is cached: the settings page asks for this every time
-   * it opens, and a provider that is merely slow must not make the page slow.
-   * Provider failures land in `failures` and are skipped; one broken route must
-   * not hide the others.
-   *
-   * @param {boolean} [fresh]
-   * @returns {Promise<any>}
-   */
+  /** The models this build may offer, grouped by provider: `sessionController.modelCatalog()` when the deployment has it (the same projection the host's model picker draws, so the settings view offers the routes DSH offers), else the llm registry walked one `resolveModelInfo` per model. Cached because the settings page asks on every open; provider failures land in `failures` and are skipped so one broken route cannot hide the others. @param {boolean} [fresh] @returns {Promise<any>} */
   async function catalog(fresh = false) {
     if (!fresh && catalogCache && now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.value;
     const fromController = await catalogFromController();
@@ -147,12 +94,7 @@ export function createSummarizer(options) {
     return value;
   }
 
-  /**
-   * `{ providers, failures, at }` as the session controller describes it, or
-   * null when this deployment has no such service.
-   *
-   * @returns {Promise<any | null>}
-   */
+  /** `{ providers, failures, at }` as the session controller describes it, or null when this deployment has no such service. @returns {Promise<any | null>} */
   async function catalogFromController() {
     const controller = getSessionController();
     if (!controller || typeof controller.modelCatalog !== "function") return null;
@@ -160,8 +102,7 @@ export function createSummarizer(options) {
     try {
       answer = await controller.modelCatalog();
     } catch (failure) {
-      // A controller that cannot answer is not a fatal condition: the registry
-      // is still there, so fall through to it rather than refusing to work.
+      // A controller that cannot answer is not fatal: the registry is still there, so fall through to it.
       log("warn", `summarize: modelCatalog failed: ${messageOf(failure)}`);
       return null;
     }
@@ -207,11 +148,7 @@ export function createSummarizer(options) {
     return { providers, failures, at: now() };
   }
 
-  /**
-   * `{ providers, failures, at }` assembled from the llm registry itself.
-   *
-   * @returns {Promise<any>}
-   */
+  /** `{ providers, failures, at }` assembled from the llm registry itself. @returns {Promise<any>} */
   async function catalogFromLlm() {
     const llm = getLlm();
     if (!llm || typeof llm.listProviders !== "function") {
@@ -252,8 +189,7 @@ export function createSummarizer(options) {
           }
           if (typeof reasoning?.defaultEffort === "string") defaultEffort = reasoning.defaultEffort;
         } catch (failure) {
-          // A model that cannot describe itself can still be called, so it is
-          // offered without the effort picker rather than dropped.
+          // A model that cannot describe itself can still be called, so it is offered without the effort picker.
           failures.push(`${id}/${modelId}: ${messageOf(failure)}`);
         }
         entries.push({
@@ -275,18 +211,7 @@ export function createSummarizer(options) {
     return { providers: groups, failures, at: now() };
   }
 
-  /**
-   * Which route one summary is made on.
-   *
-   * The stored choice is honoured when it still exists, and silently replaced
-   * when it does not: a model can disappear from a profile between two runs,
-   * and answering "the model you picked is gone" is a worse answer than using
-   * the next one and saying so in the result.
-   *
-   * @param {any} catalogue
-   * @param {any} choice `settings.summary`
-   * @returns {{ provider: string, model: string, effort: string, replaced: boolean }}
-   */
+  /** Which route one summary is made on: the stored choice is honoured when it still exists and silently replaced when it does not (a model can disappear from a profile between two runs), with `replaced` saying so. @param {any} catalogue @param {any} choice `settings.summary` @returns {{ provider: string, model: string, effort: string, replaced: boolean }} */
   function pickRoute(catalogue, choice) {
     const providers = catalogue?.providers ?? [];
     const wantedProvider = typeof choice?.provider === "string" ? choice.provider : "";
@@ -305,12 +230,7 @@ export function createSummarizer(options) {
     };
   }
 
-  /**
-   * A poll-able snapshot. `spend` rides along so the settings page can show the
-   * running total climbing while a batch runs, without a second request.
-   *
-   * @returns {Promise<any>}
-   */
+  /** A poll-able snapshot; `spend` rides along so the settings page can show the running total climb without a second request. @returns {Promise<any>} */
   async function state() {
     const document = normalizeSummaries(await summaries.read());
     return {
@@ -330,29 +250,17 @@ export function createSummarizer(options) {
     };
   }
 
-  /**
-   * Add sessions to the queue and start the worker if it is idle.
-   *
-   * Re-queueing a session that is already waiting is dropped instead of
-   * duplicated: pressing 总结 twice on the same row is a user being impatient,
-   * not a request for two summaries and two bills.
-   *
-   * @param {readonly string[]} ids
-   * @param {{ titles?: Record<string, string>, lang?: string }} [meta]
-   * @returns {Promise<any>}
-   */
+  /** Add sessions to the queue and start the worker if it is idle; a session already waiting is dropped rather than queued twice, since pressing summarize twice must not cost two bills. @param {readonly string[]} ids @param {{ titles?: Record<string, string>, lang?: string }} [meta] @returns {Promise<any>} */
   async function start(ids, meta = {}) {
-    // `isAnnotationId` is the session-id grammar this plugin already uses for
-    // annotation keys, and the summaries document is keyed the same way: an id
-    // of `__proto__` would be written as a key that answers every lookup.
+    // `isAnnotationId` is the session-id grammar already used for annotation keys, and the summaries document is
+    // keyed the same way: an id of `__proto__` would be written as a key that answers every lookup.
     const wanted = Array.isArray(ids)
       ? ids.filter((id) => typeof id === "string" && id !== "" && isAnnotationId(id))
       : [];
     if (wanted.length === 0) throw codedError("bad-request", "没有要总结的会话");
     if (wanted.length > MAX_BATCH) throw codedError("too-many", `一次最多总结 ${MAX_BATCH} 个会话`);
-    // Fail before queueing anything when there is no model to call: a batch
-    // that fails on its first item for a reason known upfront is a worse
-    // experience than a refusal that says what to fix.
+    // Fail before queueing anything when there is no model to call: a refusal that says what to fix beats a batch
+    // that dies on its first item for a reason known upfront.
     pickRoute(await catalog(), await choiceOf());
 
     const titles = meta?.titles && typeof meta.titles === "object" ? meta.titles : {};
@@ -381,12 +289,7 @@ export function createSummarizer(options) {
     return state();
   }
 
-  /**
-   * Stop after the call in flight. The abort reaches the provider as a real
-   * cancellation, so the tokens are not spent and no half-answer is stored.
-   *
-   * @returns {Promise<any>}
-   */
+  /** Stop after the call in flight: the abort reaches the provider as a real cancellation, so the tokens are not spent and no half-answer is stored. @returns {Promise<any>} */
   async function cancel() {
     job.cancelled = true;
     job.queue.length = 0;
@@ -395,9 +298,7 @@ export function createSummarizer(options) {
     return state();
   }
 
-  /**
-   * @param {string} lang
-   */
+  /** @param {string} lang */
   async function pump(lang) {
     if (job.running) return;
     job.running = true;
@@ -425,19 +326,7 @@ export function createSummarizer(options) {
     }
   }
 
-  /**
-   * Read one session, ask for the three fields, check the answer, store it.
-   *
-   * A model that answers in prose, or forgets a field it was asked for, gets one
-   * more attempt (user instruction: 重试一次). Both attempts are billed, so both
-   * land in the ledger — the second call is real money, not a free re-roll.
-   * Nothing is written until every requested field is present: a record with a
-   * title and no description would look finished to the panel while leaving the
-   * sweep with nothing to retry.
-   *
-   * @param {{ id: string, title: string }} entry
-   * @param {"zh"|"en"} lang
-   */
+  /** Read one session, ask for the fields, check the answer, store it: a prose answer or a missing field gets exactly one more attempt (the user asked for one retry), both attempts land in the ledger, and nothing is written until every requested field is present. @param {{ id: string, title: string }} entry @param {"zh"|"en"} lang */
   async function runOne(entry, lang) {
     const llm = getLlm();
     if (!llm || typeof llm.prepareCall !== "function") {
@@ -456,8 +345,8 @@ export function createSummarizer(options) {
     if (!session.logPath) throw codedError("session-not-found", `会话 ${entry.id} 没有可读的日志`);
     const artifact = await read(session.logPath, { tolerateTail: true });
     const turns = turnsOf(artifact?.events ?? []);
-    // The library first: the model is told what this user already files things
-    // under, so it reuses "导出" instead of inventing "会话导出功能".
+    // The library first: the model is told what this user already files under, so it reuses "export" instead of
+    // inventing "session export feature".
     const vocabulary = await tagsOf();
     const built = buildMessages({
       turns,
@@ -472,31 +361,23 @@ export function createSummarizer(options) {
 
     /** @type {string[]} */
     let missing = [];
-    // Whether the model reached for a tool on the last attempt: the difference
-    // between "it answered nonsense" and "it would rather call a tool".
+    // Whether the model reached for a tool on the last attempt: "answered nonsense" versus "would rather call a tool".
     let lastSawTool = false;
     // Whether the last attempt produced no words at all.
     let lastEmpty = false;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
-      // Fresh controller per attempt: an aborted one cannot be reused, and a
-      // cancelled batch must be able to stop the retry too.
+      // Fresh controller per attempt: an aborted one cannot be reused, and a cancelled batch must stop the retry too.
       abort = new AbortController();
       const signal = deadline(abort.signal, RUN_TIMEOUT_MS);
       /** @type {{ usage: any }} */
       const holder = { usage: null };
       let answer = { text: "", sawTool: false };
       try {
-        // A retry repeats the request *and says what was wrong with the last
-        // answer*. Asking the same question again in the same words tends to
-        // get the same shape back, which is how "it wanted to call a tool"
-        // turns into two identical failures. The line goes onto the existing
-        // user message rather than a second one: some providers insist on
-        // alternating roles and would reject two user turns in a row.
+        // A retry repeats the request *and says what was wrong with the last answer*: asking the same question again tends to get the same shape back, which is how "it wanted to call a tool" becomes two identical failures; the line rides on the existing user message because some providers reject two user turns in a row.
         const ask = attempt === 1 ? built : withNudge(built, retryNudge(lang));
         answer = await streamOnce(llm, route, ask, signal, holder);
       } catch (failure) {
-        // Billed-but-failed is a real state: the input tokens were consumed
-        // before the stream broke. Recording them keeps 累计花费 honest.
+        // Billed-but-failed is a real state: input tokens were consumed before the stream broke, and recording them keeps the spend total honest.
         await recordSpend(holder.usage, false);
         abort = null;
         throw failure;
@@ -505,8 +386,7 @@ export function createSummarizer(options) {
 
       const parsed = extractJsonObject(answer.text);
       const checked = normalizeFields(parsed, fields);
-      // Same words, different spelling: "导出" already exists, so the answer
-      // says "导出" and the library does not grow a twin.
+      // Same words, different spelling: "export" already exists, so the library does not grow a twin.
       checked.tags = alignTags(checked.tags, vocabulary);
       if (checked.missing.length === 0) {
         await store(entry.id, {
@@ -518,9 +398,8 @@ export function createSummarizer(options) {
           model: { provider: route.provider, model: route.model, effort: route.effort },
           tokens: holder.usage ? { inputTokens: count(holder.usage.inputTokens), outputTokens: count(holder.usage.outputTokens) } : null,
           turns: built.transcript.totalTurns,
-          // Applying is always a click: a generated title never renames a
-          // session on its own, and generated tags are not pushed into the
-          // user's own tag list until asked for.
+          // Applying is always a click: a generated title never renames a session on its own, and generated
+          // tags are not pushed into the user's own list until asked for.
           applied: { title: false, description: false, tags: false },
         }, holder.usage, true);
         return;
@@ -532,12 +411,8 @@ export function createSummarizer(options) {
       log("warn", `summarize ${entry.id} attempt ${attempt}: missing ${missing.join(", ")}${answer.sawTool ? " (the model tried to call a tool)" : ""}`);
     }
 
-    // No words at all is a different failure from "it answered, but not with
-    // the object it was told to answer with": the first is the model (or the
-    // provider) refusing to talk, the second is a wording problem the retry
-    // addresses. Telling the user which one happened is the difference between
-    // "pick another model" and "try again". `llm/tool-only` names the case
-    // where what it produced instead was a tool call it has no tool for.
+    // No words at all differs from "answered, but not with the object it was told to": the first is the model or
+    // provider refusing to talk ("pick another model"), the second a wording problem the retry addresses.
     if (lastEmpty) {
       throw codedError(
         lastSawTool ? "llm/tool-only" : "llm/empty",
@@ -547,27 +422,10 @@ export function createSummarizer(options) {
     throw codedError("ai/bad-answer", `模型没有按要求给出${fieldNames(missing, lang)}，回答已丢弃`);
   }
 
-  /**
-   * One model call, text only.
-   *
-   * Two things here are deliberate and were learned the hard way:
-   *
-   * - No `maxTokens`. A reasoning model spends its thinking out of that same
-   *   budget, so a tight cap buys an empty body, not a short answer — the
-   *   bundled dsh-pet plugin documents the same failure ("推理模型会把思考计入
-   *   预算，显式小上限只会截断正文报模型未返回文本"). The prompt already asks
-   *   for three short fields and `RUN_TIMEOUT_MS` bounds the call.
-   * - A tool-call block is not an error. Some models answer a filing request
-   *   by reaching for a tool they were never given; the text may still be
-   *   there, and when it is not, the retry says "do not call a tool" instead
-   *   of us throwing away a usable answer. Only "no text at all" fails, and it
-   *   fails as an empty answer so `runOne` can retry once.
-   */
+  /** One model call, text only. Deliberately no `maxTokens`: a reasoning model spends its thinking out of that same budget, so a tight cap buys an empty body rather than a short answer (dsh-pet documents the same failure: the model reports no text at all). A tool-call block is not an error either — only "no text at all" fails, as an empty answer, so `runOne` retries once. */
   async function streamOnce(llm, route, built, signal, holder) {
-    // `prepareCall` freezes the route, and the stream options must spread that
-    // exact config or the runtime rejects the call as INVALID_PREPARED_CALL.
-    // `tools` is not part of that config, so declaring none here is legal and
-    // is the whole point: no tools means the model has nothing to reach for.
+    // `prepareCall` freezes the route and the stream options must spread that exact config or the runtime rejects
+    // the call as INVALID_PREPARED_CALL; `tools` is not part of it, so declaring none is legal — and the point.
     const call = await llm.prepareCall(
       {
         provider: route.provider,
@@ -590,8 +448,7 @@ export function createSummarizer(options) {
     for await (const chunk of call.stream(options)) {
       if (chunk?.type === "block-start" && chunk.blockType !== "text") sawTool = true;
       else if (chunk?.type === "text-delta" && typeof chunk.text === "string") text += chunk.text;
-      // Some adapters only report the finished block; take its text when no
-      // delta ever arrived for it.
+      // Some adapters only report the finished block: take its text when no delta ever arrived for it.
       else if (chunk?.type === "block-end" && chunk.block?.type === "text" && typeof chunk.block.text === "string" && text === "") {
         text = chunk.block.text;
       } else if (chunk?.type === "usage") holder.usage = chunk.usage ?? null;
@@ -604,23 +461,12 @@ export function createSummarizer(options) {
         }
       }
     }
-    // Every stream ends in a finish chunk; a missing one means the adapter
-    // closed the iterator early, which is not an answer either.
+    // Every stream ends in a finish chunk; a missing one means the adapter closed the iterator early.
     if (terminal?.kind !== "stop") throw codedError("llm/no-finish", "模型调用没有正常结束");
     return { text, sawTool };
   }
 
-  /**
-   * The same request with one more line on the last user message.
-   *
-   * Not a second message: the providers behind these adapters differ on whether
-   * two user turns in a row are legal, and every one of them accepts a longer
-   * turn. The conversation itself is untouched — only the instruction grows.
-   *
-   * @param {ReturnType<typeof buildMessages>} built
-   * @param {string} nudge
-   * @returns {ReturnType<typeof buildMessages>}
-   */
+  /** The same request with one more line on the last user message: not a second message, since every provider accepts a longer turn but they disagree on two user turns in a row. @param {ReturnType<typeof buildMessages>} built @param {string} nudge @returns {ReturnType<typeof buildMessages>} */
   function withNudge(built, nudge) {
     const last = built.messages.length - 1;
     const messages = built.messages.map((message, index) => {
@@ -633,13 +479,7 @@ export function createSummarizer(options) {
     return { ...built, messages };
   }
 
-  /**
-   * `标题和标签` — the field names, for an error the user reads.
-   *
-   * @param {string[]} missing
-   * @param {"zh"|"en"} lang
-   * @returns {string}
-   */
+  /** The field names ("a title, a description or tags"), for an error the user reads. @param {string[]} missing @param {"zh"|"en"} lang @returns {string} */
   function fieldNames(missing, lang) {
     const names = missing.map((field) => (lang === "en"
       ? (field === "title" ? "a title" : field === "description" ? "a description" : "tags")
@@ -648,12 +488,7 @@ export function createSummarizer(options) {
     return lang === "en" ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : `${names.slice(0, -1).join("、")}或${names[names.length - 1]}`;
   }
 
-  /**
-   * @param {string} sessionId
-   * @param {any} entry
-   * @param {any} usage
-   * @param {boolean} ok
-   */
+  /** @param {string} sessionId @param {any} entry @param {any} usage @param {boolean} ok */
   async function store(sessionId, entry, usage, ok) {
     await summaries.mutate((draft) => {
       const document = normalizeSummaries(draft);
@@ -663,16 +498,7 @@ export function createSummarizer(options) {
     });
   }
 
-  /**
-   * Add one attempt to the ledger, whether or not it produced anything.
-   *
-   * An attempt with no `usage` still counts: it is a run the user asked for and
-   * a call the provider may well have billed. Counting only what came back
-   * would make 累计花费 a floor dressed as a total.
-   *
-   * @param {any} usage
-   * @param {boolean} ok
-   */
+  /** Add one attempt to the ledger, whether or not it produced anything: an attempt with no `usage` still counts, since the provider may well have billed it — counting only what came back would turn the spend total into a floor dressed as a total. @param {any} usage @param {boolean} ok */
   async function recordSpend(usage, ok) {
     try {
       await summaries.mutate((draft) => {
@@ -681,26 +507,18 @@ export function createSummarizer(options) {
         return document;
       });
     } catch (failure) {
-      // A ledger write that fails must not turn a good summary into a failed
-      // one; the next run adds its own usage on top of what is on disk.
+      // A failed ledger write must not turn a good summary into a failed one; the next run adds on top.
       log("warn", `summarize spend not recorded: ${messageOf(failure)}`);
     }
   }
 
-  /**
-   * @returns {Promise<any>}
-   */
+  /** @returns {Promise<any>} */
   async function choiceOf() {
     const settings = await settingsOf();
     return settings?.summary ?? {};
   }
 
-  /**
-   * The reader snapshot row for one session, with its annotation folded in.
-   *
-   * @param {string} id
-   * @returns {Promise<any|null>}
-   */
+  /** The reader snapshot row for one session, with its annotation folded in. @param {string} id @returns {Promise<any|null>} */
   async function metaOf(id) {
     const lookup = options.session;
     if (typeof lookup !== "function") throw new Error("summarizer has no session lookup");
@@ -712,38 +530,21 @@ export function createSummarizer(options) {
     state,
     start,
     cancel,
-    /** Drop the cached routes; the settings page's 刷新 calls this. */
+    /** Drop the cached routes; the settings page's refresh calls this. */
     refresh() {
       catalogCache = null;
     },
   };
 }
 
-/**
- * An abort signal that also fires on its own after `ms`.
- *
- * `AbortSignal.any` is not available on every Node the plugin may run under, so
- * the fallback keeps the timeout without the composition.
- *
- * @param {AbortSignal} signal
- * @param {number} ms
- * @returns {AbortSignal}
- */
+/** An abort signal that also fires on its own after `ms`; `AbortSignal.any` is not available on every Node the plugin may run under, so the fallback keeps the timeout without the composition. @param {AbortSignal} signal @param {number} ms @returns {AbortSignal} */
 function deadline(signal, ms) {
   const timer = AbortSignal.timeout(ms);
   if (typeof AbortSignal.any === "function") return AbortSignal.any([signal, timer]);
   return signal.aborted ? signal : timer;
 }
 
-/**
- * The human sentence for a provider failure.
- *
- * The codes are the vocabulary the model layer documents; every one of them
- * names something the user can act on, and "模型调用失败" alone would not.
- *
- * @param {any} failure
- * @returns {string}
- */
+/** The human sentence for a provider failure: the codes are the vocabulary the model layer documents, and each names something the user can act on where "model call failed" alone would not. @param {any} failure @returns {string} */
 function describeFailure(failure) {
   const code = typeof failure?.code === "string" ? failure.code : "";
   const detail = typeof failure?.message === "string" && failure.message !== "" ? failure.message : "";
@@ -768,18 +569,12 @@ function describeFailure(failure) {
   }
 }
 
-/**
- * @param {any} value
- * @returns {number}
- */
+/** @param {any} value @returns {number} */
 function count(value) {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 
-/**
- * @param {any} failure
- * @returns {string}
- */
+/** @param {any} failure @returns {string} */
 function messageOf(failure) {
   if (!failure) return "未知错误";
   if (typeof failure === "string") return failure;

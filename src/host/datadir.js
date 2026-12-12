@@ -1,25 +1,7 @@
 /**
- * dsh-session-navigator — data-directory inspection and migration.
- *
- * The plugin's own state lives outside `~/.dsh` (see src/paths.js), and a user
- * may want it on another disk. Moving it is the one operation that can lose
- * every folder, tag and trashed session at once, so it is written as an explicit
- * seven-step transaction (实现粗规划.md §5.5):
- *
- *   1. inspect   — absolute path, not a root, not the current directory, writable,
- *                  and not already holding another installation's tree
- *   2. plan      — same volume means `rename`, different volume means copy
- *   3. stop      — every other write route answers `migration-in-progress`
- *   4. carry     — tree, annotations, settings first (small), trash last (large)
- *   5. settle    — the new directory records `dataDir.current` in its own
- *                  settings document; the old one gets a `.location` pointer
- *   6. finish    — `move` deletes the old directory, `copy` keeps it
- *   7. roll back — any failure removes what was copied into the new directory
- *                  and leaves the old one untouched
- *
- * The rule that matters most: **the old directory is never deleted before the
- * new one is complete and recorded**. A crash at any point leaves a readable
- * data directory behind, at worst the old one.
+ * Data-directory inspection and migration: inspect → plan → stop → carry → settle →
+ * finish → roll back. The rule that matters: the old directory is never deleted
+ * before the new one is recorded, so a crash leaves readable data behind.
  */
 
 import { constants as fsConstants } from "node:fs";
@@ -39,38 +21,19 @@ const TRASH_DIR = "trash";
 /** Files whose presence means "this directory is already in use". */
 const OCCUPANCY_MARKERS = [join("userdata", "tree.v1.json"), "tree.v1.json", join("trash", "index.v1.json")];
 
-/**
- * The environment whose home directory decides the default location.
- *
- * Production passes nothing and gets `process.env`; tests hand the api a fake
- * environment so a restore never consults the real home directory.
- *
- * @param {any} api
- * @returns {NodeJS.ProcessEnv}
- */
+/** Production passes nothing and gets `process.env`; tests hand in a fake home. @param {any} api @returns {NodeJS.ProcessEnv} */
 function envOf(api) {
   return api?.env ?? process.env;
 }
 
 
-/**
- * Is this path a filesystem root (`/` or `C:\\`)? A migration to a root would
- * make a later "clear the trash" catastrophic.
- *
- * @param {string} path
- * @returns {boolean}
- */
+/** A migration to a filesystem root (`/` or `C:\`) would make a later "clear the trash" catastrophic. @param {string} path @returns {boolean} */
 function isRoot(path) {
   const parsed = parse(resolve(path));
   return parsed.root === resolve(path) || parsed.base === "";
 }
 
-/**
- * Whether the nearest existing ancestor of `path` is writable.
- *
- * @param {string} path
- * @returns {Promise<boolean>}
- */
+/** Writable check on the nearest existing ancestor, since the directory itself may not exist yet. @param {string} path @returns {Promise<boolean>} */
 async function writable(path) {
   let current = resolve(path);
   for (let hop = 0; hop < 64; hop += 1) {
@@ -86,12 +49,7 @@ async function writable(path) {
   return false;
 }
 
-/**
- * Total bytes of a directory tree, ignoring anything unreadable.
- *
- * @param {string} dir
- * @returns {Promise<number>}
- */
+/** @param {string} dir @returns {Promise<number>} total bytes, ignoring anything unreadable */
 async function sizeOf(dir) {
   let total = 0;
   /** @type {string[]} */
@@ -119,9 +77,7 @@ async function sizeOf(dir) {
 /**
  * Inspect a candidate directory without touching it.
  *
- * @param {{ dataDir: string }} api
- * @param {any} target
- * @returns {Promise<any>}
+ * @param {{ dataDir: string }} api @param {any} target @returns {Promise<any>}
  */
 export async function inspectDataDir(api, target) {
   if (typeof target !== "string" || target.trim() === "") {
@@ -134,16 +90,14 @@ export async function inspectDataDir(api, target) {
   const resolved = resolve(wanted);
   const current = resolve(api.dataDir);
   const defaultDir = defaultDataDir(envOf(api));
-  // A target that *is* the default location is a restore, and the default
-  // location is allowed to hold the signpost a previous migration left there.
+  // The default location is a restore: it may still hold the signpost a move left.
   const isDefault = samePath(resolved, defaultDir);
 
   if (isRoot(resolved)) {
     throw codedError("bad-request", "a filesystem root cannot be the data directory");
   }
-  // The volume itself has to exist: `Z:/nope` is a typo, not a directory that
-  // migration would create. A missing directory on a real volume is fine — the
-  // carry step makes it.
+  // The volume has to exist (`Z:/nope` is a typo); a missing directory on a real
+  // volume is fine, the carry step makes it.
   if (!existsSync(parse(resolved).root)) {
     throw codedError("bad-request", `${parse(resolved).root} does not exist`);
   }
@@ -156,15 +110,10 @@ export async function inspectDataDir(api, target) {
   if (exists && occupied) {
     throw codedError("datadir-not-empty", `${resolved} already holds a session-navigator data directory`);
   }
-  // A migration copies *into* the target and rolls back by removing what it
-  // wrote, so the target has to start empty: carrying into a directory that
-  // already holds unrelated files would either merge two data sets or (before
-  // this check) delete the user's files when the copy failed and rolled back.
-  //
-  // The default directory is the one exception, and only for its own signpost:
-  // leaving for another disk keeps `.location` behind so the next start follows
-  // it, and coming back must not be refused by the very file that made the
-  // move possible. It is a pointer, not data, and the migration deletes it.
+  // A rollback removes what the copy wrote, so the target must start empty:
+  // merging into existing files, or deleting them on failure, would both lose data.
+  // The default directory is the one exception, and only for its own `.location`
+  // pointer — coming back must not be refused by the file that made the move possible.
   const present = exists ? await readdir(resolved).catch(() => []) : [];
   const blocking = isDefault ? present.filter((name) => name !== LOCATION_FILE) : present;
   if (blocking.length > 0) {
@@ -195,18 +144,7 @@ export async function inspectDataDir(api, target) {
   };
 }
 
-/**
- * Carry one directory into another.
- *
- * `cp` is used for both modes because it already recurses, preserves timestamps
- * and fails on a missing source; the difference between `move` and `copy` is
- * only whether the source is removed afterwards, and that happens after the new
- * location has been recorded.
- *
- * @param {string} from
- * @param {string} to
- * @returns {Promise<string[]>} the top-level names written, for rollback
- */
+/** `cp` serves both modes: it recurses, preserves timestamps and fails on a missing source. @param {string} from @param {string} to @returns {Promise<string[]>} the top-level names written, for rollback */
 async function carry(from, to) {
   await mkdir(to, { recursive: true });
   const names = await readdir(from).catch(() => []);
@@ -214,18 +152,7 @@ async function carry(from, to) {
   return names;
 }
 
-/**
- * Undo a partial migration.
- *
- * The target is empty when the migration starts, so whatever is in it was
- * written by `carry` — but only remove the entries that copy produced, and only
- * remove the directory itself when this migration created it. Rolling back must
- * never delete something the user put there.
- *
- * @param {string} destination
- * @param {string[]} copied
- * @param {boolean} existed
- */
+/** Remove only what `carry` wrote, and the destination only if this migration created it. @param {string} destination @param {string[]} copied @param {boolean} existed */
 async function rollbackCopy(destination, copied, existed) {
   if (!existed) {
     await rm(destination, { recursive: true, force: true }).catch(() => {});
@@ -237,17 +164,12 @@ async function rollbackCopy(destination, copied, existed) {
 }
 
 /**
- * Migrate the data directory.
- *
- * @param {any} api
- * @param {{ target?: any, mode?: any }} body
- * @returns {Promise<any>}
+ * @param {any} api @param {{ target?: any, mode?: any }} body @returns {Promise<any>}
  */
 export async function migrateDataDir(api, body) {
   const plan = await inspectDataDir(api, body?.target);
-  // The plan decides: `move` only when both directories share a volume, because
-  // otherwise removing the source would be a delete, not a move. A caller that
-  // asks for the other mode would silently lose (or keep) the old directory.
+  // The plan decides, not the caller: `move` only on one volume, since removing
+  // the source otherwise deletes rather than moves.
   const mode = plan.mode;
   if (!plan.writable) {
     throw codedError("bad-request", `${plan.target} is not writable`);
@@ -259,12 +181,12 @@ export async function migrateDataDir(api, body) {
   /** @type {string[]} */
   let copied = [];
 
-  // Step 3: from here on, every other write route is refused, so the copy below
-  // cannot race a sidecar write and produce a half-updated document.
+  // Step 3: from here on every other write route is refused, so the copy cannot
+  // race a sidecar write into a half-updated document.
   api.migration = { target: destination, startedAt: Date.now() };
 
   try {
-    // Step 4: small documents first, then the trash.
+    // Step 4: carry, then verify the copy before trusting it.
     copied = await carry(source, destination);
     steps.push("copied");
     const sourceSize = await sizeOf(source);
@@ -283,20 +205,16 @@ export async function migrateDataDir(api, body) {
     });
     steps.push("recorded");
 
-    // A restore lands on a directory that still carries the signpost the move
-    // away wrote, pointing at a place that is about to stop existing. The
-    // settings document is what a start reads first, so the file is only
-    // misleading — delete it and the directory stands on its own again.
+    // A restore lands on a directory still carrying the signpost of the move away;
+    // settings is what a start reads first, so the file is now only misleading.
     if (plan.isDefault) {
       await rm(join(destination, LOCATION_FILE), { force: true }).catch(() => {});
       steps.push("signpost-cleared");
     }
 
     // Step 6: the old directory points at the new one, and `move` then deletes it.
-    //
-    // The pointer is written in **both** modes, because the default directory is
-    // also where the next start looks for `settings.v1.json`; deleting it
-    // outright would erase the only record of where the data went.
+    // Both modes write the pointer: the default directory is where the next start
+    // looks, and deleting it outright would erase the only record of the move.
     writeFileSync(
       join(source, LOCATION_FILE),
       JSON.stringify({ movedTo: destination, mode, at: Date.now() }, null, 2),
@@ -306,8 +224,7 @@ export async function migrateDataDir(api, body) {
 
     if (mode === "move") {
       if (samePath(source, defaultDataDir(envOf(api)))) {
-        // Keep the default directory as a signpost: everything but the pointer
-        // goes, so the next start follows it instead of starting empty.
+        // Keep the default directory as a signpost so the next start follows it.
         await pruneExcept(source, LOCATION_FILE);
         steps.push("pruned");
       } else {
@@ -318,8 +235,8 @@ export async function migrateDataDir(api, body) {
 
     return { target: destination, mode, steps, revision: (await api.documents.settings.read()).revision };
   } catch (error) {
-    // Step 7: roll back. The old directory is never touched, so a failed
-    // migration costs the copy and nothing else.
+    // Step 7: the old directory is never touched, so a failed migration costs the
+    // copy and nothing else.
     api.reopen?.(source);
     api.documents.settings.invalidate();
     await rollbackCopy(destination, copied, plan.exists);
@@ -329,12 +246,7 @@ export async function migrateDataDir(api, body) {
   }
 }
 
-/**
- * Remove every entry of `dir` except `keep`.
- *
- * @param {string} dir
- * @param {string} keep
- */
+/** @param {string} dir @param {string} keep */
 async function pruneExcept(dir, keep) {
   let entries;
   try {
@@ -351,8 +263,7 @@ async function pruneExcept(dir, keep) {
 /**
  * The current location and what the settings document records, for the page.
  *
- * @param {{ dataDir: string, documents: any }} api
- * @returns {Promise<any>}
+ * @param {{ dataDir: string, documents: any }} api @returns {Promise<any>}
  */
 export async function describeDataDir(api) {
   const document = await api.documents.settings.read();
@@ -375,12 +286,7 @@ export async function describeDataDir(api) {
   };
 }
 
-/**
- * Top-level entries of the data directory, for the settings page summary.
- *
- * @param {string} dir
- * @returns {Promise<{ name: string, bytes: number, directory: boolean }[]>}
- */
+/** @param {string} dir @returns {Promise<{ name: string, bytes: number, directory: boolean }[]>} */
 async function listContents(dir) {
   /** @type {{ name: string, bytes: number, directory: boolean }[]} */
   const out = [];
@@ -408,12 +314,7 @@ async function listContents(dir) {
   return out;
 }
 
-/**
- * Read the `.location` pointer of a directory, if it has one.
- *
- * @param {string} dir
- * @returns {{ movedTo: string, mode?: string } | null}
- */
+/** Read the `.location` pointer of a directory, if it has one. @param {string} dir @returns {{ movedTo: string, mode?: string } | null} */
 export function readLocation(dir) {
   try {
     const parsed = JSON.parse(readFileSync(join(dir, LOCATION_FILE), "utf8"));

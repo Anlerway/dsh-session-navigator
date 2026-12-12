@@ -3,13 +3,7 @@ import { test } from "node:test";
 
 import { createPendingDrafts } from "../src/host/pending-drafts.js";
 
-/**
- * A host that answers `readSnapshot` from a mutable listing and records every
- * placement it is asked to write.
- *
- * The point of these tests is the *decision*, not the timer: `settle()` is the
- * whole behaviour, so nothing here has to wait for the poll.
- */
+/** A host that answers `readSnapshot` from a mutable listing and records every placement it is asked to write. The point is the *decision*, not the timer: `settle()` is the whole behaviour, so nothing here waits for the poll. */
 function fakeHost(options = {}) {
   const state = {
     sessions: [],

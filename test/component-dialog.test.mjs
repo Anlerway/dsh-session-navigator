@@ -1,20 +1,7 @@
 /**
- * A click that needs the Electron component answers with the installer.
- *
- * 独立窗口 used to answer with a sentence — "go to 设置 → 会话资源管理器 →
- * Electron 组件" — for a component the panel can download itself. The fix is a
- * dialog that draws the same ComponentPanel the settings page draws, against the
- * same /component/* routes, so there is one installer and one set of words.
- *
- * What these tests pin:
- *
- *   1. 默认打开方式 = 独立弹窗, component missing: launchExplorer opens the panel
- *      dialog instead of leaving only a hint string behind. The dialog is a real
- *      body (a settings group with a 下载组件 chip), not a message.
- *   2. The dialog's body is the settings page's own ComponentPanel — the same
- *      component type, so a change to the installer cannot make the two drift.
- *   3. 打开独立窗口 inside the dialog closes it before the caller steps the
- *      panel aside; a finished question must not stay on top of the answer.
+ * A click that needs the Electron component answers with the installer, not a hint pointing at
+ * Settings: the dialog draws the settings page's own ComponentPanel from the same /component/*
+ * routes — one installer, one set of words — and it closes before the caller steps aside.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -53,7 +40,7 @@ function findButton(node, label) {
   return findButton(node.children, label);
 }
 
-/** A fetch that answers 独立弹窗 mode and refuses /detached/open as missing. */
+/** A fetch that answers detached-popup mode and refuses /detached/open as missing. */
 function missingComponentFetch() {
   return recordingFetch((call) => {
     const path = call.url.replace("/session-navigator/api", "");
@@ -83,17 +70,17 @@ test("a missing component opens the installer, not a hint", async () => {
   assert.ok(panel, "the body is the settings page's ComponentPanel");
   assert.equal(typeof panel.type, "function");
 
-  // Render the panel with the harness' hook stubs: no status loaded yet, so it
-  // must offer 下载组件 (the same chip the settings page offers) and a scan.
+  // Render the panel with the harness' hook stubs: no status loaded yet, so it must offer
+  // Download component (the same chip the settings page offers) and a scan.
   const tree = api.ComponentPanel(panel.props);
   assert.ok(findButton(tree, api.ST("setCompDownload")), "the dialog offers the download");
   assert.ok(findButton(tree, api.ST("setCompScan")), "the dialog offers the borrow-a-runtime scan");
-  // No status has loaded (the harness stubs effects), so the panel must say so
-  // in the settings page's own words rather than in panel-only copy.
+  // No status has loaded (the harness stubs effects), so the panel must say so in the
+  // settings page's own words rather than in panel-only copy.
   assert.ok(texts(tree).join(" ").includes(api.ST("setCompStatus")), "the status row speaks the settings words");
 
-  // The launch still falls back to 浮窗 underneath the dialog, and it does not
-  // leave the old sentence in the panel's hint slot.
+  // The launch still falls back to the floating window underneath the dialog, and it
+  // leaves no old sentence in the panel's hint slot.
   assert.equal(api.peekLaunchHint?.() ?? "", "");
 });
 
@@ -142,9 +129,8 @@ function findByClass(node, needle) {
 
 test("the installer polls from the click, not from the first phase it sees", () => {
   const { test: api } = loadClientBundle({ expose: EXPOSE });
-  // install() answers only once the runtime is on disk. Waiting for the status
-  // to say downloading before polling would mean never polling at all, which is
-  // exactly how the bar went missing.
+  // install() answers only once the runtime is on disk, and waiting for the status to say
+  // downloading before polling means never polling — exactly how the progress bar went missing.
   assert.equal(api.componentPolling("absent", "install"), true);
   assert.equal(api.componentPolling("absent", ""), false);
   assert.equal(api.componentPolling("downloading", ""), true);

@@ -1,12 +1,7 @@
 /**
- * Tests for POST /sessions/placement/pending — the intent the panel arms before
- * it asks DSH to open a draft inside a folder.
- *
- *   node --test test/placement-pending.test.mjs
- *
- * The route writes nothing: it validates the container the draft is meant for
- * and answers with what the host remembered. The filing itself is
- * src/host/pending-drafts.js, tested on its own.
+ * POST /sessions/placement/pending: the intent armed before DSH opens a draft in
+ * a folder. The route writes nothing — it validates the container and answers
+ * what the host remembered (the filing itself is src/host/pending-drafts.js).
  */
 
 import test from "node:test";
@@ -16,12 +11,7 @@ import { ROUTES } from "../src/index.js";
 
 const pending = ROUTES["POST /sessions/placement/pending"];
 
-/**
- * 根目录 { 未分组, w-ws { d-in }, d-out }
- *
- * `d-in` sits inside the workspace, so it can hold a session; `d-out` sits
- * outside every workspace and cannot.
- */
+/** Tree: root { ungrouped, w-ws1 { d-in }, d-out }; only `d-in` can hold sessions. */
 const tree = {
   nodes: {
     "f-root": { id: "f-root", kind: "root", fixed: true, parent: null },

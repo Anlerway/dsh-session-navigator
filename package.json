@@ -19,6 +19,7 @@
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:errors": "node scripts/check-errors.mjs",
     "check:deadcode": "node scripts/check-deadcode.mjs",
+    "check:comments": "node scripts/check-comments.mjs",
     "build:client": "node scripts/build-client.mjs",
     "check:client": "node scripts/build-client.mjs --check",
     "prepack": "node scripts/build-client.mjs"

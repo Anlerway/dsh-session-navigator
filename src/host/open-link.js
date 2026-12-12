@@ -1,16 +1,7 @@
 /**
- * dsh-session-navigator — open one of the project's pages in the user's browser.
- *
- * The client cannot do this itself: the panel is a browser document (a plain
- * `window.open` from the panel inherits whatever popup and sandbox rules the
- * host page has) and the detached window's main process denies `window.open`
- * outright. So the click travels to the host, which starts the platform's
- * opener.
- *
- * **The target is an allowlist, not a URL.** A route that opens whatever it is
- * handed is a primitive any page on this origin could use to launch a browser,
- * and the plugin's own routes carry no token. `target` names one of four links;
- * a value that is not in the table is a 400.
+ * Open a project page in the browser from the host: the panel inherits the host
+ * page's popup rules and the detached window denies `window.open`. The target is
+ * an allowlist, not a free URL — the routes carry no token, so anything else is a 400.
  */
 
 import { spawn } from "node:child_process";
@@ -20,10 +11,8 @@ import { codedError } from "../store/sidecar.js";
 import { psQuote } from "./fsutil.js";
 
 /**
- * Every link this route may open.
- *
- * Star and the repository are the same page on purpose: GitHub has no
- * "star this" URL, and the repo page is where the button is.
+ * Every link this route may open; star and the repository are one page on
+ * purpose — GitHub has no "star this" URL, and the repo page holds the button.
  */
 export const LINK_TARGETS = Object.freeze({
   repo: REPO_URL,
@@ -35,20 +24,7 @@ export const LINK_TARGETS = Object.freeze({
 /** How long one opener strategy may take before its answer stops mattering. */
 const ATTEMPT_TIMEOUT_MS = 4_000;
 
-
-/**
- * The opener strategies for one platform, in the order they are tried.
- *
- * Windows gets two on purpose. `rundll32 url.dll,FileProtocolHandler` is a bare
- * ShellExecute: no console host, no inherited window state, nothing that can
- * swallow the launch when the caller itself has no window. The PowerShell
- * fallback stays because `Start-Process` is the documented way and covers the
- * machines where the ShellExecute shortcut is unavailable.
- *
- * @param {string} platform
- * @param {string} url
- * @returns {{ command: string, args: string[] }[]}
- */
+/** Opener strategies for one platform, in order: Windows a bare ShellExecute (`rundll32`) then `Start-Process`, darwin `open`, Linux `xdg-open` then `gio`. @param {string} platform @param {string} url @returns {{ command: string, args: string[] }[]} */
 function strategiesFor(platform, url) {
   if (platform === "win32") {
     return [
@@ -68,17 +44,7 @@ function strategiesFor(platform, url) {
   ];
 }
 
-/**
- * Run one opener and report whether it accepted the URL.
- *
- * Detached and with no stdio: the browser outlives this request, and the child
- * must not keep the DSH process alive. The exit code is the answer: a strategy
- * that merely started proves nothing, which is exactly how a broken link could
- * look like a success.
- *
- * @param {{ command: string, args: string[] }} strategy
- * @param {typeof spawn} spawnImpl
- * @returns {Promise<{ ok: true } | { ok: false, reason: string }>}
+/** Run one opener detached with no stdio; the exit code is the answer, since a strategy that merely started proves nothing. @param {{ command: string, args: string[] }} strategy @param {typeof spawn} spawnImpl @returns {Promise<{ ok: true } | { ok: false, reason: string }>}
  */
 function attempt(strategy, spawnImpl) {
   const { command, args } = strategy;
@@ -120,11 +86,8 @@ function attempt(strategy, spawnImpl) {
 }
 
 /**
- * Hand a URL to the platform's default browser.
- *
- * Every strategy is tried in turn until one reports success; if none does, the
- * error names the URL so the panel can show it to the user instead of failing
- * silently.
+ * Hand a URL to the platform's default browser. Every strategy is tried in turn;
+ * if none succeeds the error names the URL so the panel can show it to the user.
  *
  * @param {string} url
  * @param {{ spawnImpl?: typeof spawn, platform?: string }} [options] injected for tests

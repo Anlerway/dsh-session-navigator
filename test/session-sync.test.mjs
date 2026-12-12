@@ -1,13 +1,7 @@
 /**
- * Tests for pushing DSH's own changes to the panel.
- *
- *   node --test test/session-sync.test.mjs
- *
- * What matters is not that an event is heard but what it costs and what it
- * carries: one reply must not become four repaints, a badge flip must not become
- * a reload at all, a settled turn must not become a filesystem walk, and an
- * event nobody is listening for must not be queued for a panel that will read
- * the whole state anyway.
+ * Pushing DSH's own changes to the panel: what an event costs and what it
+ * carries. One reply must not become four repaints, a badge flip must not become
+ * a reload, a settled turn must not become a filesystem walk.
  */
 
 import test from "node:test";
@@ -45,11 +39,9 @@ function fakeContext() {
 }
 
 test("kernel listeners are registered globally, so no dispatch filter hides them", () => {
-  // The kernel emits through a scope carrier, and a carrier filters listeners
-  // (untagged contexts pass, scoped ones only for their own branch). A plugin
-  // context is expected to be untagged, but a registration that was silently
-  // filtered would look exactly like "the panel never updates" — the bug this
-  // module exists to remove — so every listener asks to be admitted outright.
+  // A carrier filters listeners (untagged contexts pass, scoped ones only for
+  // their branch), and a registration that was silently filtered looks exactly
+  // like "the panel never updates", so every listener asks to be admitted.
   const ctx = fakeContext();
   createSessionSync({
     ctx,
@@ -177,10 +169,9 @@ test("an agent going idle is named idle: content, but through the cache", () => 
   ctx.emit("agent/status", { status: "idle" });
   const result = sync.flush();
   assert.equal(result.reason, "idle");
-  // 最后活动时间 / 统计 come from the log, which only settles once the turn is
-  // over — the badge patch alone cannot tell them apart. The numbers themselves
-  // live in the projection cache and the log facts, both keyed by size+mtime, so
-  // the reload needs no filesystem walk of its own.
+  // The last-activity time and the statistics come from the log, which only
+  // settles once the turn is over, so the badge patch alone cannot tell them
+  // apart; both are keyed by size+mtime, so the reload needs no walk.
   assert.equal(result.cosmetic, false, "the row's facts changed");
   assert.equal(result.refresh, false, "a cached reload is enough");
   assert.equal(result.structural, false, "the session set did not change");

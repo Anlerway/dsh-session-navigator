@@ -1,33 +1,6 @@
 /**
- * dsh-session-navigator — AI 字段: what the model is asked for,
- * how the answer is checked, and what is stored.
- *
- * The product of one call is **three fields** — a title, a description and a set
- * of tags — not a paragraph of prose. The user's own words for it (2026-?-?):
- * "总结就是让你总结标题 描述 标签"; "不输出摘要，摘要不是产物". So there is no
- * `text` field anywhere in this module, and the prompt asks for a JSON object
- * rather than a narrative.
- *
- * `summaries.v1.json` is derived in one sense — it can be rebuilt by asking the
- * model again — but it is *not* a cache: the answer cost real tokens and cannot
- * be reproduced byte for byte, so the file is written like a document, never
- * silently discarded. The spend ledger lives in the same file for that reason:
- * it is money already spent, and a rebuild of one field set must not rewind it.
- *
- * Three rules shape what the model sees:
- *
- *   1. Only what the two of them *said*. Thinking is in `turn.reasoning` and
- *      tool traffic in `turn.tools`; this module reads `turn.text` and nothing
- *      else, so neither can leak into a prompt by accident. Injected context
- *      (the fifteen `source.kind` values DSH writes) is already dropped earlier,
- *      by `turnsOf`.
- *   2. No session metadata. The title, note and tags are what we are asking the
- *      model to produce; feeding the old ones in invites it to paraphrase them
- *      instead of reading the conversation.
- *   3. The budget is in characters, not tokens. A character count is exact and
- *      model-independent; a token estimate would be a guess presented as a
- *      number, and the call is capped by `maxTokens` on the way out anyway.
- *
+ * dsh-session-navigator — AI fields: three fields (title, description, tags), never prose, with
+ * `summaries.v1.json` written like a document (spend ledger included) and the prompt fed only `turn.text`.
  * @module src/domain/summaries
  */
 
@@ -40,9 +13,8 @@ export const TITLE_MAX_LENGTH = 30;
 export const DESCRIPTION_MAX_LENGTH = 120;
 
 /**
- * Longest single tag. Eight characters holds 会话导出 / 上下文压缩 / 插件设置 —
- * the vocabulary this user actually writes in — while a thirty-character label
- * stops being a tag and becomes a sentence with a # in front.
+ * Longest single tag: eight characters holds the short phrases this user actually writes, while a
+ * thirty-character label stops being a tag and becomes a sentence with a # in front.
  */
 export const TAG_MAX_LENGTH = 8;
 
@@ -137,12 +109,7 @@ export function addSpend(spend, usage, ok) {
   };
 }
 
-/**
- * Coerce a stored ledger into the exact shape the client may rely on.
- *
- * @param {any} raw
- * @returns {any}
- */
+/** Coerce a stored ledger into the exact shape the client may rely on. @param {any} raw @returns {any} */
 function normalizeSpend(raw) {
   const out = emptySpend();
   if (!raw || typeof raw !== "object") return out;
@@ -150,15 +117,9 @@ function normalizeSpend(raw) {
   return out;
 }
 
-/**
- * Coerce the field switches from settings.
- *
- * Unknown values are false rather than true: turning a field on costs money, so
- * only an explicit `true` may do it.
- *
- * @param {any} raw `settings.summary.fields`
- * @returns {{ title: boolean, description: boolean, tags: boolean }}
- */
+/** Coerce the field switches from settings; unknown values are false rather than true, since turning a field on
+ * costs money and only an explicit `true` may do it. @param {any} raw `settings.summary.fields`
+ * @returns {{ title: boolean, description: boolean, tags: boolean }} */
 function normalizeFieldsSwitch(raw) {
   const out = { title: false, description: false, tags: false };
   if (!raw || typeof raw !== "object") return out;
@@ -178,12 +139,9 @@ export function wantedFields(raw) {
 }
 
 /**
- * Coerce one stored entry.
- *
- * A record with all three fields empty is dropped: "no fields yet" is a state the
- * panel acts on (补齐标题与标签), while a blank record looks like a model that had
- * nothing to say. A document may still carry the retired `text` field; such a
- * record is dropped for the same reason — there is nowhere to show prose.
+ * Coerce one stored entry. A record with all three fields empty is dropped: "no fields yet" is a state the panel
+ * acts on, while a blank record looks like a model that had nothing to say — and so is one still carrying the
+ * retired `text` field, since there is nowhere to show prose.
  *
  * @param {any} raw
  * @returns {any|null}
@@ -201,9 +159,8 @@ export function normalizeSummaryEntry(raw) {
     description,
     tags,
     at: countOf(raw.at),
-    // The session's own activityAt when these fields were made. The panel
-    // compares it with the row's current activityAt to offer 重新生成 instead of
-    // presenting a stale title as news.
+    // The session's own activityAt when these fields were made: the panel compares it with the row's current
+    // activityAt to offer regeneration instead of presenting a stale title as news.
     sourceAt: Number.isFinite(raw.sourceAt) ? raw.sourceAt : null,
     model: model
       ? {
@@ -219,8 +176,8 @@ export function normalizeSummaryEntry(raw) {
         }
       : null,
     turns: countOf(raw.turns),
-    // Whether the user took each field over. Applying is always a click — a
-    // model-written title never renames a session on its own.
+    // Whether the user took each field over. Applying is always a click — a model-written title never renames a
+    // session on its own.
     applied: {
       title: applied.title === true,
       description: applied.description === true,
@@ -285,8 +242,8 @@ export function normalizeSummaries(raw) {
 export function pendingBreakdown(sessions, document, fields) {
   const stored = document?.sessions && typeof document.sessions === "object" ? document.sessions : {};
   const switches = normalizeFieldsSwitch(fields ?? { title: true, description: true, tags: true });
-  // The title is generated when asked for, but it never makes a session
-  // pending: 一键补齐 is about the two fields that describe content.
+  // The title is generated when asked for, but it never makes a session pending: the fill-all sweep is about the
+  // two fields that describe content.
   const wantDescription = switches.description === true;
   const wantTags = switches.tags === true;
   const ids = [];
@@ -325,15 +282,9 @@ export function pendingSummaryIds(sessions, document, fields) {
 }
 
 /**
- * The system prompt: the output contract, in the interface language.
- *
- * One language, one prompt — the Chinese prompt ends with 用中文回答 and the
- * English one with Answer in English. There is no separate "answer language"
- * setting to disagree with the panel the user is reading.
- *
- * Only the fields that were switched on appear in the contract. Listing a field
- * we do not want invites the model to fill it, and that is a field we would then
- * have to throw away.
+ * The system prompt: the output contract, in the interface language. One language, one prompt — there is no
+ * separate "answer language" setting to disagree with the panel the user is reading. Only the fields that were
+ * switched on appear in the contract: listing one we do not want invites the model to fill it.
  *
  * @param {"zh"|"en"} lang
  * @param {any} [fields] switches
@@ -408,24 +359,16 @@ const ENGLISH_TITLE_RULE = `- title: at most ${TITLE_MAX_LENGTH} characters, one
 const ENGLISH_DESCRIPTION_RULE = `- description: 1 to 3 sentences, ${DESCRIPTION_MAX_LENGTH} characters total at most. Background or goal first, then what was done, then the result or what is still open.`;
 const ENGLISH_TAGS_RULE = `- tags: 3 to ${TAG_LIMIT} of them, each at most ${TAG_MAX_LENGTH} characters. Name the technology, module or kind of task (for example "session export", "plugin settings"). No #, no duplicates, no people or company names.`;
 
-/**
- * `标题、描述和标签` / `标题和标签` — the field list as prose.
- *
- * @param {string[]} wanted
- * @returns {string}
- */
+/** The field list as zh prose: items joined by a comma, the last one preceded by "and".
+ * @param {string[]} wanted @returns {string} */
 function chineseList(wanted) {
   const names = wanted.map((field) => (field === "title" ? "标题" : field === "description" ? "描述" : "标签"));
   if (names.length <= 1) return names[0] ?? "标题";
   return `${names.slice(0, -1).join("、")}和${names[names.length - 1]}`;
 }
 
-/**
- * `a title, a description and tags` — the same list in English.
- *
- * @param {string[]} wanted
- * @returns {string}
- */
+/** `a title, a description and tags` — the same field list in English.
+ * @param {string[]} wanted @returns {string} */
 function englishList(wanted) {
   const names = wanted.map((field) => (field === "title" ? "a title" : field === "description" ? "a description" : "tags"));
   if (names.length <= 1) return names[0] ?? "a title";
@@ -433,17 +376,12 @@ function englishList(wanted) {
 }
 
 /**
- * Prefer the tags this library already has.
+ * Prefer the tags this library already has: a model not shown the vocabulary invents a near-synonym every time,
+ * and a vocabulary of near-synonyms is worse than none — the picker grows rows that all mean the same thing.
+ * Generated tags snap onto an existing tag when one means the same thing (ignoring case and surrounding space);
+ * an unmatched tag is left alone, and the caller adds it to the library on apply.
  *
- * A model that is not shown the vocabulary invents a near-synonym every time
- * ("导出" / "会话导出" / "导出功能"), and a vocabulary of near-synonyms is worse
- * than none: the picker grows a dozen rows that all mean the same thing. So
- * generated tags are snapped onto an existing tag when one means the same thing
- * (same words, ignoring case and surrounding space). A tag with no match is left
- * alone — that is the case where the library genuinely has no word for it, and
- * the caller adds it to the library on apply.
- *
- * @param {string[]} tags tags the model wrote
+ * @param {string[]} tags raw tags the model wrote
  * @param {string[]} vocabulary tags already in use
  * @returns {string[]}
  */
@@ -707,8 +645,8 @@ export function cleanTags(value) {
   const out = [];
   for (const item of list) {
     if (typeof item !== "string") continue;
-    // Trim before stripping the hashes: a model that writes "  #导出  " puts the
-    // marker after the spaces, and `^#+` would then match nothing.
+    // Trim before stripping the hashes: a model that writes "  #tag  " puts the marker after the spaces, and
+    // `^#+` would then match nothing.
     const tag = textOf(item.trim().replace(/^#+\s*/, ""), TAG_MAX_LENGTH);
     if (tag === "") continue;
     const key = tag.toLowerCase();
@@ -720,13 +658,8 @@ export function cleanTags(value) {
   return out;
 }
 
-/**
- * `2024-05-06` — a date in the prompt is context, not precision. The panel
- * formats dates for the user; the model only needs the day.
- *
- * @param {number|null} at epoch ms
- * @returns {string}
- */
+/** `2024-05-06` — a date in the prompt is context, not precision: the model only needs the day.
+ * @param {number|null} at epoch ms @returns {string} */
 function formatDay(at) {
   if (!Number.isFinite(at) || at <= 0) return "";
   const date = new Date(at);
@@ -734,30 +667,19 @@ function formatDay(at) {
   return date.toISOString().slice(0, 10);
 }
 
-/**
- * @param {any} value
- * @param {number} limit
- * @returns {string}
- */
+/** @param {any} value @param {number} limit @returns {string} the flattened text, clipped to the limit */
 function textOf(value, limit) {
   if (typeof value !== "string") return "";
   return clip(value.trim().replace(/\s+/g, " "), limit);
 }
 
-/**
- * @param {string} text
- * @param {number} limit
- * @returns {string}
- */
+/** @param {string} text @param {number} limit @returns {string} */
 function clip(text, limit) {
   if (text.length <= limit) return text;
   return `${text.slice(0, Math.max(0, limit - 1))}…`;
 }
 
-/**
- * @param {any} value
- * @returns {number}
- */
+/** @param {any} value @returns {number} */
 function countOf(value) {
   return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }

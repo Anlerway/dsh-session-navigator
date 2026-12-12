@@ -1,27 +1,7 @@
 /**
- * dsh-session-navigator — the detached window's host shim.
- *
- * The window and the panel are one UI. The window loads lib/client.js verbatim
- * and this file pretends to be DSH for as long as it takes that module to
- * mount. client.js knows nothing about any of this: it asks the platform for
- * four things, and the shim answers all four.
- *
- *   window.__ModuleLoader__.load({ id, factory })   → factory(require)
- *   require("react")                                → the vendored UMD build
- *   ctx.slots / ctx.locale / ctx.effect / ctx.get   → a ctx with just enough
- *   document.body + createPortal                    → the window's own document
- *
- * That is the whole trick. The panel renders itself through a portal into
- * document.body (lib/client.js getOverlayRoot), which works in any document, so
- * the window only has to render the footer-action slot once and switch the
- * panel store on.
- *
- * What the shim deliberately does *not* do:
- *   - report the theme: the window is themed *from* the Host, so echoing its
- *     own shell back would post an empty palette over the real one;
- *   - subscribe to the command bridge: the window asks the Host for navigation,
- *     the panel inside DSH performs it. A window that also listened would hear
- *     its own request and send it again (guarded by ECHO_MS below).
+ * dsh-session-navigator — the detached window's host shim: the window loads lib/client.js verbatim and this file
+ * pretends to be DSH while that module mounts (`__ModuleLoader__.load`, `require("react")`, a ctx just wide enough, a
+ * document.body that can portal). It deliberately neither echoes the theme nor subscribes to the command bridge.
  */
 
 (function () {
@@ -30,38 +10,24 @@
   const API = "/session-navigator/api";
   const NS = "session-navigator";
 
-  /**
-   * The languages this plugin draws in.
-   *
-   * A copy of src/lang.js LANGS: this file is a plain script in a document, so
-   * there is no module to import. test/lang-chain.test.mjs keeps the copies
-   * honest.
-   */
+  /** A copy of src/lang.js LANGS: this file is a plain script in a document, so there is no module to import;
+   * test/lang-chain.test.mjs keeps the copies honest. */
   const LANGS = ["zh", "en", "ja", "ko", "de", "fr", "es", "ru", "pt", "zh-hant"];
 
-  /**
-   * @param {unknown} value
-   * @returns {string} one of LANGS, or "" when the value names none of them
-   */
+  /** @param {unknown} value @returns {string} one of LANGS, or "" when the value names none of them */
   function normalizeLang(value) {
     const raw = typeof value === "string" ? value.trim().toLowerCase().replace(/_/g, "-") : "";
-    // 繁體中文 — DSH has no 繁體 switch of its own, so the codes that reach the
-    // panel are zh-TW / zh-HK / zh-MO / zh-Hant, from the plugin's own override or
-    // from a detached window's URL. They all mean the one traditional table.
+    // Traditional Chinese: DSH has no switch of its own, so the codes that reach the panel are zh-TW / zh-HK /
+    // zh-MO / zh-Hant, from the plugin's own override or a window URL; all four mean the one traditional table.
     if (/^zh-(hant|tw|hk|mo)(-|$)/.test(raw) && LANGS.includes("zh-hant")) return "zh-hant";
     const base = raw.split("-")[0];
     return LANGS.includes(base) ? base : "";
   }
 
   /**
-   * The language this page draws in.
-   *
-   * The window is a separate process with its own document, so it cannot see
-   * DSH's language switch. The Host puts the answer in the URL when it loads the
-   * page, and reloads the page with the other value when the panel's language
-   * changes (see `applyLang` in src/detached/main.cjs) — a dictionary only ever
-   * changes by reloading, because the panel reads the language once per render.
-   *
+   * The language this page draws in: the window is a separate process with its own document and cannot see DSH's
+   * switch, so the Host puts the answer in the URL and reloads the page with the other value when it changes (see
+   * `applyLang` in src/detached/main.cjs) — a dictionary only ever changes by reloading.
    * @type {string} one of LANGS
    */
   const LANG = (() => {
@@ -73,15 +39,9 @@
     }
   })();
 
-  /**
-   * The shim's own copy: the dozen lines that exist before the panel renders,
-   * and after it dies. Everything the panel itself draws goes through its own
-   * dictionary, which arrives through `locale.register` below.
-   *
-   * @param {string} zh
-   * @param {string} en
-   * @returns {string}
-   */
+  /** The shim's own copy: the dozen lines that exist before the panel renders, and after it dies — everything the
+   * panel draws goes through its own dictionary, which arrives through `locale.register` below.
+   * @param {string} zh @param {string} en @returns {string} */
   function L(zh, en) {
     return LANG === "zh" ? zh : en;
   }
@@ -94,9 +54,8 @@
     if (sub) sub.textContent = text;
   }
 
-  // The page's static chrome is authored in Chinese (assets/detached/index.html)
-  // and rewritten here, because a document is parsed long before any script can
-  // run: a Chinese window would flash before an English one appeared otherwise.
+  // The page's static chrome is authored in Chinese (assets/detached/index.html) and rewritten here, because a document
+  // is parsed long before any script runs: a Chinese window would flash before an English one appeared otherwise.
   if (LANG !== "zh") {
     document.documentElement.lang = LANG;
     document.title = "Session Navigator";
@@ -119,16 +78,9 @@
   const realFetch = typeof window.fetch === "function" ? window.fetch.bind(window) : null;
 
   // ── The palette comes from the Host, never from this window ──────────────
-  /**
-   * client.js posts the tokens it reads out of its own shell so the Host can
-   * hand them to a window that cannot see DSH's stylesheet. Here that reading is
-   * circular — the shell is themed from the Host — and before the first reply
-   * lands it would post an empty palette over the real one. Those posts are
-   * dropped; everything else passes through untouched.
-   *
-   * @param {any} input fetch input
-   * @returns {string}
-   */
+  /** client.js posts the tokens it reads out of its own shell so the Host can hand them to a window that cannot see
+   * DSH's stylesheet; here that reading is circular and, before the first reply, would post an empty palette over the
+   * real one. Those posts are dropped; everything else passes through untouched. @param {any} input @returns {string} */
   function pathOf(input) {
     const raw = typeof input === "string" ? input : input && typeof input.url === "string" ? input.url : "";
     try {
@@ -138,12 +90,8 @@
     }
   }
 
-  /**
-   * A minimal JSON response, so a dropped request still resolves like a real one.
-   *
-   * @param {unknown} value
-   * @returns {any}
-   */
+  /** A minimal JSON response, so a dropped request still resolves like a real one.
+   * @param {unknown} value @returns {any} */
   function jsonResponse(value) {
     if (typeof Response === "function") {
       return new Response(JSON.stringify(value), {
@@ -168,31 +116,16 @@
   /** @type {{ zh: Record<string, string>, en: Record<string, string> }} */
   let dictionaries = { zh: {}, en: {} };
 
-  /**
-   * `t("badge", { n: 3 })` → the dictionary text with `{n}` replaced.
-   *
-   * @param {string} text
-   * @param {Record<string, unknown> | undefined} vars
-   * @returns {string}
-   */
+  /** `t("badge", { n: 3 })` → the dictionary text with `{n}` replaced.
+   * @param {string} text @param {Record<string, unknown> | undefined} vars @returns {string} */
   function interpolate(text, vars) {
     if (!vars || typeof vars !== "object") return String(text);
     return String(text).replace(/\{(\w+)\}/g, (whole, key) => (key in vars ? String(vars[key]) : whole));
   }
 
-  /**
-   * The window's translator.
-   *
-   * The panel registers both dictionaries here and asks for keys exactly as it
-   * does inside DSH, so this has to answer in the window's language rather than
-   * always in Chinese. A key the chosen dictionary lacks falls back to the
-   * Chinese one and then to the key itself: a half-translated screen is worse
-   * than a Chinese label, and far better than `setCompInstall` on a button.
-   *
-   * @param {string} key
-   * @param {Record<string, unknown>} [vars]
-   * @returns {string}
-   */
+  /** The window's translator: the panel registers both dictionaries here and asks for keys exactly as inside DSH, so
+   * answer in the window's language; a missing key falls back to Chinese, then to the key itself (better than
+   * `setCompInstall` on a button). @param {string} key @param {Record<string, unknown>} [vars] @returns {string} */
   function translate(key, vars) {
     const preferred = dictionaries[LANG] || {};
     const english = dictionaries.en || {};
@@ -211,9 +144,8 @@
   const locale = {
     register(namespace, dictionary) {
       if (!dictionary || typeof dictionary !== "object") return () => {};
-      // Every language the panel offers, not just the two this shim was born
-      // with: the window's document speaks one of them and translate() picks it
-      // by LANG. A table the caller does not send keeps the one already here.
+      // Take every language the panel offers, not just the two this shim was born with: translate() picks by LANG, and
+      // a table the caller does not send keeps the one already here.
       for (const code of Object.keys(dictionary)) {
         const table = dictionary[code];
         if (table && typeof table === "object") dictionaries[code] = table;
@@ -232,12 +164,9 @@
   };
 
   // ── Slots ────────────────────────────────────────────────────────────────
-  // DSH renders every component land on a slot, in `order`; the shim does the
-  // same. It used to keep one entry per name — the last one to register — and
-  // that is exactly how the window went black: the panel's own entry point
-  // (order 40) was replaced by the sidebar-header seat (order 41), which draws
-  // nothing when there is no host header to portal into. #root then held an
-  // empty React tree and nothing complained.
+  // DSH renders every component land on a slot, in `order`, and the shim does the same. It used to keep one entry per
+  // name — the last to register — which is exactly how the window went black: the panel's entry point (order 40) was
+  // replaced by the sidebar-header seat (order 41), which draws nothing without a host header to portal into.
   /** @type {Map<string, { spec: any, Component: any }[]>} */
   const slotRegistry = new Map();
 
@@ -274,26 +203,15 @@
   };
 
   // ── Services ─────────────────────────────────────────────────────────────
-  /**
-   * How long a command counts as "just sent".
-   *
-   * The window publishes navigation through the Host's command bus; the panel
-   * inside DSH hears it, opens the session and is done. The window is *also* a
-   * subscriber (client.js subscribes unconditionally), so it hears the same
-   * command and would publish it again — forever. A command repeated inside this
-   * window in this interval is that echo, not a second click.
-   */
+  /** How long a command counts as "just sent": the window is *also* a subscriber to the Host's command bus (client.js
+   * subscribes unconditionally), so it hears its own navigation and would publish it again — forever. A command
+   * repeated inside this interval is that echo, not a second click. */
   const ECHO_MS = 1500;
   /** @type {Map<string, number>} */
   const sent = new Map();
 
-  /**
-   * Ask the Host to deliver one command to the panel.
-   *
-   * @param {string} kind
-   * @param {Record<string, unknown>} payload
-   * @returns {Promise<unknown>}
-   */
+  /** Ask the Host to deliver one command to the panel, dropping a repeat of one just sent.
+   * @param {string} kind @param {Record<string, unknown>} payload @returns {Promise<unknown>} */
   async function publish(kind, payload) {
     const key = kind + ":" + JSON.stringify(payload || null);
     const now = Date.now();
@@ -313,14 +231,8 @@
     return envelope.result;
   }
 
-  /**
-   * The two DSH services the panel reaches for.
-   *
-   * Both are navigation, and DSH owns navigation: the panel is the side that
-   * holds `uiWorkspace`, so the window asks it through the Host instead of
-   * trying to drive the app's own view. A failure is reported to the panel's
-   * own hint line by the caller (it wraps these in try/catch).
-   */
+  /** The two DSH services the panel reaches for: both are navigation, and DSH owns navigation — the panel is the side
+   * that holds `uiWorkspace`, so the window asks through the Host instead of driving the app's view itself. */
   const services = {
     uiWorkspace: {
       openSession(sessionId) {
@@ -332,17 +244,12 @@
         publish("new-session", payload).catch((error) => warn("new-session failed", error));
       },
     },
-    // DSH re-reads its own persistence and workspace registry on refresh. The
-    // window has no baseline of its own to re-pull, and the panel does this for
-    // itself after a move.
+    // DSH re-reads its own persistence and workspace registry on refresh; the window has no baseline of its own to
+    // re-pull, and the panel does this for itself after a move.
     sessions: { refresh: async () => {} },
     workspaces: { refresh: async () => {} },
-    /**
-     * The one service that is named after *this file* rather than after DSH:
-     * a request back to the plugin's own code in the DSH page, for the things
-     * only that page can do. Its presence is also how client.js tells that it
-     * is running in the window instead of inside DSH.
-     */
+    /** The one service named after *this file* rather than after DSH: a request back to the plugin's own code in the
+     * DSH page, for what only that page can do — and how client.js tells it runs in the window rather than in DSH. */
     hostBridge: {
       request(kind, payload) {
         return publish(String(kind), payload);
@@ -370,14 +277,8 @@
   };
 
   // ── The platform client.js expects ───────────────────────────────────────
-  /**
-   * `require` inside the module factory. Only React is ever asked for; anything
-   * else is a build that expects a module the window does not have, and saying
-   * so is better than handing back `undefined`.
-   *
-   * @param {string} id
-   * @returns {any}
-   */
+  /** `require` inside the module factory: only React is ever asked for, and anything else is a build that expects a
+   * module the window does not have — saying so beats handing back `undefined`. @param {string} id @returns {any} */
   function requireShim(id) {
     if (id === "react") return React;
     if (id === "react-dom" || id === "react-dom/client") {
@@ -387,9 +288,7 @@
   }
 
   window.__ModuleLoader__ = {
-    /**
-     * @param {{ id: string, factory: (require: (id: string) => any) => any }} spec
-     */
+    /** @param {{ id: string, factory: (require: (id: string) => any) => any }} spec */
     load(spec) {
       const id = spec && typeof spec.id === "string" ? spec.id : "?";
       if (!spec || typeof spec.factory !== "function") throw new Error("__ModuleLoader__.load needs a factory");
@@ -410,11 +309,8 @@
   // ── Mount ────────────────────────────────────────────────────────────────
   let mounted = false;
 
-  /**
-   * Run the plugin's entry point and render its slot.
-   *
-   * @param {any} exports the module's exports (`apply`, `panelStore`, …)
-   */
+  /** Run the plugin's entry point and render its slot.
+   * @param {any} exports the module's exports (`apply`, `panelStore`, …) */
   function boot(exports) {
     if (mounted) return;
     mounted = true;
@@ -427,9 +323,8 @@
       throw error;
     }
 
-    // `order` decides the paint order, as it does in DSH. Every registration
-    // on the slot is rendered: the panel's entry draws the explorer, and the
-    // others (the header seat, which has no header here) draw nothing.
+    // `order` decides the paint order, as in DSH. Every registration on the slot is rendered: the panel's entry draws
+    // the explorer, and the others (the header seat, which has no header here) draw nothing.
     const entries = (slotRegistry.get(ENTRY_SLOT) ?? [])
       .slice()
       .sort((a, b) => Number(a.spec?.order ?? 0) - Number(b.spec?.order ?? 0));
@@ -464,38 +359,24 @@
       throw error;
     }
 
-    // The window frame is drawn by the page, so the buttons exist as soon as
-    // there is a body to hang them on — before the panel has anything to show.
+    // The window frame is drawn by the page: the buttons exist as soon as there is a body to hang them on, before the
+    // panel has anything to show.
     try {
       mountCaption();
     } catch (error) {
       warn("caption failed", error);
     }
 
-    // In DSH the panel is an overlay that starts closed. In the window it is the
-    // whole surface, so it starts open — and only the user closes it (see
-    // `watch` below).
+    // In DSH the panel is an overlay that starts closed; in the window it is the whole surface, so it starts open and
+    // only the user closes it (see `watch` below).
     const store = exports.panelStore;
     if (store && typeof store.set === "function") store.set(true);
     watch(store);
   }
 
-  /**
-   * Decide what a panel close means in a window.
-   *
-   * A window is not an overlay: it is the surface the user put on screen, so it
-   * only goes away when the user dismisses it (the caption's ×, or Escape).
-   * Every other close is the panel stepping aside for a view it would
-   * otherwise cover — "在 DSH 中打开", a new draft, moving out to the window —
-   * which is an overlay concern and means nothing here. Those are put back, so
-   * a double-clicked session opens in DSH *and* leaves the window standing.
-   *
-   * client.js states which is which (`panelStore.set(false, "user")` for the
-   * user's own gestures, the default "auto" for the code's), so this does not
-   * have to infer intent from call sites.
-   *
-   * @param {any} store
-   */
+  /** Decide what a panel close means in a window: not an overlay but the surface the user put on screen, so it only goes
+   * away when the user dismisses it; every other close is a step-aside (open in DSH, a new draft) that means nothing
+   * here, so it is put back — a double-clicked session opens in DSH *and* leaves the window standing. @param {any} store */
   function watch(store) {
     if (!store || typeof store.subscribe !== "function" || typeof store.getSnapshot !== "function") return;
     store.subscribe((reason) => {
@@ -510,9 +391,8 @@
         closeWindow();
         return;
       }
-      // Re-opening is the honest answer to a close that was not the user's: the
-      // window has nothing else to show, and an empty window would be a worse
-      // outcome than the step-aside it declined.
+      // Re-opening is the honest answer to a close that was not the user's: the window has nothing else to show, and
+      // an empty window is worse than the step-aside it declined.
       try {
         store.set(true);
       } catch {
@@ -538,19 +418,9 @@
   }
 
   // ── Caption ──────────────────────────────────────────────────────────────
-  /**
-   * Draw the window's minimise / maximise / close buttons.
-   *
-   * Not Electron's `titleBarOverlay`: that chrome is painted above the page by
-   * the browser, cannot read the panel's tokens, and in this window did not paint
-   * at all while still reporting `navigator.windowControlsOverlay.visible`. The
-   * buttons are therefore ordinary DOM in the page — they follow the theme
-   * because they are drawn with the panel's own custom properties, and they talk
-   * to the frame over the one IPC call the preload already exposes.
-   *
-   * The close button routes through `closeWindow()` so the panel's own close
-   * button, Escape and this button all end the same way.
-   */
+  /** Draw the window's minimise / maximise / close buttons. Not Electron's `titleBarOverlay`: that chrome is painted
+   * above the page, cannot read the panel's tokens, and in this window did not paint at all while still reporting
+   * `navigator.windowControlsOverlay.visible`. Ordinary DOM follows the theme and talks to the frame over one IPC. */
   function mountCaption() {
     const doc = document;
     if (!doc || typeof doc.createElement !== "function" || !doc.body) return;
@@ -596,8 +466,8 @@
 
     addButton("minimize", L("最小化", "Minimize"), ["M3 8h10"], () => void Promise.resolve(bridge.window("minimize")).catch(() => {}));
 
-    // Maximise is a toggle, and the glyph stays the same in both states: what
-    // changes is the label, which is what a screen reader and the tooltip read.
+    // Maximise is a toggle and the glyph stays the same in both states: what changes is the label, which is what a
+    // screen reader and the tooltip read.
     const toggle = addButton("maximize", L("最大化", "Maximize"), ["M3.5 3.5h9v9h-9z"], () => {
       void Promise.resolve(bridge.window("maximize"))
         .then(sync)
@@ -614,8 +484,8 @@
       toggle.setAttribute("aria-label", label);
     }
 
-    // Maximise also happens without this button — double-clicking the strip or
-    // Win+Up — and the frame cannot push it, so the button asks after a resize.
+    // Maximise also happens without this button — double-clicking the strip, Win+Up — and the frame cannot push it, so
+    // the button asks after a resize.
     let pending = 0;
     if (typeof window.addEventListener === "function") {
       window.addEventListener("resize", () => {
@@ -633,17 +503,9 @@
   }
 
   // ── Theme ────────────────────────────────────────────────────────────────
-  /**
-   * Paint the palette the panel last reported.
-   *
-   * The Host stores exactly the tokens the stylesheets consume, already filtered
-   * (src/host/theme.js), so they are safe to write as custom properties. A
-   * `null` snapshot means DSH has never shown the panel; the stylesheet's own
-   * fallbacks are a legible dark palette, so this is an improvement, not a
-   * requirement.
-   *
-   * @returns {Promise<boolean>} whether a palette was applied
-   */
+  /** Paint the palette the panel last reported: the Host stores exactly the tokens the stylesheets consume, already
+   * filtered (src/host/theme.js), and `null` leaves the stylesheet's legible dark fallbacks standing.
+   * @returns {Promise<boolean>} whether a palette was applied */
   async function applyTheme() {
     if (!realFetch) return false;
     try {
@@ -668,11 +530,8 @@
     }
   }
 
-  /**
-   * A window can open before the panel ever mounted, and the palette only
-   * exists after it reports once. Four attempts over ~4.6s cover that without
-   * polling forever; after that the fallbacks stand.
-   */
+  /** A window can open before the panel ever mounted, and the palette only exists after it reports once: four attempts
+   * over ~4.6s cover that without polling forever, after which the fallbacks stand. */
   void (async function paintTheme() {
     const waits = [0, 400, 1200, 3000];
     for (const wait of waits) {
@@ -681,28 +540,14 @@
     }
   })();
 
-  /**
-   * The two repaints the panel's module asks for (see `shimHooks` in
-   * lib/client.js).
-   *
-   * This file holds no bridge stream of its own on purpose: a long-lived
-   * connection is the scarce resource on HTTP/1.1 and the module loaded below is
-   * already holding one. So the handover is a plain object — re-read the
-   * palette, reload in the other language — and the module calls it when the
-   * Host says the theme or the language moved.
-   */
+  /** The two repaints the panel's module asks for (see `shimHooks` in lib/client.js). No bridge stream of its own on
+   * purpose: a long-lived connection is the scarce resource on HTTP/1.1 and the module loaded below already holds one,
+   * so the handover is a plain object — re-read the palette, reload in the other language. */
   window.__seShimHooks = {
     applyTheme: () => applyTheme(),
-    /**
-     * Reload this page in the other language.
-     *
-     * The dictionary is picked once, from the URL, because the panel reads the
-     * language per render and a mounted tree cannot swap dictionaries under
-     * itself. The same value means nothing to do — the Host repeats the message
-     * whenever the panel re-reports.
-     *
-     * @param {unknown} lang
-     */
+    /** Reload this page in the other language: the dictionary is picked once, from the URL, because a mounted tree
+     * cannot swap dictionaries under itself. The same value means nothing to do.
+     * @param {unknown} lang */
     setLang: (lang) => {
       const next = normalizeLang(lang);
       if (!next || next === LANG) return;

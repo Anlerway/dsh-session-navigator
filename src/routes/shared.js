@@ -1,4 +1,4 @@
-// shared：从 src/index.js 原样切出
+// helpers shared by routes: view assembly, the subagent guard, If-Match parsing, request body narrowing.
 import { FIXED_NODES } from "../constants.js";
 import { boundIds, withDescendants } from "../domain/subagents.js";
 import { workspaceNodeId } from "../domain/tree.js";
@@ -6,29 +6,17 @@ import { samePath } from "../paths.js";
 import { codedError } from "../store/sidecar.js";
 import { rejectUnknownKeys, requireEnum, requireObject, requireText } from "../validate.js";
 
-/**
- * Stamp every session with the container node it is shown in.
- *
- * `home` is the resolved answer (a workspace node, a user folder, or 未分组;
- * null when the workspace it names is gone), and `homeOverride` says whether the
- * sidecar pulled it out of that workspace rather than DSH placing it there. The
- * client sorts, groups and drags with those two fields only.
- *
+/** Mark every session with the container it is displayed in: `home` is the resolved result (workspace, user folder or ungrouped, and null when the workspace it points at is gone), and `homeOverride` says a sidecar moved it out rather than DSH placing it. The client sorts, groups and drops using only these two fields.
  * @param {object[]} sessions merged session view
  * @param {{ sessionHome?: Record<string, string>, sessionPlacement?: Record<string, string> }} tree
- * @returns {object[]}
- */
+ * @returns {object[]} */
 export function withHome(sessions, tree) {
   const home = tree?.sessionHome ?? {};
   const placement = tree?.sessionPlacement ?? {};
   return sessions.map((session) => {
     const homeId = home[session.id] ?? null;
     const explicit = typeof placement[session.id] === "string";
-    // A delegation with no placement of its own is shown in the container its
-    // parent sits in (see domain/tree.js). The client needs to tell that apart
-    // from a stored row: clearing a placement is only a write when one exists,
-    // and "put this child back beside its parent's container" is a write of its
-    // own.
+    // A delegation without a placement of its own shows in the container of its parent (see domain/tree.js); the client has to tell it apart from a stored row, because clearing a placement is a write only when one exists.
     const own = session.workspaceId ? workspaceNodeId(session.workspaceId) : FIXED_NODES.ungrouped;
     return {
       ...session,
@@ -39,22 +27,11 @@ export function withHome(sessions, tree) {
   });
 }
 
-/**
- * Refuse a standalone operation on a subagent session.
- *
- * A subagent is a delegation inside its parent's run, so the operations that
- * rewrite the store — delete, move, copy/cut, favourite, todo, rename, fork,
- * archive — are refused here rather than merely hidden in the UI. Hiding is a
- * courtesy; this is the rule. Reading, opening and the parent's own operations
- * stay available, and the parent reaches its children by cascade or derivation
- * (see domain/subagents.js).
- *
+/** Refuse to touch a subagent session on its own: delete, move, copy and cut, favourite, todo, rename, fork and archive all rewrite the store and are refused here; hiding the action in the UI is a courtesy, this is the rule. Reads, openings and the parent's own operations are unaffected, and the parent reaches its subagents by cascade or derivation (see domain/subagents.js).
  * @param {PluginApi} api
  * @param {unknown} ids one id or a list of them
  * @param {any} [snapshot] a snapshot the caller already read, so a route that
- *   needs the tree anyway does not pay for the listing twice
- * @returns {Promise<string[]>} the ids that are *not* bound (for cascading)
- */
+ * @returns {Promise<string[]>} the ids that are *not* bound (for cascading) */
 export async function assertStandalone(api, ids, snapshot) {
   const list = (Array.isArray(ids) ? ids : [ids]).filter((id) => typeof id === "string" && id !== "");
   if (list.length === 0) return [];
@@ -72,14 +49,10 @@ export async function assertStandalone(api, ids, snapshot) {
   return list;
 }
 
-/**
- * Expand a parent's ids to include every subagent below it, so one operation on
- * a parent reaches the whole delegation chain (the bin's cascade).
- *
+/** Expand the ids of parent sessions to every subagent below them, so one operation covers the whole delegation chain (the cascade into the bin).
  * @param {PluginApi} api
  * @param {unknown} ids
- * @returns {Promise<string[]>}
- */
+ * @returns {Promise<string[]>} */
 export async function withBoundChildren(api, ids) {
   const list = (Array.isArray(ids) ? ids : [ids]).filter((id) => typeof id === "string" && id !== "");
   if (list.length === 0) return [];
@@ -87,21 +60,10 @@ export async function withBoundChildren(api, ids) {
   return withDescendants(snapshot.sessions, list);
 }
 
-/**
- * Expand `ids` to include the subagents binned with them.
- *
- * Restore and purge used `withBoundChildren`, which expands through the live
- * snapshot — but a session in the bin is *not* in the snapshot, so every id was
- * dropped and the route failed with "ids must be non-empty array" no matter what
- * the user clicked. The bin index is the only place that still knows a binned
- * id, so the chain is walked there instead, and ids with no entry are kept: the
- * bin's own routines already treat an unknown id as "skip", and dropping it here
- * is what made 还原/永久删除 look broken.
- *
+/** Expand `ids` to the subagents that go into the bin with them.
  * @param {PluginApi} api
  * @param {unknown} ids
- * @returns {Promise<string[]>}
- */
+ * @returns {Promise<string[]>} */
 export async function trashClosure(api, ids) {
   const list = (Array.isArray(ids) ? ids : [ids]).filter((id) => typeof id === "string" && id !== "");
   if (list.length === 0) return [];
@@ -130,34 +92,19 @@ export async function trashClosure(api, ids) {
   return out;
 }
 
-/**
- * The revision a mutating request expects. `If-Match` is the header form;
- * `revision` in the body is the JSON form. Omitting both means "last writer
- * wins", which is what a single-window user expects.
- *
- * A header that is present but is not a revision is a `400`, not a silent
- * fallback: a client that cannot state its expectation must not be treated as
- * a client that expects nothing, or the guard it thought it had disappears.
- *
+/** The revision a mutating request expects: `If-Match` is the header form, `revision` in the body is the JSON form, and both missing means last writer wins. A header that is present but is not a revision is a 400 - it must not silently degrade into no expectation.
  * @param {any} req
  * @param {PluginApi} api
- * @returns {number | undefined}
- */
+ * @returns {number | undefined} */
 export function expectedRevision(req, _api) {
   const header = req.headers?.["if-match"];
   if (typeof header === "string") {
     const raw = header.trim();
-    // `*` means "any current representation", which is the one thing a
-    // revision check cannot express — treat it as no expectation.
+    // `*` means any current representation; a revision check cannot express it, so treat it as no expectation.
     if (raw !== "" && raw !== "*") {
-      // A weak tag (`W/"3"`) is what an HTTP client echoes back after caching a
-      // response; the `W/` prefix qualifies comparison, not identity, so it is
-      // stripped. Left in place it makes `Number()` return NaN and turns a
-      // conditional write into an unconditional one.
+      // Weak tags (`W/\u00223\u0022`) only describe how to compare, not the identity, so they have to be stripped, or `Number()` yields NaN and the conditional write becomes unconditional.
       const tag = raw.replace(/^W\//i, "").replace(/"/g, "").trim();
-      // An empty entity tag (`""`) states nothing; only an empty *string* means
-      // "no expectation", which is different from the legitimate revision 0 of a
-      // sidecar that has never been written.
+      // An empty entity tag says nothing; only the empty string means no expectation, which is not the same as revision 0, the legal revision of a sidecar that was never written.
       if (tag !== "") {
         if (!/^\d+$/.test(tag)) throw badRequest(`unparseable If-Match: ${raw}`);
         return Number(tag);
@@ -169,21 +116,10 @@ export function expectedRevision(req, _api) {
   return undefined;
 }
 
-/**
- * Sessions referenced by one shortcut container, as a plain id list.
- *
- * `/bootstrap` reports the membership for callers that only want the ids; each
- * row carries its own `favorite` / `todo` too, derived by the reader from the
- * same shortcuts.
- *
- * Membership, not rows: two shortcuts pointing at the same session are one
- * member, so the list is deduped even when the tree still carries an older
- * duplicate the create path would refuse today.
- *
+/** The sessions a shortcut container references, as a plain list of ids (for callers such as `/bootstrap` that only want ids).
  * @param {any} tree derived tree
- * @param {string} container container node id (f-favorites / f-todos)
- * @returns {string[]} session ids referenced there
- */
+ * @param {string} container node id of the container (f-favorites / f-todos)
+ * @returns {string[]} session ids referenced there */
 export function shortcutSessionTargets(tree, container) {
   /** @type {Set<string>} */
   const ids = new Set();
@@ -195,11 +131,7 @@ export function shortcutSessionTargets(tree, container) {
   return [...ids];
 }
 
-/**
- * A short, collision-resistant id for a new folder.
- *
- * @returns {string}
- */
+/** @returns {string} a short id for a new folder, unlikely to collide. */
 export function newId() {
   return Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 }
@@ -233,23 +165,13 @@ export function badRequest(message) {
   return codedError("bad-request", message);
 }
 
-/**
- * Narrow the body of 下载组件 / 重试 to what the installer reads.
- *
- * `source` is the only option ("mirror" or "github"). Silently ignoring the
- * rest let a caller believe a choice was honoured when nothing was even read,
- * and re-running an install for an already-ready component restarts it.
- *
+/** Narrow the body of the component download and retry requests to the keys the installer really reads: `source` (mirror / github) or `borrowed` (the path of a runtime another plugin has already installed, from /component/scan). Silently ignoring the other keys would let the caller believe a choice took effect that was never read.
  * @param {any} body
- * @returns {{ source?: "mirror" | "github" }}
- */
+ * @returns {{ source?: "mirror" | "github" }} */
 export function installInput(body) {
   if (body === undefined || body === null) return {};
   requireObject(body, "body");
-  // Two shapes arrive here: a download (`source`) and a borrow, which names a
-  // runtime another plugin already installed (`borrowed`, from /component/scan).
-  // Everything else is a typo, and a typo would otherwise start a 150 MB
-  // download instead of saying so.
+  // A typo has to fail here, otherwise it starts a 150 MB download instead of saying it is not recognised.
   rejectUnknownKeys(body, ["source", "borrowed"], "install option");
   const input = {};
   if (body.source !== undefined) {
@@ -261,17 +183,10 @@ export function installInput(body) {
   return input;
 }
 
-/**
- * Whether `path` is a directory this plugin already shows.
- *
- * A session's cwd or a workspace's own directory — nothing else. The snapshot is
- * the same one the tree is built from, so a path the UI can display is a path
- * that can be revealed, and a path it cannot display is refused.
- *
+/** Whether `path` is a directory this plugin already displays - a session cwd or a workspace directory, nothing else. The same snapshot the tree is built from: a path the UI can show may be opened, anything else is refused.
  * @param {any} api
  * @param {string} path
- * @returns {Promise<boolean>}
- */
+ * @returns {Promise<boolean>} */
 export async function knownDirectory(api, path) {
   const snapshot = await api.reader.snapshot({});
   /** @type {string[]} */
@@ -297,13 +212,10 @@ export async function knownDirectory(api, path) {
   });
 }
 
-/**
- * Whether two palettes carry the same tokens, key by key.
- *
+/** Whether two palettes are identical token by token.
  * @param {Record<string, string>} [a]
  * @param {Record<string, string>} [b]
- * @returns {boolean}
- */
+ * @returns {boolean} */
 export function sameTokens(a, b) {
   const left = a ?? {};
   const right = b ?? {};

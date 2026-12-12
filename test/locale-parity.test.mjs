@@ -1,14 +1,7 @@
 /**
- * The two dictionaries, held against each other.
- *
- * A missing key is invisible in Chinese and obvious in English: `t()` answers the
- * key itself, so an English user sees `setResetHint` printed on the page while a
- * Chinese user sees a sentence. Nobody sees it in review, either — the two blocks
- * are five hundred lines apart.
- *
- * So the parity is asserted rather than trusted: same keys, no empty strings, the
- * same `{placeholders}`, and an English string short enough to sit in a row next
- * to a button.
+ * The two dictionaries held against each other: `t()` answers the key itself, so
+ * a missing key prints `setResetHint` on an English page and a sentence on a
+ * Chinese one — invisible in review, five hundred lines apart.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -52,10 +45,9 @@ test("a value's placeholders are the same in both languages", () => {
 });
 
 test("English copy stays short enough for a settings row", () => {
-  // The settings page puts copy beside a button in a ~600px window; a hint that
-  // needs three lines is a paragraph where the product wanted a label. Scoped to
-  // the 关于 and 危险操作 groups, whose copy was rewritten to be one line each —
-  // older groups are a longer job and are not claims this test makes.
+  // A hint that needs three lines is a paragraph where the product wanted a
+  // label in a ~600px window. Scoped to the about and danger-zone groups, whose
+  // copy was rewritten to one line; older groups are not claimed here.
   const LABELS = [
     "setGroupAbout", "setVersion", "setCheckUpdate", "setChecking", "setUpdateAvailable",
     "setUpdateLatest", "setUpdateNone", "setDownload", "setCacheClear", "setCacheGo",
@@ -75,10 +67,9 @@ test("English copy stays short enough for a settings row", () => {
 });
 
 test("the settings page declares the red it paints danger with", () => {
-  // The page mounts outside .se-shell, so it has its own token block. Forgetting
-  // --sm-danger there does not fail loudly: color-mix over an invalid variable is
-  // invalid too, the declaration is dropped, and the danger group renders in the
-  // ordinary grey — which is exactly how this shipped once.
+  // The page mounts outside .se-shell, so it has its own token block: without
+  // --sm-danger a color-mix over an invalid variable is dropped and the danger
+  // group renders in ordinary grey — which is exactly how this shipped once.
   const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   const start = source.indexOf("\n.se-set{");
   assert.ok(start > 0, "the .se-set token block is gone");

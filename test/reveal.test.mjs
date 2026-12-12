@@ -1,14 +1,7 @@
 /**
- * Tests for the reveal allowlist (L10).
- *
- * `POST /reveal-path` hands a path to DSH's `openWorkspacePath`, which opens it
- * in Explorer/Finder. The client only ever sends the cwd of a session it is
- * showing, so the plugin only accepts paths it already lists — a session's cwd
- * or a workspace's directory. Without that check the route is a general "open
- * any path" primitive reachable from any page in the app, and a UNC path is a
- * credential leak rather than a convenience.
- *
- *   node --test test/reveal.test.mjs
+ * The reveal allowlist (L10): `POST /reveal-path` hands a path to DSH's
+ * `openWorkspacePath`, so only paths the plugin already lists are accepted —
+ * otherwise it is a general "open any path" primitive and a UNC path leaks credentials.
  */
 
 import test from "node:test";
@@ -48,7 +41,6 @@ test("a subdirectory of a known path is not the known path", async () => {
   assert.equal(await knownDirectory(api, join("C:", "work", "alpha", "src")), false);
 });
 
-// ── 跳转至文件位置: one session's own log ────────────────────────────────────
 // The client sends an id; the host resolves the path. These cover the two places
 // a log can be (where DSH keeps it, and where the trash moved it) plus the case
 // where neither knows it.
@@ -141,9 +133,9 @@ test("跳转至文件位置 selects the file, it does not open its folder", asyn
 });
 
 test("DSH resolving is not evidence that anything opened", async () => {
-  // 现场症状：提示"已打开"，桌面上没有窗口。`session.openWorkspacePath` 在没有桌面
-  // 宿主的构建里（Web GUI）会正常 resolve 而不做任何事，所以"成功"这个信号本身
-  // 不可信 —— 判据只能是插件自己有没有把进程拉起来。
+// Field symptom: "opened" is reported and no window appears. In the Web GUI
+// `session.openWorkspacePath` resolves without doing anything, so the success
+// signal is untrustworthy — only the plugin spawning the process counts.
   const api = apiWithLogs({ sessions: [{ id: "s1", logPath: liveLog }] });
   api.openInFileManager = async () => true;
   const result = await revealSessionFile(api, "s1");

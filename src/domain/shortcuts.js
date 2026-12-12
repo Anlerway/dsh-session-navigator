@@ -1,25 +1,7 @@
 /**
- * dsh-session-navigator — shortcuts (快捷方式).
- *
- * A shortcut is a reference to something the tree already holds: a folder, a
- * workspace or a session. It is the plugin's own node, stored in the tree
- * sidecar, and it **never moves the target** (hard constraint 5). That is the
- * whole point: 收藏 and 待办 are shortcut containers, so putting a session there
- * must not relocate its files, and putting a workspace there must not move it
- * out of the directory tree.
- *
- * Shape, in `tree.v1.json`:
- *
- *   shortcuts: {
- *     "s-<id>": { id, kind: "folder" | "workspace" | "session",
- *                 targetId, parent, order, label? }
- *   }
- *
- * `targetId` is always the id the *target's own store* uses: a folder node id
- * (`d-…`), a native workspace id (no `w-` prefix), or a session id. Keeping one
- * id space per kind is what lets a shortcut be resolved without guessing.
- *
- * Pure functions over a draft, like src/domain/folders.js.
+ * Shortcuts: references to a node already in the tree (folder / workspace / session), stored in the tree
+ * sidecar. A shortcut **never moves its target** (hard constraint 5). `targetId` uses the target's own id
+ * space (`d-…` / native workspace id / session id).
  */
 
 import { FIXED_NODES } from "../constants.js";
@@ -30,38 +12,26 @@ export const SHORTCUT_NODE_PREFIX = "s-";
 /** Kinds a shortcut may point at. */
 const SHORTCUT_KINDS = Object.freeze(["folder", "workspace", "session"]);
 
-/**
- * @param {any} nodeId
- * @returns {boolean}
- */
+/** @param {any} nodeId @returns {boolean} */
 export function isShortcutNodeId(nodeId) {
   return typeof nodeId === "string" && nodeId.startsWith(SHORTCUT_NODE_PREFIX);
 }
 
 /**
- * Containers that hold shortcuts rather than a subtree.
+ * Containers that hold shortcuts rather than a subtree: favorites and todos. Unfiled is *not* one — it holds
+ * real sessions, and a session with no workspace has no other home.
  *
- * 收藏 and 待办 are the two the UI has always described as shortcut containers;
- * 未分组 is *not* one — it holds real sessions (a session with no workspace has
- * no other home, so a shortcut there would be a reference to itself).
- *
- * @param {string} nodeId
- * @returns {boolean}
+ * @param {string} nodeId @returns {boolean}
  */
 export function isShortcutContainer(nodeId) {
   return nodeId === FIXED_NODES.favorites || nodeId === FIXED_NODES.todos;
 }
 
 /**
- * May this *node* hold shortcuts?
+ * May this *node* hold shortcuts? The root and all-sessions are views, the bin is a bin, and a shortcut is not
+ * a container; a folder, a workspace, favorites, todos and unfiled are all real homes.
  *
- * The same question as {@link isShortcutContainer} asked from the container's
- * side, and the one the host validates against: 根目录 and 所有会话 are views,
- * 回收站 is a bin, and a shortcut is not a container at all. Everything else —
- * a folder, a workspace, 收藏, 待办, 未分组 — is a real home for a reference.
- *
- * @param {any} node
- * @returns {boolean}
+ * @param {any} node @returns {boolean}
  */
 export function canHoldShortcuts(node) {
   if (!node) return false;
@@ -71,19 +41,12 @@ export function canHoldShortcuts(node) {
 }
 
 /**
- * The sessions referenced from one shortcut container.
- *
- * 收藏 / 待办 are *shortcut containers*: a session is favored because a
- * shortcut to it sits in 收藏, not because a flag was written somewhere else.
- * Membership is therefore this set, and every reader (list, counts, detail
- * header) derives it here instead of keeping a second copy of the answer.
- *
- * A shortcut whose container is not `container`, or that points at a folder or
- * a workspace, is not a membership of that session set.
+ * The sessions referenced from one shortcut container; membership is this set, and every
+ * reader (list, counts, detail header) derives it here instead of keeping a second copy.
+ * A shortcut in another container, or one pointing at a folder or workspace, is not a member.
  *
  * @param {Record<string, any> | null | undefined} shortcuts raw sidecar map
- * @param {string} container container node id (f-favorites / f-todos)
- * @returns {Set<string>} session ids referenced there
+ * @param {string} container id of the container node (f-favorites / f-todos) @returns {Set<string>} session ids
  */
 export function shortcutTargetsIn(shortcuts, container) {
   const ids = new Set();
@@ -97,10 +60,10 @@ export function shortcutTargetsIn(shortcuts, container) {
 }
 
 /**
- * Normalize one stored shortcut, or return null when it is unusable.
+ * Normalize one stored shortcut, or null when it is unusable (wrong prefix, unknown kind,
+ * no target).
  *
- * @param {any} raw
- * @param {string} id
+ * @param {any} raw @param {string} id
  * @returns {any | null}
  */
 export function normalizeShortcut(raw, id) {
@@ -122,15 +85,12 @@ export function normalizeShortcut(raw, id) {
 }
 
 /**
- * Add a shortcut to a container.
- *
- * Refuses a duplicate of the same (kind, target) in the same parent: two
- * identical references in one folder would be two rows with one meaning, and
- * deleting one of them would look like a no-op.
+ * Add a shortcut to a container; refuses a duplicate of the same (kind, target) in the same
+ * parent, since two identical references would be two rows with one meaning.
  *
  * @param {{ shortcuts?: Record<string, any> }} draft
  * @param {{ kind: string, targetId: string, parent?: string, label?: string }} input
- * @param {() => string} newId
+ * @param {() => string} newId @param {object} [tree] the real tree, when the host has one
  * @returns {string} the new shortcut node id
  */
 export function createShortcut(draft, input, newId, tree) {
@@ -138,21 +98,14 @@ export function createShortcut(draft, input, newId, tree) {
   if (!kind) throw codedError("bad-request", "shortcut kind must be folder, workspace or session");
   const targetId = typeof input?.targetId === "string" ? input.targetId.trim() : "";
   if (!targetId) throw codedError("bad-request", "shortcut targetId is required");
-  // The parent must be a container that can hold a reference. 根目录 and 所有会话
-  // are views, and 回收站 is a bin — a shortcut there would outlive the thing it
-  // points at. A folder, a workspace, 收藏, 待办 and 未分组 are all real homes.
-  // 收藏 is the default home for a reference: it is the container built for them,
-  // and it is always a legal parent (see the guard below).
+  // Parent defaults to favorites, the container built for references: the root and all-sessions are views and
+  // the bin is a bin, where a shortcut would outlive the thing it points at.
   const parent = typeof input?.parent === "string" && input.parent ? input.parent : FIXED_NODES.favorites;
   if (parent === FIXED_NODES.root || parent === FIXED_NODES.all || parent === FIXED_NODES.trash) {
     throw codedError("bad-request", "这个位置不能放快捷方式");
   }
-  // The host is the authority, so "is this a container?" is answered against the
-  // real tree rather than by the three-id blacklist above. Without a tree (the
-  // pure-domain tests) the blacklist is all there is; with one, a parent that
-  // does not exist, that is a shortcut itself, or that is not a container at all
-  // is refused instead of being written and then silently re-parented to the
-  // root at render time — which is how an invisible orphan row happens.
+  // With a real tree the host is the authority: an unknown, shortcut-typed or non-container
+  // parent is refused, not written and silently re-parented to root at render time (orphan row).
   if (tree && tree.nodes) {
     const parentNode = tree.nodes[parent];
     if (!parentNode) throw codedError("bad-request", `unknown parent ${parent}`);
@@ -160,8 +113,7 @@ export function createShortcut(draft, input, newId, tree) {
     if (!canHoldShortcuts(parentNode)) {
       throw codedError("bad-request", `${parentNode.name ?? parent} 不能放快捷方式`);
     }
-    // The target has to be something the tree can resolve, or the row renders as
-    // a reference to nothing (the client shows it and clicking it does nothing).
+    // The target must resolve, or the row renders as a reference to nothing.
     const targetNode =
       kind === "workspace" ? tree.nodes[`w-${targetId}`] : kind === "folder" ? tree.nodes[targetId] : null;
     if (kind !== "session" && !targetNode) {
@@ -170,7 +122,6 @@ export function createShortcut(draft, input, newId, tree) {
   }
 
   draft.shortcuts ??= {};
-  // The same target may be referenced twice, but not twice in one container.
   const duplicate = Object.values(draft.shortcuts).some(
     (entry) => entry && entry.kind === kind && entry.targetId === targetId && (entry.parent ?? FIXED_NODES.root) === parent,
   );
@@ -206,15 +157,12 @@ export function deleteShortcut(draft, shortcutId) {
 }
 
 /**
- * Drop every shortcut that points at a target, wherever it lives.
- *
- * Called when the target itself goes away (a folder deleted, a session purged).
- * A dangling shortcut would render as a row that opens nothing, which is worse
- * than the row being gone.
+ * Drop every shortcut that points at a target, wherever it lives. Called when the target
+ * goes away (a folder deleted, a session purged): a dangling shortcut renders as a row that
+ * opens nothing, which is worse than the row being gone.
  *
  * @param {{ shortcuts?: Record<string, any> }} draft
- * @param {string} kind
- * @param {string} targetId
+ * @param {string} kind @param {string} targetId
  * @returns {string[]} removed shortcut ids
  */
 export function dropShortcutsTo(draft, kind, targetId) {
@@ -230,18 +178,12 @@ export function dropShortcutsTo(draft, kind, targetId) {
 }
 
 /**
- * Move every reference that lives *in* one container to another container.
- *
- * This is the "the container went away" half: deleting a folder or a workspace
- * must not take the user's references with it, and must not leave them parented
- * to a node that no longer exists (the projection drops such a row, so the
- * reference would be invisible and undeletable). 根目录 cannot hold references,
- * so callers pass a real container — 收藏 is the default home for them.
+ * Move every reference that lives *in* one container to another. Deleting a folder or
+ * workspace must not take the user's references along, nor leave them parented to a node
+ * that no longer exists — the projection drops such a row, making it invisible and undeletable.
  *
  * @param {{ shortcuts?: Record<string, any> }} draft
- * @param {string} fromNodeId
- * @param {string} toNodeId
- * @returns {string[]} moved shortcut ids
+ * @param {string} fromNodeId @param {string} toNodeId @returns {string[]} moved shortcut ids
  */
 export function liftShortcutsFrom(draft, fromNodeId, toNodeId) {
   if (!draft.shortcuts) return [];

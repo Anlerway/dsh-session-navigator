@@ -1,11 +1,7 @@
 /**
- * check-docs — the count check has to be able to fail.
- *
- * A gate that silently matches nothing is worse than no gate: it prints its
- * clean line and everybody stops looking. So these cases feed the probe one
- * sentence that is stale and one that is true, and expect the first to be
- * reported and the second to pass. The counts come from the repository, so the
- * true sentence stays true as the suite grows.
+ * check-docs — the count check has to be able to fail: a gate that silently
+ * matches nothing prints its clean line and nobody looks again. Each case feeds
+ * the probe one stale and one true sentence; the counts come from the repository.
  */
 
 import assert from "node:assert/strict";
@@ -24,8 +20,7 @@ test("汉字 and digits are the same claim", () => {
 });
 
 test("a stale count is caught in either spelling", () => {
-  // 72 is what the index claimed for two releases; whatever the true count is
-  // now, a sentence that says 72 has to be reported.
+  // A stale total must be reported, whatever the true count is now.
   const han = [];
   quantityHits("| [testing.md](testing.md) | 七十二个测试文件各钉住什么 |", han);
   assert.equal(han.length, 1);
@@ -36,8 +31,7 @@ test("a stale count is caught in either spelling", () => {
   quantityHits("test/                 72 个测试文件 + render-smoke", digits);
   assert.equal(digits.length, 1);
 
-  // Each shape has to be able to fire on its own: a rule that never matches
-  // is the failure this file exists for, so every pattern gets a stale line.
+  // Every pattern must be able to fire on its own: a rule that never matches is the failure this file guards.
   const shapes = ["99 条 HTTP 路由", "99 条路由的键", "99 个分片", "99 个错误码"];
   for (const shape of shapes) {
     const found = [];

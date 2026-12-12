@@ -1,28 +1,12 @@
     // ── Dialogs ────────────────────────────────────────────────────────────
-    // Confirmations and text prompts cannot use window.confirm / window.prompt.
-    // window.prompt does not exist in Electron at all (it is disabled in the
-    // renderer and returns null), which is why 新建文件夹 would silently do
-    // nothing; window.confirm works but it is a browser box that ignores the DSH
-    // theme and blocks the renderer while it is open.
-    //
-    // Every dialog goes through `useDialogs`, which resolves a promise, and is
-    // drawn by DSH's own Modal wherever the host lends one (SeModal below). The
-    // panel's layers were moved down to z-index 900 for exactly this: the app's
-    // dialog tier is 1000, so a native question now lands *above* the window
-    // that asked instead of underneath it. The local `.fmodal` layer is the
-    // fallback for a host that exposes no primitives, not the normal path.
+    // window.confirm and window.prompt are not usable: `prompt` does not exist in Electron
+    // (disabled in the renderer, returns null) and `confirm` is a browser box that ignores the DSH
+    // theme and blocks the renderer. Every dialog goes through `useDialogs` and is drawn by DSH's
+    // Modal, whose z-index 1000 lands above the panel's 900; `.fmodal` is only the fallback.
 
-    /** A tiny imperative queue owner: one dialog at a time, promise-based. */
-    /**
-     * The plugin's one dialog channel.
-     *
-     * Every question resolves through this store rather than through the panel's
-     * own state, because a dialog can be opened from a subtree that is about to
-     * unmount: 删除 in DSH's row menu closes the menu it was clicked in, and the
-     * question has to outlive it. Exactly one host draws the dialog — the
-     * sidebar entry's, mounted with the plugin and above every surface — so two
-     * dialogs can never stack.
-     */
+    /** The plugin's one dialog channel, promise-based. A store rather than panel state because a
+     * dialog outlives the subtree that asked (a delete from DSH's row menu closes that menu), and
+     * exactly one host draws it, so two dialogs can never stack. */
     const dialogStore = (() => {
       /** @type {any} */
       let current = null;
@@ -56,12 +40,8 @@
       };
     })();
 
-    /**
-     * Ask one yes/no question. React-free on purpose: the row menu asks from a
-     * click handler that is already tearing its own subtree down.
-     *
-     * @returns {Promise<boolean>}
-     */
+    /** Ask one yes/no question, React-free on purpose: the row menu asks from a click handler that
+     * is already tearing its own subtree down. @returns {Promise<boolean>} */
     function askConfirm(options) {
       return new Promise((resolve) => {
         dialogStore.open({
@@ -71,8 +51,8 @@
           confirmLabel: options?.confirmLabel ?? T("确定"),
           cancelLabel: options?.cancelLabel ?? T("取消"),
           danger: options?.danger === true,
-          // `acknowledge` turns a destructive confirm into DSH's
-          // RiskConfirmation shape, which requires ticking a box first.
+          // `acknowledge` turns a destructive confirm into DSH's RiskConfirmation shape, which
+          // requires ticking a box first.
           acknowledge:
             options?.acknowledge === true ? options.acknowledgeLabel ?? T("我明白此操作不可撤销") : null,
           resolve,
@@ -108,23 +88,16 @@
         [],
       );
 
-      // `open` lets the panel stand its own shortcuts down while a dialog owns
-      // the keyboard. The host itself is DialogChannel's, mounted with the
-      // sidebar entry so a question outlives whatever asked it.
-      // The object is memoised on the three facts it carries: callers pass
-      // dialogs straight into dependency arrays, so a fresh literal per render
-      // would rebuild every one of them on every frame.
+      // `open` lets the panel stand its own shortcuts down while a dialog owns the keyboard; the
+      // host itself is DialogChannel's, mounted with the sidebar entry so a question outlives
+      // whatever asked it. The object is memoised because callers put `dialogs` in dependency
+      // arrays, and a fresh literal per render would rebuild every one of them.
       return useMemo(() => ({ confirm, ask, open: dialog !== null }), [confirm, ask, dialog]);
     }
 
-    /**
-     * The channel's own host: it lives beside the sidebar entry, so it is mounted
-     * whether or not the panel is, and it draws whichever dialog is pending.
-     *
-     * The dialog rules (and the token bridge) are scoped to `.se-shell`, so the
-     * host renders inside one — with `display: contents` the scope is inherited
-     * without painting the shell's own frame.
-     */
+    /** The channel's own host, mounted beside the sidebar entry so it exists whether or not the
+     * panel does. The dialog rules and tokens are scoped to `.se-shell`, so it renders inside one
+     * with `display: contents` — the scope is inherited without painting the shell's frame. */
     function DialogChannel() {
       const dialog = useSyncExternalStore(
         dialogStore.subscribe,
@@ -141,21 +114,9 @@
       ]);
     }
 
-    /**
-     * One dialog frame, drawn by whichever layer can draw it.
-     *
-     * Preference is the app's, then the plugin's: DSH's Modal (the app's mask,
-     * focus trap, Escape and stacking) and, only when this host lends no
-     * primitives, the local `.fmodal` layer. Both get the same title, body and
-     * footer — the frame differs, never the question. The body is wrapped in a
-     * `.se-shell` element with `display: contents` because every dialog rule in
-     * the stylesheet is written `.se-shell .frow` and the theme tokens hang off
-     * the same class: the native frame then inherits the panel's look without
-     * painting a second card.
-     *
-     * @param {{ title: string, icon?: string, wide?: boolean, description?: string,
-     *   onClose: () => void, footer?: any, children?: any, label?: string }} props
-     */
+    /** One dialog frame, drawn by DSH's Modal (the app's mask, focus trap, Escape and stacking) or
+     * else the local `.fmodal` layer; only the frame differs, the `.se-shell` wrapper is what lets
+     * both inherit the dialog rules and tokens. The footer stays right-aligned like the app's. @param {{ title: string, icon?: string, wide?: boolean, description?: string, onClose: () => void, footer?: any, children?: any, label?: string }} props */
     function SeModal({ title, icon, wide, description, onClose, footer, children, label }) {
       const kit = dshPrimitives();
       const Modal = kit?.Modal;
@@ -176,9 +137,8 @@
           scope(h("div", { className: "se-dlg-stack" }, children)),
         );
       }
-      // The fallback carries its own .se-shell scope: a dialog is drawn from a
-      // mount that may sit anywhere (the sidebar entry, the settings window), so
-      // the rules and tokens cannot rely on an ancestor having one.
+      // The fallback carries its own .se-shell scope: a dialog is drawn from a mount that may sit
+      // anywhere (the sidebar entry, the settings window), so it cannot rely on an ancestor.
       return scope(h(
         "div",
         {
@@ -209,31 +169,24 @@
             description ? h("p", { className: "se-dlg-msg" }, description) : null,
             h("div", { className: "se-dlg-stack" }, children),
           ),
-          // The actions sit at the right edge, where every other dialog in the
-          // app puts them: a left-aligned 取消 confirm pair reads as one more
-          // paragraph of the message.
+          // The actions sit at the right edge, where every other dialog in the app puts them: a
+          // left-aligned cancel/confirm pair reads as one more paragraph of the message.
           h("div", { className: "ffoot se-dlg-foot" }, footer ?? null),
         ),
       ));
     }
 
-    /**
-     * The dialog itself.
-     *
-     * Three shapes, in order of preference:
-     *   1. destructive with a native RiskConfirmation — a typed acknowledgement
-     *      in the app's own warning layout;
-     *   2. native Modal — the app's mask, focus trap, Escape and stacking;
-     *   3. the local fallback, for a host that exposes no primitives.
-     */
+    /** The dialog itself: a destructive confirm with a native RiskConfirmation (the app's own
+     * warning layout), else a native Modal (mask, focus trap, Escape, stacking), else the local
+     * fallback for a host that exposes no primitives. */
     function DialogHost({ dialog, promptRef, onSettle }) {
       const [acknowledged, setAcknowledged] = useState(false);
       const [value, setValue] = useState("");
       const [error, setError] = useState("");
 
       useEffect(() => {
-        // A new dialog always starts clean: a stale acknowledgement or a
-        // half-typed name must never leak from the previous one.
+        // A new dialog always starts clean: a stale acknowledgement or a half-typed name must
+        // never leak from the previous one.
         setAcknowledged(false);
         setValue(dialog?.kind === "prompt" ? dialog.value ?? "" : "");
         setError("");
@@ -260,10 +213,9 @@
 
       const kit = dshPrimitives();
 
-      // A destructive confirm that insists on a tick first *is* DSH's
-      // RiskConfirmation: the warning row, the acknowledgement and the disabled
-      // 确认 are the app's own, so this borrows them instead of drawing a
-      // lookalike in the panel's colours.
+      // A destructive confirm that insists on a tick first *is* DSH's RiskConfirmation: the
+      // warning row, the acknowledgement and the disabled confirm button are the app's own, so
+      // this borrows them instead of drawing a lookalike in the panel's colours.
       if (dialog.acknowledge && typeof kit?.RiskConfirmation === "function") {
         return h(kit.RiskConfirmation, {
           open: true,
@@ -282,8 +234,8 @@
 
       const body = [
         dialog.message ? h("p", { key: "msg", className: "se-dlg-msg" }, dialog.message) : null,
-        // A panel brings its own body: closing is the only verb this layer
-        // still owns, and the body keeps its own buttons and state.
+        // A panel brings its own body: closing is the only verb this layer still owns, and the
+        // body keeps its own buttons and state.
         dialog.kind === "panel" ? h("div", { key: "panel", className: "se-dlg-body" }, dialog.render?.()) : null,
         dialog.kind === "prompt"
           ? h("input", {
@@ -308,8 +260,8 @@
             })
           : null,
         error ? h("p", { key: "err", className: "se-dlg-err" }, error) : null,
-        // Only reachable when the host lends no RiskConfirmation: the tick row
-        // then belongs to this body, worded exactly as the app words it.
+        // Only reachable when the host lends no RiskConfirmation: the tick row then belongs to
+        // this body, worded exactly as the app words it.
         dialog.acknowledge
           ? h(
               "label",

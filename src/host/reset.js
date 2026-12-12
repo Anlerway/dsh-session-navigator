@@ -1,35 +1,7 @@
 /**
- * dsh-session-navigator — 清除数据: the one button that destroys the user's own
- * records.
- *
- * Everything else in this plugin is reversible in some way. 清理缓存 frees
- * derived bytes and the next request rebuilds them; emptying the bin asks again
- * per session; a migration copies before it moves. This does not. It deletes:
- *
- *   - the five sidecar documents (tree, annotations, settings, summaries,
- *     trash/index) — every folder, tag, note, layout choice, AI summary, token
- *     ledger entry and bin entry;
- *   - the bin's payloads. The bin is a *move*, not a copy (src/host/trash.js):
- *     those directories are session payloads taken out of DSH's session tree, so
- *     deleting them deletes those sessions for good;
- *   - quarantine/ — documents this plugin could not parse, parked as the user's
- *     own bytes;
- *   - .tmp/ — atomic-write leftovers;
- *   - wallpaper/ — the picture uploaded for the detached window.
- *
- * It deliberately leaves alone:
- *
- *   - the data directory itself, and the sub-directories it empties (they are
- *     emptied, not removed: the plugin must still have somewhere to write);
- *   - every session DSH still owns — this plugin only ever moved them, never
- *     invented them;
- *   - the optional Electron component, which is an install, not user data (清理
- *     缓存 is the button for that).
- *
- * Because the blast radius is the user's own work, the operation is gated on
- * the literal string DELETE typed into the panel. The gate is checked here, on
- * the host, not only in the client: a route that trusts its caller for the one
- * irreversible action in the plugin is one fetch away from an accident.
+ * Clear data: deletes the five sidecar documents, the bin's payloads (a *move*, not a
+ * copy — src/host/trash.js), quarantine/, .tmp/ and wallpaper/, leaving the data
+ * directory and DSH's sessions. Gated on "DELETE", checked on the host.
  */
 
 import { existsSync, rmSync } from "node:fs";
@@ -45,15 +17,8 @@ export const RESET_CONFIRMATION = "DELETE";
 /** Sidecar documents, by the name \`api.documents\` uses. */
 const DOCUMENT_NAMES = ["tree", "annotations", "settings", "summaries", "trash"];
 
-/**
- * The absolute paths of the five sidecar files.
- *
- * Read from \`api.documents\` when the runtime exposes it, because a test can
- * point those anywhere; otherwise derived from the data directory.
- *
- * @param {any} api
- * @param {ReturnType<typeof dataPaths>} paths
- * @returns {{ name: string, path: string }[]}
+/** The absolute paths of the five sidecar files, from \`api.documents\` when present (a test can point those anywhere), else from the data directory.
+ * @param {any} api @param {ReturnType<typeof dataPaths>} paths @returns {{ name: string, path: string }[]}
  */
 function documentFiles(api, paths) {
   const documents = api?.documents ?? {};
@@ -70,14 +35,8 @@ function documentFiles(api, paths) {
   });
 }
 
-/**
- * Delete one file, reporting what it was worth.
- *
- * A missing file is not an error: the button has to work on a directory that
- * has already been cleared, and "nothing there" is the desired end state.
- *
- * @param {string} path
- * @returns {{ removed: boolean, bytes: number }}
+/** Delete one file, reporting what it was worth; a missing file is not an error, since it is the desired end state.
+ * @param {string} path @returns {{ removed: boolean, bytes: number }}
  */
 function removeFile(path) {
   if (!existsSync(path)) return { removed: false, bytes: 0 };
@@ -86,9 +45,8 @@ function removeFile(path) {
     rmSync(path, { force: true });
     return { removed: true, bytes };
   } catch {
-    // A scanner holding the file open is the usual reason on Windows. Report it
-    // as not removed rather than as an error: the caller's summary has to
-    // describe what actually happened.
+    // Usually a scanner holding the file open on Windows; report it as not removed
+    // rather than as an error, so the caller's summary describes what happened.
     return { removed: false, bytes: 0 };
   }
 }
@@ -121,19 +79,16 @@ export async function resetData(api, options = {}) {
   }
 
   const dataDir = typeof api?.dataDir === "string" ? api.dataDir : "";
-  // The same refusal the env override and the migration target go through: a
-  // data directory that is a filesystem root or sits on DSH's own tree must
-  // never be emptied, however the request found out about it.
+  // The same refusal the env override and the migration target go through: a root
+  // directory or one on DSH's own tree is never emptied, however it was found.
   if (!dataDir || !isUsableDataDir(dataDir)) {
     throw codedError("reset-refused", "refusing to clear an unusable data directory: " + (dataDir || "(none)"));
   }
 
   const paths = api?.paths ?? dataPaths(dataDir);
 
-  // Remember where the plugin lives before the settings document that records
-  // it is deleted. Without this a migrated install would silently fall back to
-  // the default directory on the next start, and the user would find the panel
-  // pointing at a directory that no longer holds anything.
+  // Remember where the plugin lives before the document recording it is deleted;
+  // a migrated install would otherwise fall back to the default directory next start.
   let keptLocation = null;
   try {
     const settings = await api?.documents?.settings?.read?.();
@@ -142,8 +97,7 @@ export async function resetData(api, options = {}) {
       keptLocation = recorded.trim();
     }
   } catch {
-    // An unreadable settings document is exactly the kind of thing this button
-    // exists to clear; there is simply no location to preserve.
+    // An unreadable settings document is the kind of thing this button clears.
     keptLocation = null;
   }
 
@@ -153,48 +107,36 @@ export async function resetData(api, options = {}) {
     documents[file.name] = removeFile(file.path);
   }
 
-  // The 会话内容 index cache is a plain-text copy of conversations this
-  // button is deleting, so it goes with them: 清除数据 has to mean the words are
-  // gone, and an index left behind would be the one file that still holds them.
+  // The session-content index is a plain-text copy of the conversations being deleted, and the
+  // seen record names a version this button wipes: both go, or the words stay behind.
   const contentIndex = removeFile(paths.contentIndex ?? join(dataDir, "cache", "content-index.v1.json"));
 
-  // 更新说明 delivery record: "已读 1.0.4" describes a version this button is
-  // wiping, so it goes too — otherwise the next start would stay quiet about a
-  // release the user has just cleared from their machine.
   const notesSeen = removeFile(paths.notesSeen ?? join(dataDir, "userdata", "notes-seen.v1.json"));
 
-  // Payloads first: the bin's index lives inside trash/, so emptying the
-  // directory covers both in one pass.
+  // Payloads first: the bin's index lives inside trash/, so emptying covers both; the
+  // uploaded wallpaper is the user's picture, not a cache.
   const trash = emptyDir(paths.trashDir ?? join(dataDir, "trash"));
   const quarantine = emptyDir(paths.quarantine ?? join(dataDir, "quarantine"));
   const tmp = emptyDir(paths.tmpDir ?? join(dataDir, ".tmp"));
-  // The uploaded 壁纸 is a picture the user handed this plugin, not a cache: it
-  // goes with the rest of their data, and the settings row that names it has
-  // already been cleared above with the other documents.
   const wallpaper = emptyDir(join(dataDir, "wallpaper"));
 
-  // Every list the panel painted is memoised; without this the folders and tags
-  // just deleted would still answer from memory until the process restarted.
-  // The 会话内容 index holds the conversations themselves, so it is emptied too —
-  // the file is already gone, which leaves only the strings in memory.
   try {
     await api?.content?.clear?.();
   } catch {
     /* a failed clear must not stop the reset that was asked for */
   }
+  // Every list the panel painted is memoised, and the session-content index holds the strings.
   invalidateMemory(api);
 
-  // Put the location back. A fresh document is revision 1 — the same shape a
-  // first run would write once the user changes anything — and it holds nothing
-  // but the recorded directory, so the page still shows defaults everywhere.
+  // Put the location back: a fresh document at revision 1 holding only the directory,
+  // so every other setting still shows its default.
   if (keptLocation) {
     try {
       await api?.documents?.settings?.mutate?.((draft) => {
         draft.dataDir = { ...(draft.dataDir ?? {}), current: keptLocation };
       });
     } catch {
-      // Losing the record is survivable: the next start falls back to the
-      // default directory, which is where a non-migrated install lives anyway.
+      /** Losing the record is survivable: the next start falls back to the default. */
       keptLocation = null;
     }
   }

@@ -1,14 +1,7 @@
 /**
- * 右侧栏: the third mount, exercised against a stub right sidebar.
- *
- * The docked panel is not drawn by this plugin — it is a tab type that DSH's
- * own right sidebar draws. So the contract to pin is narrow and exact: the
- * registration shape the host documents, the one close that a tab body is given,
- * and the fallback that keeps a host without the service from breaking a launch.
- *
- * Everything here runs against `lib/client.js` with a fake host, because the
- * failure modes that matter (a service that is not there, an `openTab` that
- * refuses) cannot be produced in a real browser on demand.
+ * The right sidebar: the third mount, tested against a stub right sidebar. DSH's own column
+ * draws the docked panel — it is a tab type, not ours — so the contract is the registration
+ * shape the host documents, the one close a tab body gets, and the fallback without it.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -87,8 +80,8 @@ test("a host with a right sidebar gets a tab type and a body for it", () => {
   const definition = registrations[0];
   assert.equal(definition.id, "dsh-session-navigator");
   assert.equal(definition.kind, "session-navigator");
-  // Kept mounted through hiding and Session switches: a remount would throw
-  // away the panel's scroll, selection and navigation on every conversation.
+  // Kept mounted through hiding and Session switches: a remount would throw away the
+  // panel's scroll, selection and navigation on every conversation.
   assert.equal(definition.keepMounted, true);
   assert.equal(typeof definition.title, "function", "the title is a thunk, so it follows 界面语言");
   assert.equal(definition.title(), "会话浏览器");
@@ -104,9 +97,8 @@ test("a 右侧栏 launch asks the host for the tab and opens the panel", () => {
   assert.equal(api.dockAvailable(), true);
   assert.equal(api.openDockSurface(), true);
   assert.deepEqual(opened, ["session-navigator"]);
-  // The panel is "open" while it lives in the column: the bridge, the keymap and
-  // the footer all ask panelStore, and a docked panel that answered false would
-  // make the shortcut open a second one.
+  // The panel is "open" while it lives in the column: the bridge, keymap and footer all
+  // ask panelStore, and a docked panel answering false would open a second one.
   assert.equal(bundle.panelStore.getSnapshot(), true);
   assert.equal(api.peekLaunchHint(), "");
 });
@@ -120,8 +112,8 @@ test("a host without a right sidebar falls back, and says why", () => {
 });
 
 test("an openTab that refuses is a fallback too, with the host's own words", () => {
-  // No Session on screen is the ordinary refusal: the column belongs to a
-  // conversation, so there is nothing to dock beside yet.
+  // No Session on screen is the ordinary refusal: the column belongs to a conversation,
+  // so there is nothing to dock beside yet.
   const { bundle, api } = load({ openTabError: "no active session" });
   assert.equal(api.openDockSurface(), false);
   assert.equal(bundle.panelStore.getSnapshot(), false);
@@ -134,8 +126,8 @@ test("the tab registration is released when the plugin unloads", () => {
   const definition = registrations[0];
   assert.equal(definition.closed, undefined);
   for (const dispose of disposers) dispose();
-  // Disposed once, by the effect that installed it; a second dispose would mean
-  // the seat was rebuilt without the first one being released.
+  // Disposed once, by the effect that installed it; a second dispose would mean the seat
+  // was rebuilt without the first one being released.
   assert.equal(definition.closed, true);
 });
 

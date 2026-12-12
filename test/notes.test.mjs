@@ -1,17 +1,7 @@
 /**
- * Tests for 更新说明 — the document behind 设置 › 关于 › 更新说明.
- *
- *   node --test test/notes.test.mjs
- *
- * Two halves worth testing separately. The parser (src/domain/notes.js) turns a
- * changelog into blocks, and the search (src/host/changelog.js) decides which of
- * the candidate files the notes are — docs/changelog/<language>.md, falling back
- * to English and then Chinese when a language has no file yet.
- *
- * The last two tests keep the ten files honest: the ten name one and the same
- * version — the one being shipped, or the next one the files were written ahead
- * of the bump for — and they say the same amount, so a translation that lost a
- * bullet is caught here instead of by a reader of that language.
+ * The update notes: src/domain/notes.js parses a changelog into blocks and
+ * src/host/changelog.js picks docs/changelog/<language>.md (falling back to
+ * English, then Chinese). The last tests hold the ten files to one version.
  */
 
 import test from "node:test";
@@ -176,17 +166,14 @@ test("every language has notes, and they cover the same ground", async () => {
     const named = /([0-9]+(?:\.[0-9]+){2})\s*$/.exec(parsed.title);
     assert.ok(named, `${lang} names a version in its title`);
     versions.set(lang, named[1]);
-    // The document opens with the 主要改动 heading, and one list under it is the
-    // whole change set: the release says what it changed, in the user's words.
+  // The document opens with the main-changes heading, and one list under it is the whole change set: the release says what it changed, in the user's words.
     assert.equal(parsed.blocks[0]?.kind, "p", `${lang} opens with the highlights heading`);
-    // The bullets are the contract between the ten files; a translation that
-    // drops one fails here rather than silently telling less.
+  // The bullets are the contract between the ten files; a translation that drops one fails here rather than silently telling less.
     shapes.set(lang, parsed.blocks.map((block) => block.kind + (block.kind === "list" ? block.items.length : "")).join(","));
   }
   assert.deepEqual([...new Set(shapes.values())].length, 1, "every language says the same amount");
   assert.match([...shapes.values()][0], /^p,list[1-9][0-9]*$/, "and it is a heading over one list");
-  // One version for all ten, and never one behind the package: the notes are
-  // written either for what is on npm or for the release they will ship with.
+  // One version for all ten, and never one behind the package: the notes are written for what is on npm or for the release they ship with.
   assert.equal(new Set(versions.values()).size, 1, "the ten name one version");
   const [named] = versions.values();
   assert.ok(compareVersions(named, shipped) >= 0, `notes say ${named}, package says ${shipped}`);

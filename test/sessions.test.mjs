@@ -1,9 +1,7 @@
 /**
- * The merged session view — the one place that decides what a session *is*.
- *
- * The expensive parts (a zstd scan, the projection cache) are not exercised
- * here: this suite feeds the merge function the shapes those readers produce,
- * which is where the classification rules live.
+ * The merged view is the one place that decides what a session is; the zstd
+ * scan and the projection cache are stubbed out, because the classification
+ * rules under test live in the merge of the shapes those readers produce.
  */
 
 import test from "node:test";
@@ -51,9 +49,9 @@ test("a delegation stamped with origin is a subagent", () => {
 });
 
 test("a depth-only delegation is a subagent too", () => {
-  // dsh-subagent stamps origin; the in-process team path only persists
-  // delegationDepth. Keying on origin alone listed those children as ordinary
-  // sessions, which is the "子智能体识别失败" bug.
+  // dsh-subagent stamps `origin`; the in-process team path only persists
+  // `delegationDepth`. Keying on origin alone listed those children as ordinary
+  // sessions, which is the "subagent not recognised" bug.
   const view = viewOf([
     { id: "p" },
     { id: "c", delegationDepth: 2, parentSession: "p" },
@@ -76,7 +74,7 @@ test("a fork is not a subagent", () => {
 });
 
 test("a parent link is dropped when the parent is not listed", () => {
-  // Otherwise the row renders a 子 badge with nothing to nest under.
+  // Otherwise the row renders a subagent badge with nothing to nest under.
   const view = viewOf([{ id: "c", origin: "subagent", delegationDepth: 1, parentSession: "gone" }]);
   const child = view.sessions.find((session) => session.id === "c");
   assert.equal(child.parentSession, null);
@@ -96,12 +94,7 @@ test("the registry decides the workspace, not the projection cache", () => {
   assert.equal(view.sessions.find((s) => s.id === "s2").workspaceId, null);
 });
 
-/**
- * One workspace, one ordinary session in it, and whatever children a test adds.
- *
- * DSH's registry lists only sessions a user opened from a workspace, which is
- * exactly why a delegated child is missing from `sessionIds` here.
- */
+/** One workspace, one ordinary session in it, and whatever children a test adds; the registry lists only sessions a user opened from a workspace. */
 function registryOf(extra = {}) {
   return {
     workspaceIds: ["w1"],
@@ -116,9 +109,9 @@ function registryOf(extra = {}) {
 }
 
 test("a subagent inherits its parent's workspace instead of 未分组", () => {
-  // The bug: a delegated child is created by its parent and never
-  // appears in workspace.sessionIds, so it used to reach placementOfNode with
-  // workspaceId null and was filed under 未分组 while its parent sat in w1.
+  // The bug: a delegated child is created by its parent and never appears in
+  // workspace.sessionIds, so it reached placementOfNode with workspaceId null
+  // and was filed under ungrouped while its parent sat in w1.
   const view = viewOf(
     [
       { id: "p", cwd: "C:\\p" },
@@ -197,16 +190,13 @@ test("a log that never started a turn is blank, and the log outranks the cache",
   });
   assert.equal(view2.sessions[0].blank, false);
 
-  // No log facts at all: fall back to whatever the cache said (here: unknown).
   assert.equal(viewOf([{ id: "s" }]).sessions[0].blank, null);
 });
 
 test("the view carries no liveness inference from the log", () => {
-  // 已中断 was inferred here — "the newest turn boundary is a turn/start" — and
-  // the maintainer removed it: DSH decides liveness in memory and reports one
-  // state, so the panel reports the same one instead of a second opinion. The
-  // rows below differ only in what the log holds, and none of them may turn
-  // that into a status.
+  // Liveness was inferred here ("the newest turn boundary is a turn/start") and
+  // was removed: DSH decides liveness in memory and reports one state, so the
+  // panel reports that one instead of offering a second opinion.
   const view = viewOf([{ id: "cut" }, { id: "done" }, { id: "live" }, { id: "titled" }], {
     logFacts: new Map([
       ["cut", { turnStart: true }],

@@ -1,19 +1,8 @@
 #!/usr/bin/env node
 /**
- * 死代码门禁，管两件机器能判准的事。
- *
- * 1) 未使用的 import：一个名字在文件里除了 import 那一行再没出现过。
- * 2) 未使用的 export：一个符号在 src / test / scripts 里没有任何别的文件引用。
- *
- * 不判 src/client：那 31 个分片由 scripts/build-client.mjs 拼成 lib/client.js，
- * 共享同一个作用域，"本文件没有调用点"在那里全是假阳性。判定只看拼接产物之外的
- * 普通模块。
- *
- * 入口符号 name / inject / apply 由 DSH 按名字加载，没有静态引用，写进豁免表。
- *
- * 用法：
- *   node scripts/check-deadcode.mjs          人读输出，有问题退 1
- *   node scripts/check-deadcode.mjs --json   机器可读
+ * The dead-code gate, over the two things a machine decides exactly: an unused import (never named again off its line)
+ * and an unused export (no other file under src/test/scripts references it). src/client is skipped — its fragments end
+ * up in one scope inside lib/client.js, so "no call site here" is a false positive; name/inject/apply are exempt.
  */
 
 import { readFileSync, readdirSync } from "node:fs";
@@ -23,12 +12,12 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const asJson = process.argv.includes("--json");
 
-/** 宿主按名字取用的入口符号，源码里不会有引用。 */
+/** Entry symbols the host picks up by name, so no source file ever references them. */
 const ENTRY_EXPORTS = new Set(["name", "inject", "apply", "Config"]);
 
 const problems = [];
 
-/** 注释按长度换成空格：注释里写到的 "import ... from ..." 不算 import。 */
+/** Comments become spaces of the same length, so an `import ... from ...` written inside one counts as no import. */
 function maskComments(text) {
   return text
     .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, " "))
@@ -54,7 +43,7 @@ const srcFiles = jsFiles(join(ROOT, "src"));
 const corpusFiles = [...srcFiles, ...jsFiles(join(ROOT, "test")), ...jsFiles(join(ROOT, "scripts"))];
 const texts = new Map(corpusFiles.map((file) => [file, readFileSync(file, "utf8")]));
 
-// ── 规则 A：未被使用的 import ────────────────────────────────────────────────
+// ── Rule A: unused imports ───────────────────────────────────────────────────
 let importCount = 0;
 for (const file of srcFiles) {
   const text = maskComments(texts.get(file));
@@ -82,7 +71,7 @@ for (const file of srcFiles) {
   }
 }
 
-// ── 规则 B：没有外部引用的 export ────────────────────────────────────────────
+// ── Rule B: exports nothing outside references ───────────────────────────────
 let exportCount = 0;
 for (const file of srcFiles) {
   if (rel(file).startsWith("src/client/")) continue;
@@ -109,7 +98,7 @@ for (const file of srcFiles) {
   }
 }
 
-// 扫描没读到东西时不能算通过。
+// Reading nothing back is not a pass.
 if (srcFiles.length < 100) problems.push("only " + srcFiles.length + " source files scanned; the walk is probably broken");
 if (importCount < 300) problems.push("only " + importCount + " imported names seen; the import parser is probably broken");
 

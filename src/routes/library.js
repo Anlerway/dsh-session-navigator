@@ -1,4 +1,4 @@
-// 路由组 library（10 条）
+// routes group library (10 routes)
 import { FIXED_NODES, PLUGIN_ID } from "../constants.js";
 import { addLibraryTag, isAnnotationId, patchAnnotation, removeLibraryTag, tagIndex, tagVocabulary } from "../domain/annotations.js";
 import { sessionStateOf } from "../domain/session-state.js";
@@ -14,17 +14,9 @@ import { requireText } from "../validate.js";
 
 export const libraryRoutes = {
 
-  /**
-   * Everything the panel needs, in one round trip.
-   *
-   * The header scan is TTL-cached, so opening the panel repeatedly is cheap;
-   * `?refresh=1` (the refresh button, and the client after a mutation) forces a
-   * full rescan instead of waiting out the TTL.
-   */
+  /** Everything the panel needs in one call. The header scan goes through a TTL cache; `?refresh=1` (the refresh button, the client after a change) forces a full rescan. */
   "GET /bootstrap": async (api, _req, _res, query) => {
-    // Opening the panel is the moment a reveal becomes likely, so the resident
-    // PowerShell starts now, in the background: the first click then costs
-    // ~150ms instead of ~1.8s.
+    // Show in folder is the action most likely to be wanted right after the panel opens, so the persistent PowerShell is started in the background first: the first click then costs about 150ms instead of 1.8s.
     if (process.platform === "win32" && !nativeRevealAvailable()) {
       warmRevealAgent(WINDOWS_REVEAL_SCRIPT);
     }
@@ -39,23 +31,15 @@ export const libraryRoutes = {
       hello: { plugin: PLUGIN_ID, schema: 1 },
       capabilities: await api.capabilities(),
       workspaces: serializeWorkspaces(snapshot.registry),
-      // Each session carries the container node it is shown in (R2) and whether
-      // that home is a virtual placement rather than its DSH workspace. Both are
-      // derived once, host-side, so the client never replays the rule.
+      // Each session carries the container it is displayed in (R2) and whether that placement is virtual; the host derives it once.
       sessions: withHome(snapshot.sessions, snapshot.tree),
-      // A trashed session's log has physically left DSH's sessions tree, so the
-      // merged view cannot describe it. The index entry is the only
-      // remaining description, which is exactly why it snapshots the title.
+      // The log of an archived session has left the DSH sessions tree, so the merged view cannot describe it; the index entry is the only description left, which is why it snapshots the title.
       trashed: sortedEntries(trash.entries).map(trashedSessionOf),
       tree: snapshot.tree,
-      // tagLibrary is the picker's vocabulary (presets first, then tags that
-      // only exist on sessions); tags stays the plain usage index the filter
-      // list was built on.
+      // tagLibrary is the vocabulary of the selector (presets first, then tags that exist only on sessions); tags stays a plain usage index for the list.
       tags: tagIndex(annotations),
       tagLibrary: tagVocabulary(annotations),
-      // 收藏 / 待办 hold shortcuts, so the membership is read off the tree: the
-      // sidecar's annotation flags only feed a one-time migration into shortcuts
-      // (see src/host/flags.js).
+      // Favourite and todo store shortcuts and their membership is read from the tree; the sidecar annotation flags only feed the one-time migration (see src/host/flags.js).
       favorites: shortcutSessionTargets(snapshot.tree, FIXED_NODES.favorites),
       todos: shortcutSessionTargets(snapshot.tree, FIXED_NODES.todos),
       settings: normalizeSettings(settings),
@@ -69,33 +53,17 @@ export const libraryRoutes = {
     };
   },
 
-
-  /**
-   * The tag vocabulary: the shared library first (in creation order), then the
-   * tags that are only in use on sessions. `tags` keeps the plain usage index
-   * for callers that only want counts.
-   */
+  /** Tag vocabulary: the shared tag library first (in creation order), then the tags that are used on sessions only; `tags` is a plain usage index. */
   "GET /tags": async (api) => {
     const annotations = await api.documents.annotations.read();
     return { tags: tagIndex(annotations), library: tagVocabulary(annotations) };
   },
 
-
-  /**
-   * 会话内容 search. See {@link searchSessionContent}.
-   */
+  /** Search session content, see {@link searchSessionContent}. */
   "GET /search/content": async (api, _req, _res, query) =>
     searchSessionContent(api, query?.get("q"), { limit: query?.get("limit") }),
 
-
-  /**
-   * Where the 会话内容 index stands — 设置 › 搜索索引 reads this to print
-   * "已建立 12/63" and to follow a rebuild.
-   *
-   * Plans but does not build: opening the settings page must not start a six
-   * second log scan behind it. `indexIdle` is what makes the build happen on its
-   * own; this route only reports.
-   */
+  /** Progress of the session content index - Settings > Search index uses it to print 12/63 built and to follow a rebuild. Report only, never build: opening the settings page must not start a six-second log scan, and `indexIdle` triggers the build. */
   "GET /search/index": async (api) => {
     await api.content.open();
     const snapshot = await api.reader.snapshot({});
@@ -107,14 +75,7 @@ export const libraryRoutes = {
     };
   },
 
-
-  /**
-   * 重新建立索引缓存: drop the file, forget every entry, and read the logs again.
-   *
-   * Answers with the plan and lets the caller poll `GET /search/index` for
-   * progress: a request that waited for 63 logs would hang the click that asked
-   * for it, and the page has a progress line for exactly this.
-   */
+  /** Rebuild the index cache: delete the files, forget the in-memory entries, re-read the logs. Only the plan is returned and progress comes from polling `GET /search/index` - a request that waited for 63 logs would hang the button that started it. */
   "POST /search/index/rebuild": async (api) => {
     const snapshot = await api.reader.snapshot({});
     const plan = await api.content.rebuild(snapshot.sessions);
@@ -122,22 +83,14 @@ export const libraryRoutes = {
     return { ...plan, cache: await api.content.cacheInfo(), building: true };
   },
 
-
-  /**
-   * 删除索引缓存: the file *and* the memory that mirrors it.
-   *
-   * The next 会话内容 search rebuilds from the logs, which is what the button
-   * says it will do — and `stop` keeps 允许空闲时自动建立 from undoing the delete
-   * a second later. Writing the setting, or searching content, arms it again.
-   */
+  /** Delete the index cache: the files and the memory that mirrors them. The next search rebuilds from the logs - `stop` makes sure that build when idle does not undo the deletion a second later; writing settings or searching re-enables it. */
   "POST /search/index/clear": async (api) => {
     api.indexBuilder.stop();
     const result = await api.content.clear();
     return { ...result, cache: await api.content.cacheInfo(), building: false };
   },
 
-
-  /** Add a tag to the shared library (the user's own vocabulary). */
+  /** Add a tag to the shared tag library (the user's own vocabulary). */
   "POST /tags": async (api, req) => {
     const tag = requireText(req.body?.tag, "tag");
     const document = await api.documents.annotations.mutate(
@@ -149,8 +102,7 @@ export const libraryRoutes = {
     return { tag, library: tagVocabulary(document), revision: document.revision };
   },
 
-
-  /** Remove a tag from the library. Sessions that carry it keep it. */
+  /** Delete a tag from the library; sessions that already carry it keep their own. */
   "DELETE /tags/:tag": async (api, req) => {
     const tag = String(req.params.tag ?? "");
     if (!tag) throw badRequest("tag is required");
@@ -163,27 +115,21 @@ export const libraryRoutes = {
     return { tag, library: tagVocabulary(document), revision: document.revision };
   },
 
-
-  /** Patch one session's annotation (tags / note / 收藏 / 待办). */
+  /** Change the annotations of one session (tags, note, favourite, todo); failure codes bad-request, subagent-unsupported, session-not-found. */
   "PATCH /annotations/:id": async (api, req) => {
     const id = String(req.params.id ?? "");
     if (!id) throw badRequest("session id is required");
-    // The annotation document is keyed by session id; `__proto__` and friends
-    // would write the object's prototype instead of an entry.
+    // The annotation document is keyed by session id: `__proto__` and friends would write the prototype of the object instead of a record.
     if (!isAnnotationId(id)) throw badRequest("session id is not a valid id");
-    // 收藏/待办/标签/备注 are the user's opinion of a *session*; a subagent is a
-    // part of its parent's run, so the parent is what carries the opinion.
+    // Favourite, todo, tags and note are the user view of a session; a subagent is part of the run of its parent, so the view hangs on the parent.
     await assertStandalone(api, id);
     const patch = req.body && typeof req.body === "object" ? req.body : {};
-    // 收藏 / 待办 are stored as shortcuts — one source per fact. Accepting them
-    // here wrote a second copy that no view reads, so a toggle could report
-    // success while nothing changed.
+    // Favourite and todo are stored as shortcuts, one fact one source: accepting them here would write a copy nobody reads, so the toggle reports success while nothing changes.
     const misplaced = ["favorite", "todo"].filter((key) => key in patch);
     if (misplaced.length > 0) {
       throw badRequest(`${misplaced.join(" / ")} is a shortcut, not an annotation; use POST /shortcuts`);
     }
-    // An annotation is keyed by session id, and a view can only show a row it
-    // knows: an id no listing and no bin entry carries would sit here forever.
+    // The view only shows rows it knows: an id that is neither in the list nor an entry in the bin would stay here forever.
     const [snapshot, trash] = await Promise.all([api.reader.snapshot({}), api.documents.trash.read()]);
     const known = snapshot.sessions.some((session) => session.id === id) || Boolean(trash.entries?.[id]);
     if (!known) throw codedError("session-not-found", `unknown session ${id}`);
@@ -198,26 +144,13 @@ export const libraryRoutes = {
       annotation: document.sessions[id] ?? null,
       revision: document.revision,
       tags: tagIndex(document),
-      // Membership of 收藏 / 待办 is the tree's business: answering from the
-      // annotation document would describe a copy nothing writes any more.
+      // Membership of favourite and todo belongs to the tree: answering from the annotation document would describe a copy nobody writes any more.
       favorites: shortcutSessionTargets(snapshot.tree, FIXED_NODES.favorites),
       todos: shortcutSessionTargets(snapshot.tree, FIXED_NODES.todos),
     };
   },
 
-
-  /**
-   * One session's explorer-side state, for the buttons DSH's own session
-   * header and row menu render.
-   *
-   * Those surfaces live outside the panel, so they have no bootstrap snapshot
-   * to read and cannot re-download the whole library for three booleans. This
-   * route answers exactly what a toggle needs: the two annotation flags, the
-   * archive membership DSH reports, and whether the log is in the bin. The
-   * header re-reads it after every write, so a toggle the host refuses (a
-   * trashed session has no payload left to annotate) shows as the state it
-   * actually is rather than the one the click assumed.
-   */
+  /** The state of one session in the sidebar, for the buttons in the DSH session header and row menu - that UI sits outside the panel, has no bootstrap snapshot and will not download the whole library for three booleans. The answer is everything a toggle needs: the two annotation flags, the archived ownership DSH reports, whether the log is in the bin; re-read after every write, so a refused toggle shows the real state. */
   "GET /session-state/:id": async (api, req) => {
     const id = String(req.params.id ?? "");
     if (!id) throw badRequest("session id is required");
@@ -226,7 +159,7 @@ export const libraryRoutes = {
       api.documents.trash.read(),
       api.reader.snapshot({}),
     ]);
-    // 收藏 / 待办 are read off the shortcuts, exactly like the panel does.
+    // Favourite and todo are read from the shortcuts, as in the panel.
     return sessionStateOf({ shortcuts: tree.shortcuts, trash, sessions: snapshot.sessions }, id);
   },
 };

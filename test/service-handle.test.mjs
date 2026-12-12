@@ -1,14 +1,7 @@
 /**
- * Client services on DSH 0.3.0.
- *
- * 0.3.0 enforces `inject`: reading a property of a service the plugin did not
- * declare throws `cannot get property "…" without inject`. That error escaped
- * `apply()`, so the plugin never loaded on that build and the settings page
- * reported 「本页面的插件未能完成同步」. Two guards keep it from happening again:
- * the services the panel truly needs are declared, and every optional one is
- * read through `serviceProperty()`, which turns the throw into `null`.
- *
- *   node --test test/service-handle.test.mjs
+ * DSH 0.3.0 enforces `inject`: an undeclared service read throws `cannot get
+ * property "…" without inject`, which must not escape `apply()`. The panel
+ * declares what it needs and reads optional services via `serviceProperty()`.
  */
 import test from "node:test";
 import assert from "node:assert/strict";

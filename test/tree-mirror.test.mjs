@@ -1,15 +1,7 @@
 /**
- * The client may hold one *traversal*, and no *rules*.
- *
- * Three copies of "where may a node go" used to exist (src/domain/tree.js, the
- * static shell, and lib/client.js). The shell is gone and the rules moved to
- * src/domain/tree-rules.js, but the client still has to grey out a bad drop
- * *before* the host answers, so it keeps a predicate of its own. This file is
- * what stops that predicate from drifting: it loads the real client bundle,
- * builds a tree with the real builder, and demands the same verdict for every
- * ordered pair of nodes.
- *
- *   node --test test/tree-mirror.test.mjs
+ * The client may hold one *traversal* and no *rules*: its own canDrop predicate
+ * greys out a bad drop before the host answers, so this file demands the host's
+ * verdict for every ordered pair of nodes built by the real builder.
  */
 
 import test from "node:test";
@@ -20,13 +12,11 @@ import { placementOfNode, shortcutTargetNodeId, subtreeOf } from "../src/domain/
 import { FIXED_NODES } from "../src/constants.js";
 import { loadClientBundle } from "./support/client-bundle.mjs";
 
-// ── load the client bundle the same way the plugin host does ────────────────
 // No bundler, no jsdom: a stub React is enough because the helpers under test
 // are module-level functions, not components.
 const { test: client } = loadClientBundle({ expose: ["canDropInTree", "subtreeIds", "shortcutTarget"] });
 const { canDropInTree, subtreeIds, shortcutTarget } = client;
 
-// ── a tree with one of everything ───────────────────────────────────────────
 const registry = {
   workspaceIds: ["wa", "wb"],
   workspaces: new Map([
@@ -41,13 +31,7 @@ const sessions = [
   { id: "s3", workspaceId: null, pinned: false, favorite: false, todo: false },
 ];
 
-/**
- * 根目录 holds: 所有会话, 未分组, 待办, 收藏, d-a { d-b, w-wa }, w-wb, d-c { s-w → w-wb }.
- *
- * That covers a folder holding a workspace, a nested folder, a shortcut to a
- * workspace sitting in a folder, and a shortcut to a workspace sitting in the
- * root — the four shapes where "where may this go" is not obvious.
- */
+/** Root holds a folder with a workspace, a nested folder, workspace shortcuts in a folder and at the root. */
 const tree = buildAutoTree({
   registry,
   sessions,
@@ -109,20 +93,11 @@ test("client shortcutTarget resolves the same target the host ships as ref", () 
   }
 });
 
-/**
- * A container's badge counts what lives under it; its page lists what it holds.
- *
- * The badge is the directory question — "how many sessions are in here" — and
- * the page is the browsing answer — "what is at this level". They used to be the
- * same number because a folder flattened its whole subtree into one list, which
- * put a nested workspace's sessions on the same level as the workspace row
- * itself.
- */
+/** A container's badge counts its whole subtree; its page lists only what it holds. */
 test("a directory's badge counts its subtree, its page lists only what it holds", () => {
   const live = sessions;
   const rowsOf = (id) => sessionsOfNode(id, { sessions: live }, tree, { trashedIds: new Set() });
-  // A reference row is a row of its own: it counts towards the badge of every
-  // container it sits in, and it is never a second copy of its target.
+// A reference row counts towards the badge of every container it sits in, and is never a second copy.
   const referenceRows = (id) => {
     let total = 0;
     const stack = [...(tree.children[id] ?? [])];
@@ -141,25 +116,21 @@ test("a directory's badge counts its subtree, its page lists only what it holds"
     const under =
       sessionsUnderNode(node.id, { sessions: live }, tree, { trashedIds: new Set() }).length + referenceRows(node.id);
     if (node.id === FIXED_NODES.root) {
-      // 根目录 lists directories, not sessions — its badge is the live total.
+// The root lists directories, not sessions — its badge is the live total.
       assert.equal(tree.counts[node.id], live.length, "根目录 counts every live session");
       assert.equal(rowsOf(node.id).length, 0, "but it lists none");
       continue;
     }
     assert.equal(tree.counts[node.id], under, `${node.id} (${node.name}) badge vs subtree`);
-    // Every row a container draws is a session homed *directly* in it, so the
-    // badge can never be smaller than the list — and it is larger whenever a
-    // nested workspace holds sessions of its own.
-    // The fixture is pre-bootstrap: a session carries its workspaceId, not the
-    // `home` the host stamps on the way out. Resolve the same way the host does.
+// Every row a container draws is homed directly in it, so the badge can never be smaller than the list.
+// The fixture is pre-bootstrap: sessions carry workspaceId, not the `home` the host stamps.
     for (const session of rowsOf(node.id)) {
       const home = placementOfNode(session, tree);
       assert.equal(home, node.id, `${node.id} lists ${session.id}, homed in ${home}`);
     }
     assert.ok(tree.counts[node.id] >= rowsOf(node.id).length, `${node.id} badge below its own rows`);
   }
-  // The exact shape of the bug: A holds workspace wa, wa holds s1. A's page must
-  // not list s1 next to wa; wa's own page is where s1 lives.
+// The bug's exact shape: A holds workspace wa, wa holds s1; A's page must not list s1 beside wa.
   assert.deepEqual(rowsOf("d-a").map((session) => session.id), [], "folder A lists no session of its workspace");
   assert.deepEqual(rowsOf("w-wa").map((session) => session.id), ["s1"], "workspace wa lists its own session");
   assert.equal(tree.counts["d-a"], 1, "and A still says one session lives below it");

@@ -1,13 +1,7 @@
 /**
- * Tests for the 独立窗口美化 file: upload, serve, remove.
- *
- *   node --test test/wallpaper.test.mjs
- *
- * The route group is driven directly rather than through the dispatcher, because
- * the interesting behaviour is in the bytes: an upload is the request body itself
- * (src/index.js skips readJsonBody for it), and a video needs `206` with a
- * Content-Range or the window cannot seek it. Both are properties of the stream
- * plumbing, so the fakes here are real streams and a real data directory.
+ * The detached-window wallpaper file: upload, serve, remove. Driven directly rather than through
+ * the dispatcher because the behaviour is in the bytes: an upload is the request body itself
+ * (src/index.js skips readJsonBody), and a video needs `206` with a Content-Range to seek.
  */
 
 import test from "node:test";
@@ -51,10 +45,7 @@ function sink() {
   return res;
 }
 
-/**
- * An upload request: the body is the file, split into two chunks so a route that
- * read only the first would fail the byte-count assertions.
- */
+/** An upload request: the body is the file, split into two chunks so a route that read only the first would fail the byte-count assertions. */
 function uploadRequest(bytes, { name, type = "image/png" } = {}) {
   const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);
   const half = Math.ceil(buffer.length / 2);

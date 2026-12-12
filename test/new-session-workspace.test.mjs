@@ -1,16 +1,7 @@
 /**
- * 新建会话 has to land in the workspace the reader is standing in.
- *
- * A folder never stores the workspace it sits in — the host derives it as
- * `homeWorkspaceId` — so the panel reading `node.workspaceId` got `undefined`
- * for every folder and handed `startSession(undefined)` to DSH, which then
- * picked the default workspace. The draft appeared in the default workspace
- * while the reader was looking at a folder two levels deep inside another one.
- *
- * Three id spaces arrive at this one function, so each gets a case here:
- * the panel's node ids, the window's native ids, and "nothing asked" (toolbar).
- *
- *   node --test test/new-session-workspace.test.mjs
+ * "New session" must land in the workspace the reader stands in — a folder stores no workspace
+ * (the host derives `homeWorkspaceId`), so `undefined` got filed under the default one. The
+ * three id spaces (panel node ids, window native ids, nothing asked) each get a case.
  */
 
 import test from "node:test";
@@ -21,12 +12,7 @@ import { loadClientBundle } from "./support/client-bundle.mjs";
 const { test: client } = loadClientBundle({ expose: ["workspaceForDraft", "canStartDraft", "draftFolderOf"] });
 const { workspaceForDraft, canStartDraft, draftFolderOf } = client;
 
-/**
- * 根目录 { 未分组, w-wa { d-in { d-deep } }, w-wb, d-out }
- *
- * `homeWorkspaceId` is what the host ships on every node; `workspaceId` is only
- * on a workspace node, because there it means "this node *is* that workspace".
- */
+/** A root tree: root { Ungrouped, w-wa { d-in { d-deep } }, w-wb, d-out }; `workspaceId` only on a workspace node. */
 const tree = {
   nodes: {
     "f-root": { id: "f-root", kind: "root", parent: null, homeWorkspaceId: null },
@@ -49,8 +35,8 @@ test("the workspace row answers with itself", () => {
 });
 
 test("the row asked from wins over the folder that happened to be open", () => {
-  // 在此新建会话 on d-in while the panel stands in workspace B: the draft belongs
-  // to A, and navigate() has not landed yet when the menu item runs.
+  // New session on d-in while the panel stands in workspace B: the draft belongs to A,
+  // and navigate() has not landed yet when the menu item runs.
   assert.equal(workspaceForDraft("d-in", "w-wb", tree), "wa");
 });
 
@@ -61,9 +47,8 @@ test("nothing asked (toolbar): where the reader is standing answers", () => {
 });
 
 test("a known node with no workspace answers null instead of the last folder", () => {
-  // 根目录 and 未分组 are not places DSH can file a draft: answering with the
-  // scope's workspace would put the row in a folder the reader did not ask for.
-  // `null` is what now turns 新建会话 off there (see `canStartDraft`).
+  // root and Ungrouped are not places DSH can file a draft: answering with the scope's
+  // workspace would put the row somewhere else. `null` is what turns the item off there.
   assert.equal(workspaceForDraft("f-root", "d-deep", tree), null);
   assert.equal(workspaceForDraft("f-ungrouped", "d-in", tree), null);
   assert.equal(workspaceForDraft("d-out", "d-in", tree), null);
@@ -89,7 +74,7 @@ test("新建会话 is offered only where DSH can file a draft", () => {
   assert.equal(canStartDraft("w-wa", tree), true);
   assert.equal(canStartDraft("d-in", tree), true);
   assert.equal(canStartDraft("d-deep", tree), true);
-  // 根目录, 未分组 and a folder outside every workspace have no home workspace.
+  // root, Ungrouped and a folder outside every workspace have no home workspace.
   assert.equal(canStartDraft("f-root", tree), false);
   assert.equal(canStartDraft("f-ungrouped", tree), false);
   assert.equal(canStartDraft("d-out", tree), false);
@@ -111,8 +96,8 @@ test("a workspace row needs no extra filing: DSH puts the draft there anyway", (
 });
 
 test("the folder has to belong to the workspace the draft opens in", () => {
-  // d-in sits in wa. A draft opened in wb cannot be filed there, and the host
-  // would refuse the placement anyway.
+  // d-in sits in wa. A draft opened in wb cannot be filed there, and the host would
+  // refuse the placement anyway.
   assert.equal(draftFolderOf("d-in", "f-root", tree, "wb"), null);
   assert.equal(draftFolderOf("d-in", "f-root", tree, null), null);
   // A folder outside every workspace has nothing to file into either.

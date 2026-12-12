@@ -1,11 +1,6 @@
-/**
- * Filesystem primitives shared across layers.
- *
- * These sit at the root next to `paths.js` for a layering reason: the host
- * actions (copy, move, trash) and the component installer both need them, and
- * the two layers do not import each other. Keeping one copy here is what makes
- * "does this exist" and "what is in here" mean the same thing everywhere.
- */
+/** Filesystem primitives shared by every layer. It sits at the root next to `paths.js` because of layering: host
+ * actions (copy, move, trash) and the component installer both need it, and neither layer imports the other; one
+ * copy keeps "does this exist" meaning the same thing everywhere. */
 
 import { access, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -24,11 +19,8 @@ export async function exists(path) {
 }
 
 /**
- * Relative names of every regular file under `dir`, sorted.
- *
- * Symlinks are not followed and directories are not listed: the callers
- * compare two trees ("did the copy land?" / "did the trash keep everything?"),
- * and both only care about files.
+ * Relative names of every regular file under `dir`, sorted. Symlinks are not followed and directories are not
+ * listed: callers compare two trees ("was it copied", "is the trash complete") and only care about files.
  *
  * @param {string} dir
  * @returns {Promise<string[]>}

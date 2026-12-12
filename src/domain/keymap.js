@@ -1,60 +1,27 @@
 /**
- * dsh-session-navigator — the keyboard keymap.
- *
- * Every keyboard shortcut the panel answers is named here, once: the panel's
- * dispatcher and the settings page both read this table, and the settings
- * document stores only the *overrides* the user made. A shortcut added in a
- * later build therefore appears with its default in everyone's document
- * without a migration, and a shortcut this build does not know about is dropped
- * on the next write instead of lingering as a dead binding.
- *
- * A chord is written in one canonical form:
- *
- *   `[mod+][ctrl+][alt+][shift+]<key>`
- *
- * where `mod` is the platform's primary modifier (⌘ on macOS, Ctrl elsewhere)
- * and `ctrl` is a literal Control — the two differ only on a Mac, and keeping
- * them apart is what lets someone bind ⌃K without giving up ⌘K.
- *
- *   chord          the canonical text stored in the document
- *   resolved chord the same chord with `mod` expanded for one platform, which
- *                  is what conflict detection compares: `mod+k` and a literal
- *                  `ctrl+k` are the same keystroke on Windows, and two shortcuts
- *                  that fire on the same keystroke are a bug, not a preference.
- *
- * Nothing here touches the DOM: the client passes a plain keyboard event, so
- * this module can be tested without a window.
+ * dsh-session-navigator — the keyboard keymap: every shortcut named once, read by the panel's
+ * dispatcher and the settings page; the document keeps only *overrides*, so a later build's new
+ * shortcut appears with its default and an unknown binding is dropped on the next write.
  */
 
 /**
- * The sections the settings page draws the keymap in.
- *
- * Two: what opens and closes the panel, and what the panel does to the thing
- * under the cursor. Grouping by surface (session / list / tabs) made the reader
- * ask which surface 新建文件夹 belongs to; grouping by what the command is
- * about answers that before the question forms.
+ * The sections the settings page draws the keymap in: what opens and closes the panel, and what
+ * the panel does to the thing under the cursor (grouped by command, not by surface).
  */
 export const KEYMAP_GROUPS = Object.freeze(["panel", "action"]);
 
 /**
- * Every bindable command, in the order the settings page lists them.
- *
- * The defaults are exactly the shortcuts this build shipped before the keymap
- * was editable; a document with no overrides therefore behaves like the version
- * that had them hard-coded.
+ * Every bindable command, in the order the settings page lists them. The defaults are the shortcuts this
+ * build shipped before the keymap was editable, so a document with no overrides behaves exactly like the
+ * version that hard-coded them.
  */
 export const KEY_ACTIONS = Object.freeze([
-  // 打开面板 — the one command that works while the panel is shut, which is
-  // why 全部关闭 (see ENTRY_MODES) can be a real choice: the keyboard is still a
-  // way in. mod+shift+e is Explorer and collides with nothing shipped here.
+  // Open panel — the one command that works while the panel is shut, so "off" is a real entry choice.
   Object.freeze({ id: "panel.open", group: "panel", chord: "mod+shift+e" }),
   Object.freeze({ id: "panel.close", group: "panel", chord: "Escape" }),
   Object.freeze({ id: "panel.search", group: "panel", chord: "mod+e" }),
-  // 在独立窗口中打开 is a panel command, not an action on a session row: it is the
-  // panel, moved into its own window, so it is listed with the ways in and out.
   Object.freeze({ id: "session.detach", group: "panel", chord: "shift+d" }),
-  // 操作 — the verbs the panel performs. 新建文件夹 keeps the file manager's
-  // gesture on every platform this plugin runs on, mod+shift+n.
+  // Actions — the verbs the panel performs; new folder keeps the file manager's mod+shift+n.
   Object.freeze({ id: "folder.new", group: "action", chord: "mod+shift+n" }),
   Object.freeze({ id: "session.new", group: "action", chord: "mod+n" }),
   Object.freeze({ id: "session.rename", group: "action", chord: "F2" }),
@@ -65,7 +32,7 @@ export const KEY_ACTIONS = Object.freeze([
   Object.freeze({ id: "list.paste", group: "action", chord: "mod+v" }),
 ]);
 
-/** The modifier words a chord may start with, in the order they are written. */
+/** The modifier words a chord may start with, in written order: `[mod+][ctrl+][alt+][shift+]<key>`. */
 export const CHORD_MODIFIERS = Object.freeze(["mod", "ctrl", "alt", "shift"]);
 
 /** The longest chord text a document may carry, so a hand-edit stays bounded. */
@@ -176,18 +143,9 @@ const KEY_LABELS = Object.freeze({
   Equal: "=",
 });
 
-/**
- * The key a physical key names, for a press that carries no character.
- *
- * `event.key` is the character the layout produces — unless there is none: an
- * IME that is composing reports `Process`, a dead key reports `Dead`, and no
- * string at all is possible on some layouts. `event.code` still names the
- * physical key (`KeyE`, `Digit1`, `F2`), which is what keeps a shortcut
- * recordable while a Chinese IME is on.
- *
- * @param {any} code
- * @returns {string | null}
- */
+// `event.key` carries no character while an IME composes (`Process`), for a dead key, or on some
+// layouts; `event.code` still names the physical key, which keeps a shortcut recordable.
+/** @param {any} code @returns {string | null} */
 function keyFromCode(code) {
   if (typeof code !== "string" || code === "") return null;
   if (CODE_KEYS[code]) return CODE_KEYS[code];
@@ -216,13 +174,9 @@ const BARE_KEYS = Object.freeze([
   "PageDown",
 ]);
 
-/**
- * Canonicalise one key token: a letter, a digit, `F1`…`F24`, or a named key.
- *
- * Anything else — a media key, a bare dead key, a word this table does not
- * know — is not representable and returns null, which is what keeps a
- * hand-edited document from binding a key the panel can never see.
- */
+// Anything unrepresentable — a media key, a bare dead key, a word this table does not know —
+// returns null, so a hand-edited document cannot bind a key the panel never sees.
+/** @param {any} token @returns {string | null} */
 function keyToken(token) {
   if (typeof token !== "string" || token === "") return null;
   const lower = token.toLowerCase();
@@ -257,13 +211,10 @@ export function normalizeChord(text) {
 }
 
 /**
- * Expand `mod` for one platform: what a keystroke actually is.
+ * Expand `mod` for one platform: two chords that resolve to the same text are the same
+ * keystroke there, which is the only equality conflict detection needs.
  *
- * Two chords that resolve to the same text are the same keystroke on that
- * platform, which is the only equality that matters for conflicts.
- *
- * @param {any} chord
- * @param {boolean} mac
+ * @param {any} chord @param {boolean} mac
  * @returns {string | null}
  */
 export function resolveChord(chord, mac = false) {
@@ -277,13 +228,10 @@ export function resolveChord(chord, mac = false) {
 }
 
 /**
- * Whether a chord is a keystroke the panel should claim.
- *
- * A chord with no modifier is only allowed for the keys that cannot be typed
- * into a field: navigation keys, function keys, and single letters or digits —
- * the bare `t` / `w` / `1`–`9` this panel has always answered. Space,
- * punctuation and everything else need a modifier, because a bare Space would
- * swallow scrolling the list.
+ * Whether a chord is a keystroke the panel should claim. Without a modifier only keys that
+ * cannot be typed into a field are allowed — navigation, function, and single letters or digits
+ * (the bare `t` / `w` / `1`–`9` this panel has always answered); a bare Space would swallow
+ * scrolling the list.
  *
  * @param {any} chord
  * @returns {boolean}
@@ -300,11 +248,8 @@ export function isBindableChord(chord) {
 }
 
 /**
- * The chord a keyboard event spells, or null when the press is not a chord.
- *
- * A modifier pressed on its own, the OS keys, IME composition and media keys
- * all return null: the settings recorder shows "keep pressing", the panel does
- * nothing.
+ * The chord a keyboard event spells, or null when the press is not a chord (a lone modifier,
+ * an OS key, IME composition, a media key).
  *
  * @param {{ key?: string, code?: string, ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean, shiftKey?: boolean } | null | undefined} event
  * @param {boolean} mac
@@ -318,14 +263,13 @@ export function chordFromEvent(event, mac = false) {
   if (NAMED_KEYS[lower]) key = NAMED_KEYS[lower];
   else if (/^f([1-9]|1[0-9]|2[0-4])$/.test(lower)) key = lower.toUpperCase();
   else if (/^[a-z0-9]$/.test(lower)) key = lower;
-  // Shift turns `1` into `!` and `=` into `+`, and an IME that is composing
-  // turns `e` into `Process`; `code` still names the physical key in both cases.
+  // Shift turns `1` into `!`, and an IME that is composing turns `e` into `Process`; `code`
+  // still names the physical key in both cases.
   if (!key) key = keyFromCode(event.code);
   if (!key) return null;
 
   const primary = mac ? event.metaKey === true : event.ctrlKey === true;
-  // On Windows the Meta key is the OS's alone; on a Mac a literal Control is a
-  // modifier the keymap can name, so it is kept apart from ⌘.
+  // On Windows Meta belongs to the OS; on a Mac a literal Control is bindable, so ⌃ and ⌘ differ.
   if (!mac && event.metaKey === true) return null;
   const mods = new Set();
   if (primary) mods.add("mod");
@@ -369,11 +313,9 @@ export function formatChord(chord, mac = false) {
 /**
  * The bindings in force, given the overrides a settings document carries.
  *
- * Catalog order decides ties: the first action that claims a keystroke keeps
- * it, and every later one is reported as a conflict and left unbound. Drawing
- * the shortcuts in a fixed order is what makes that deterministic — a user who
- * binds one keystroke to two commands sees the second one go dark in the
- * settings page instead of a shortcut that fires whichever handler ran first.
+ * Catalog order decides ties: the first action that claims a keystroke keeps it, and every later
+ * one is reported as a conflict and left unbound — deterministic, so a user who binds one
+ * keystroke to two commands sees the second go dark instead of a race between handlers.
  *
  * @param {any} overrides
  * @param {boolean} mac
@@ -399,8 +341,7 @@ export function resolveBindings(overrides, mac = false) {
         continue;
       }
       const canonical = typeof value === "string" ? normalizeChord(value) : null;
-      // A corrupted override falls back to the shipped chord rather than
-      // leaving a command nobody can reach.
+      // A corrupted override falls back to the shipped chord, not to a command nobody can reach.
       chord = canonical && isBindableChord(canonical) ? canonical : action.chord;
     }
     const pressed = resolveChord(chord, mac);
@@ -422,12 +363,9 @@ export function resolveBindings(overrides, mac = false) {
 }
 
 /**
- * Coerce a stored override map into the exact shape the document may keep.
- *
- * Only known commands survive, only chords the panel can actually see, and an
- * override that repeats the shipped chord is dropped: it says nothing the
- * default does not already say, and storing it would make a later build's new
- * default invisible to that user.
+ * Coerce a stored override map into the exact shape the document may keep: known commands only,
+ * chords the panel can see, and no override that repeats the shipped chord — storing it would
+ * hide a later build's new default from that user.
  *
  * @param {any} raw
  * @returns {Record<string, string | null>}

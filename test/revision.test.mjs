@@ -1,18 +1,7 @@
 /**
- * The optimistic lock, both ends of it.
- *
- * The sidecar has always had a revision guard (`test/store.test.mjs` proves a
- * stale write is refused), and the panel has always *handled* `revision-conflict`
- * by reloading — but no client ever sent a revision, so the guard only ever
- * fired for the host's own retries. It was a lock nobody turned the key in.
- *
- * These tests pin the two halves that were missing:
- *
- *   - the client cites the revision of the store it is writing to (`If-Match`),
- *     and adopts the one the write returns;
- *   - the host reads that header back, and answers a mismatch with 409.
- *
- *   node --test test/revision.test.mjs
+ * The optimistic lock at both ends: the client cites the revision of the store
+ * it writes to (`If-Match`) and adopts the one the write returns; the host reads
+ * that header back and answers a mismatch with 409.
  */
 
 import test from "node:test";
@@ -20,8 +9,6 @@ import assert from "node:assert/strict";
 
 import { expectedRevision, statusFor } from "../src/index.js";
 import { loadClientBundle, recordingFetch } from "./support/client-bundle.mjs";
-
-// ── host: what a request expects ────────────────────────────────────────────
 
 test("a request states its expectation as a quoted If-Match, or as a body field", () => {
   assert.equal(expectedRevision({ headers: { "if-match": '"7"' } }), 7);
@@ -33,8 +20,7 @@ test("a request states its expectation as a quoted If-Match, or as a body field"
 });
 
 test("no statement of intent means last writer wins, not a rejection", () => {
-  // A single-window user has nothing to state, and `undefined` is what the
-  // sidecar reads as "no guard".
+  // A single-window user has nothing to state, and `undefined` is what the sidecar reads as "no guard".
   assert.equal(expectedRevision({ headers: {} }), undefined);
   assert.equal(expectedRevision({}), undefined);
   assert.equal(expectedRevision({ headers: { "if-match": '""' } }), undefined, "an empty tag states nothing");
@@ -42,27 +28,23 @@ test("no statement of intent means last writer wins, not a rejection", () => {
 });
 
 test("a weak validator still states the revision it names", () => {
-  // `W/"5"` says "the version I hold is 5", weakly. Dropping the prefix and
-  // reading 5 is what keeps a proxy that weakens tags from silently turning a
-  // guarded write into a last-writer-wins one.
+  // `W/"5"` says "the version I hold is 5", weakly; dropping the prefix keeps
+  // a proxy that weakens tags from turning a guarded write into last-writer-wins.
   assert.equal(expectedRevision({ headers: { "if-match": 'W/"5"' } }), 5);
   assert.equal(expectedRevision({ headers: { "if-match": '  w/"12" ' } }), 12);
 });
 
 test("revision 0 is a real revision, not an absent one", () => {
-  // A sidecar starts at 0, so refusing 0 would silently unguard the first write
-  // ever made to a fresh data directory.
+  // A sidecar starts at 0, so refusing 0 would unguard the first write to a fresh data directory.
   assert.equal(expectedRevision({ headers: { "if-match": '"0"' } }), 0);
 });
 
 test("a header that is not a revision is a 400, not an unguarded write", () => {
-  // Falling back to the body (or to nothing) would turn a broken client into a
-  // client that overwrites whatever it finds.
+  // Falling back to the body or to nothing would turn a broken client into one that overwrites whatever it finds.
   assert.throws(() => expectedRevision({ headers: { "if-match": '"abc"' }, body: { revision: 6 } }), (error) => error.code === "bad-request");
-  // A tag that names a revision and then some other revision is unparseable too.
+  // A tag naming two revisions is unparseable too, and `*` ("it exists") falls
+  // through to the body rather than becoming an error.
   assert.throws(() => expectedRevision({ headers: { "if-match": '"1", "2"' } }), (error) => error.code === "bad-request");
-  // `*` is not a revision but it is a legitimate statement ("it exists"), so it
-  // falls through to the body rather than becoming an error.
   assert.equal(expectedRevision({ headers: { "if-match": "*" }, body: { revision: 6 } }), 6);
 });
 
@@ -71,13 +53,7 @@ test("a conflict is a 409, so the client can tell it from a bad request", () => 
   assert.equal(statusFor("bad-request"), 400);
 });
 
-// ── client: citing the revision, and adopting the new one ───────────────────
-
-/**
- * Load the bundle with a fetch under the test's control.
- *
- * @param {(call: any) => any} [respond]
- */
+/** Load the bundle with a fetch under the test's control. @param {(call: any) => any} [respond] */
 function clientWith(respond) {
   const fetchImpl = recordingFetch(respond);
   const { test: api } = loadClientBundle({
@@ -139,9 +115,8 @@ test("a store with no revision yet sends no header, so a lone window still works
 });
 
 test("a migration is never refused for a stale tree revision", async () => {
-  // The data directory move rewrites every sidecar; citing a tree revision it
-  // is about to invalidate would make the one operation that must always work
-  // start failing after any unrelated edit.
+// A data-directory move rewrites every sidecar; citing a tree revision it is
+// about to invalidate would fail after any unrelated edit.
   const { api, calls } = clientWith(() => ({ ok: true, result: { moved: 12 } }));
   api.revisions.tree = 7;
 
@@ -163,8 +138,7 @@ test("a conflict surfaces with its code, and does not move the cited revision", 
       return true;
     },
   );
-  // The panel finds out it is stale from the reload that follows; inventing a
-  // new number here would hide the conflict from the next write too.
+// The panel learns it is stale from the reload that follows; inventing a number here would hide the conflict.
   assert.equal(api.revisions.tree, 7);
 });
 

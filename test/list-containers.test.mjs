@@ -1,14 +1,7 @@
 /**
- * The container rows a list shows.
- *
- * Two rules share one function, because they are one question — *which folders
- * belong in this list right now*: search widens the net to the whole tree (a
- * search box that cannot find a folder three levels down is a search box that
- * lies), and a filter turns the list into a result view whose rows are the
- * containers that hold a match (a folder answers a question about sessions by
- * containing one, not by being named after one).
- *
- *   node --test test/
+ * The container rows a list shows, all one question: *which folders belong in
+ * this list right now*. Search widens the net to the whole tree; a filter turns
+ * the list into a result view of the containers that hold a match.
  */
 
 import test from "node:test";
@@ -34,7 +27,7 @@ const sessions = [
   { id: "s3", workspaceId: "wb" },
 ];
 
-/** A tree where wa lives inside the user folder 项目. */
+/** A tree where wa lives inside a user folder. */
 const tree = buildTree({
   registry,
   sessions,
@@ -58,7 +51,7 @@ test("standing in 根目录 lists the containers directly inside it", () => {
     filterAll: true,
     sessions: [...rows("wa"), ...rows("wb")],
   });
-  // wa moved into 项目, so it is not a row at the root any more.
+  // wa moved into a user folder, so it is not a row at the root any more.
   assert.deepEqual(ids(listed), ["d-proj", "w-wb"]);
 });
 
@@ -71,8 +64,8 @@ test("范围=当前容器 keeps the filter local", () => {
     filterAll: false,
     sessions: rows("wa"),
   });
-  // The hit lives under 项目, which is a child of the root: 项目 answers, and
-  // w-wb (no matching session) does not. wa itself is not a root-level row.
+  // The hit lives under a folder that is a child of the root: that folder
+  // answers, and w-wb (no matching session) does not. wa is not a root row.
   assert.deepEqual(ids(listed), ["d-proj"]);
 });
 
@@ -110,7 +103,7 @@ test("a filter lists only containers that hold a match, not containers named lik
     filterAll: true,
     sessions: rows("wb"),
   });
-  // Beta matches; its sibling folder 项目 holds nothing that did.
+  // Beta matches; its sibling folder holds nothing that did.
   assert.deepEqual(ids(listed), ["w-wb"]);
 });
 
@@ -139,8 +132,7 @@ test("search widens to the whole tree and matches by name or path", () => {
 });
 
 test("with 会话名 out of range a folder answers by holding a hit, not by its name", () => {
-  // 搜索范围 can leave 会话名 out (e.g. 仅搜会话内容). The name is then not a hit
-  // even when the folder is called the word the user typed.
+  // The search scope can leave session names out (content only). The name is then not a hit even when the folder is called the word the user typed.
   const byNameOnly = api.listContainers({
     tree,
     scope: FIXED_NODES.root,
@@ -152,8 +144,8 @@ test("with 会话名 out of range a folder answers by holding a hit, not by its 
   });
   assert.deepEqual(ids(byNameOnly), []);
 
-  // But the folders holding what the search did find have to stay: wa is two
-  // levels down inside 项目, and a result view that loses its folder loses the
+  // But the folders holding what the search found have to stay: wa is two levels
+  // down inside a user folder, and a result view that loses its folder loses the
   // row's place in the library.
   const holding = api.listContainers({
     tree,
@@ -168,9 +160,9 @@ test("with 会话名 out of range a folder answers by holding a hit, not by its 
 });
 
 test("搜索位置=当前目录 keeps the folder list local too", () => {
-  // The whole-tree widening above is exactly what 当前目录 switches off: a search
-  // that promises to stay here and then lists a folder from two levels down has
-  // broken its promise. 范围=全部 is unaffected — it is the filter own switch.
+  // The whole-tree widening is exactly what current-folder scope switches off: a
+  // search that promises to stay here and then lists a folder from two levels
+  // down has broken its promise. "Scope = all" is unaffected.
   const local = (needle) =>
     api.listContainers({
       tree,
@@ -184,7 +176,7 @@ test("搜索位置=当前目录 keeps the folder list local too", () => {
   assert.deepEqual(ids(local("beta")), ["w-wb"], "a root-level folder still answers");
   assert.deepEqual(ids(local("alpha")), [], "wa lives inside 项目, so it is not here");
 
-  // …and with 会话名 out of range it falls back to holding a hit, still locally.
+  // …and with session names out of range it falls back to holding a hit, still locally.
   const holding = api.listContainers({
     tree,
     scope: FIXED_NODES.root,

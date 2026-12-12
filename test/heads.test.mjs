@@ -1,14 +1,7 @@
 /**
- * Tests for the session-header scan.
- *
- *   node --test test/heads.test.mjs
- *
- * Three properties matter here and none of them is visible from the outside:
- * a log written by another format version is still found (the name carries the
- * version, so a hard-coded name hides old sessions silently), two copies of one
- * session id always resolve to the same one (the scan used to push in parallel
- * and take whichever finished first), and a directory without a log is skipped
- * instead of yielding an entry that later reads as "no header".
+ * Tests for the session-header scan, whose three properties are invisible from outside: a log
+ * from another format version is still found (a hard-coded name hides old sessions), duplicate
+ * ids resolve to the same copy (the scan used to race), and a logless directory is skipped.
  */
 
 import test from "node:test";
@@ -21,12 +14,7 @@ import { zstdCompressSync } from "node:zlib";
 import { clearHeaderCache, discoverLogs, readAllHeaders } from "../src/sources/heads.js";
 
 /**
- * Write a session log whose first frame is a header line.
- *
- * @param {string} dshHome
- * @param {string} project
- * @param {string} sessionDir
- * @param {{ id: string, version?: number, formatVersion?: number }} header
+ * Write a session log whose first frame is a header line, under `sessions/<project>/<dir>`.
  */
 async function writeSession(dshHome, project, sessionDir, header) {
   const dir = join(dshHome, "sessions", project, sessionDir);
@@ -55,8 +43,8 @@ test("a log written by an older format version is still discovered", async () =>
 
     const headers = await readAllHeaders(home);
     assert.deepEqual([...headers.keys()].sort(), ["s-1", "s-2"]);
-    // The version in the file name and the version inside the header are two
-    // different things; both are reported and neither is assumed.
+    // The version in the file name and the version inside the header are two different
+    // things; both are reported and neither is assumed.
     assert.equal(headers.get("s-1").formatVersion, 4);
   } finally {
     await rm(home, { recursive: true, force: true });
@@ -101,15 +89,13 @@ test("an unchanged log is decoded once, a rewritten one is decoded again", async
 
     const first = await readAllHeaders(home);
     const again = await readAllHeaders(home);
-    // The same object, not merely an equal one: the second scan reused the
-    // decode instead of opening the log.
+    // The same object, not merely an equal one: the second scan reused the decode
+    // instead of opening the log.
     assert.equal(again.get("s-1"), first.get("s-1"));
 
-    // Another id of the same length at the same path: the bytes changed, so the
-    // version key changed and the header is read again. The clock is moved by
-    // hand because Windows coalesces a file's timestamps within a tick — two
-    // writes milliseconds apart can report the same mtime *and* ctime — and this
-    // test is about the key, not about how fine the file system's clock is.
+    // Another id of the same length at the same path: the bytes changed, so the version key
+    // changed and the header is read again. The clock is moved by hand because Windows
+    // coalesces a file's timestamps within a tick, and this is about the key, not the clock.
     await writeSession(home, "proj", "s-1", { id: "s-9" });
     const moved = new Date(Date.now() + 2000);
     await utimes(path, moved, moved);
@@ -140,10 +126,9 @@ test("a rewrite that keeps the file's size and mtime is still a rewrite", async 
     assert.equal(after.size, before.size);
     assert.equal(after.mtimeMs, fixed.getTime());
     if (after.ctimeMs === before.ctimeMs) {
-      // This file system coalesced the change time inside a tick — observed on
-      // Windows, where three of four identical sequences report no move at all.
-      // There is then no version signal left to test, and the point here is that
-      // the key carries ctime, not that every volume advances it.
+      // This file system coalesced the change time inside a tick — observed on Windows, where
+      // three of four identical sequences report no move. There is then no version signal left
+      // to test: the point is that the key carries ctime, not that every volume advances it.
       t.skip("file system did not advance ctime");
       return;
     }
@@ -159,8 +144,8 @@ test("the scan survives a project directory it cannot read", async () => {
   const home = await mkdtemp(join(tmpdir(), "heads-"));
   try {
     await writeSession(home, "proj", "s-1", { id: "s-1" });
-    // A stray file where a project directory is expected: it is skipped, and the
-    // real project is still scanned.
+    // A stray file where a project directory is expected is skipped, and the real
+    // project is still scanned.
     await writeFile(join(home, "sessions", "not-a-dir"), "x");
 
     const headers = await readAllHeaders(home);

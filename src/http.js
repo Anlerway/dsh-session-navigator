@@ -1,12 +1,6 @@
 /**
- * dsh-session-navigator — tiny HTTP helpers for the host half.
- *
- * Every endpoint answers with one of two envelopes:
- *
- *   { ok: true,  result: <json> }
- *   { ok: false, error: "<human readable>", code: "<stable-code>" }
- *
- * `code` is what the client branches on; `error` is only ever shown to a human.
+ * Small host-side HTTP helpers: every endpoint answers with one of two envelopes — `{ ok: true, result }` or
+ * `{ ok: false, error, code }`. `code` is what the client branches on; `error` is for people to read.
  */
 
 import { API_PREFIX } from "./constants.js";
@@ -36,7 +30,7 @@ export function ok(res, result) {
 }
 
 /**
- * Send a typed error.
+ * Answer with an error envelope carrying a stable `code`.
  *
  * @param {import("node:http").ServerResponse} res
  * @param {number} status
@@ -48,7 +42,7 @@ export function fail(res, status, code, message) {
 }
 
 /**
- * Read and parse a JSON request body. Empty bodies parse to `{}`.
+ * Read and parse a JSON request body; an empty body parses as `{}`. Oversized or non-JSON bodies throw `bad-request`.
  *
  * @param {import("node:http").IncomingMessage} req
  * @param {number} [limitBytes]
@@ -79,8 +73,7 @@ export async function readJsonBody(req, limitBytes = 8 * 1024 * 1024) {
 }
 
 /**
- * Split a request URL into the plugin-relative path and its query.
- * Returns `null` when the URL does not belong to this plugin.
+ * Split a request URL into a plugin-relative path and a query; a URL outside this plugin answers `null`.
  *
  * @param {string | undefined} rawUrl
  * @returns {{ path: string, query: URLSearchParams } | null}
@@ -90,9 +83,8 @@ export function routeOf(rawUrl) {
   try {
     url = new URL(rawUrl ?? "/", "http://localhost");
   } catch {
-    // A request target Node's parser let through but `URL` rejects is not this
-    // plugin's route; answering 404 is better than an unhandled throw outside
-    // the dispatcher's try/catch.
+    // A request target Node's parser accepts but `URL` rejects does not belong to this plugin: a 404 beats throwing
+    // an unhandled error outside the dispatcher's try/catch.
     return null;
   }
   if (!url.pathname.startsWith(API_PREFIX)) return null;

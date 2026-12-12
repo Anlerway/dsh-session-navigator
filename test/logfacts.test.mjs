@@ -1,14 +1,7 @@
 /**
- * Tests for the one fact a listing reads off a log: has it ever held a turn?
- *
- *   node --test test/logfacts.test.mjs
- *
- * A session that never started a turn is 空白会话, and DSH only knows that for
- * the sessions it has listed itself. The interesting cases are therefore the
- * two window edges — a log small enough to read whole, and one big enough that
- * only its head is read — plus everything this module no longer claims: the
- * liveness inference (已中断) is gone, so no test here asks whether a turn is
- * still open.
+ * The one fact a listing reads off a log: has it ever held a turn? A session that
+ * never started a turn is a blank session, and DSH only knows that for the
+ * sessions it listed itself. The liveness inference is gone.
  */
 
 import test from "node:test";
@@ -26,13 +19,8 @@ async function tempDir() {
   return await mkdtemp(join(tmpdir(), "se-logfacts-"));
 }
 
-/**
- * Write a log made of one zstd frame per batch.
- *
- * @param {string} path
- * @param {string[][]} batches event lines per frame
- * @returns {Promise<number>} bytes written
- */
+/** One zstd frame per batch; returns the bytes written.
+ * @param {string[][]} batches event lines per frame */
 async function writeLog(path, batches) {
   const frames = batches.map((lines) => zstdCompressSync(Buffer.from(lines.map((line) => `${line}\n`).join(""), "utf8")));
   const buf = Buffer.concat(frames);
@@ -75,8 +63,8 @@ test("a log that never started a turn is blank", async () => {
 });
 
 test("a log cut off mid-turn reports the same thing as a finished one", async () => {
-  // The 已中断 inference is gone: a turn that never closed is not this module's
-  // question any more. It answers about the first turn and nothing else.
+// The liveness inference (an interrupted turn) is gone: a turn that never closed
+// is not this module's question any more. It answers about the first turn only.
   const dir = await tempDir();
   try {
     const path = join(dir, "session.v4.jsonl.zstd");
@@ -218,10 +206,9 @@ test("facts survive a listing larger than the old 512-log window", async () => {
     clearLogFacts();
     for (const log of logs) await readLogFacts(log.path, log.size, 1);
 
-    // A hit answers from memory; a miss would have to open the file, and the
-    // file is gone. The first entry is the one an eviction would have taken,
-    // so this is the difference between a 512-entry window and a window that
-    // covers the installation.
+  // A hit answers from memory; a miss would have to open the file, and the file
+  // is gone. The first entry is the one an eviction would have taken, so this is
+  // the difference between a 512-entry window and a window covering the install.
     await rm(logs[0].path);
     assert.deepEqual(await readLogFacts(logs[0].path, logs[0].size, 1), { turnStart: true });
   } finally {

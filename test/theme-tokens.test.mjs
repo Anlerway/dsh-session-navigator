@@ -1,18 +1,7 @@
 /**
- * The CSS token bridge — what the stylesheet promises to define.
- *
- * Every colour in this bundle comes from a `--sm-*` variable that the token
- * bridges on `.se-shell` and `.se-set` derive from DSH's own `--dsw-alias-*`
- * palette. (The notes announcement used to carry a third bridge of its own; it
- * is a host dialog now, and rides on the `.se-shell` scope like every other.) A name that is *read* but never *defined* is the
- * quiet failure: the declaration is invalid at computed-value time, so the
- * browser falls back to whatever literal sits in the `var()` and the element
- * keeps that colour under every theme.
- *
- * That is exactly what happened to `--sm-surface`: the option list of the AI
- * model `<select>` asked for it with a dark literal as the fallback, so the list
- * was black in the light theme while its text followed `--sm-text` and turned
- * black too — black on black, and nothing in the test suite noticed.
+ * Every `--sm-*` colour the bundle reads must be defined on `.se-shell` / `.se-set`
+ * from DSH's `--dsw-alias-*` palette. A name read but never defined is invalid at
+ * computed-value time, so the element keeps the `var()` fallback under every theme.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -39,8 +28,8 @@ test("the option list of a select is painted from the theme, not a dark literal"
     assert.match(rule.body, /background:\s*var\(--sm-surface\)/, rule.selector + " paints its background from --sm-surface");
     assert.match(rule.body, /color:\s*var\(--sm-text\)/, rule.selector + " paints its text from --sm-text");
   }
-  // The settings page is the only place that renders a <select>; its option
-  // list is the one the platform paints, so the rule has to stay attached to it.
+  // The settings page is the only <select>; the platform paints its option list,
+  // so the rule must stay attached to it.
   assert.ok(
     rules.some((rule) => rule.selector.includes(".se-set-select option")),
     "the settings select keeps a painted option list",

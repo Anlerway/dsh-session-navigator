@@ -1,16 +1,7 @@
 /**
- * Render smoke test for lib/client.js.
- *
- * The plugin has no build step and no bundler, so nothing type-checks it and
- * `node --check` only proves it parses. This harness closes the next gap: it
- * loads the real client bundle against a stub React (hooks return their initial
- * values, effects do not run) and invokes the components once, so a rename that
- * forgot a binding, or a prop that is read but never passed, throws here instead
- * of in the DSH renderer.
- *
- * It is deliberately not a DOM test: there is no jsdom in this repository and
- * adding one would break the zero-dependency rule. What it can prove is that
- * every component's render body evaluates against realistic data.
+ * Render smoke test for lib/client.js: with no build step, this is what proves the
+ * bundle's bindings — it loads the real client against a stub React and renders every
+ * component once, so a missing binding or prop throws here, not in the renderer.
  */
 import { readFileSync } from "node:fs";
 import { decorateTree } from "../src/domain/tree-rules.js";
@@ -246,8 +237,8 @@ const panelTree = render({ type: footer.component, props: { wide: true, t: (k) =
 console.log("panel render ok:", Boolean(panelTree));
 
 // ── surface mode ────────────────────────────────────────────────────────────
-// Two modes only: 浮窗 and 独立窗口. The old "let DSH's Modal host the panel"
-// axis is gone, and with it the data-hosted attribute that marked it.
+// Two modes only: floating window and detached window. The old "let DSH's Modal host
+// the panel" axis is gone, and with it the data-hosted attribute that marked it.
 const { Trow, SessionRow, ContainerRow, TreePane, ListPane, DetailPane, FilterDialog, SearchScopeDialog, CommandMenu, DialogHost, frameSizeOf, PanelBoundary, draggedSessionIds, draggedNodeIds, summaryStore, SidebarTree, SidebarRow, SidebarHeaderButton } = mod.__test;
 
 const shellNode = findAll(panelTree, hasClass("se-shell"))[0] ?? null;
@@ -308,11 +299,11 @@ console.log("SessionRow (trashed) ok:", Boolean(render({
 })));
 
 // The status badge is DSH's ladder, not a private one (ui-workspace
-// rows/Rows.tsx:344 `sessionStatuses`): a pending interaction outranks live
-// activity, live activity outranks the unread-completion reminder, and 空闲 is
-// what is left. Two states used to be invented here and are gone — 已中断 came
-// from the log tail ending inside a turn, 异常 from `formatVersion !== 4` — so
-// the sweep at the end of this block fails if either comes back.
+// rows/Rows.tsx:344 `sessionStatuses`): a pending interaction outranks live activity,
+// live activity outranks the unread-completion reminder, and idle is what is left. The
+// two invented states — interrupted, from the log tail ending inside a turn, and
+// abnormal, from `formatVersion !== 4` — are gone; the sweep below fails if either
+// comes back.
 const { statusOf, withDshStatus, pendingKindOf } = mod.__test;
 const statusRows = withDshStatus(
   [
@@ -355,8 +346,8 @@ expectStatus("s-done", "已完成", "done");
 // from `isSubagent` + `parentSession`, exactly as DSH counts its projection.
 expectStatus("s-parent", "2 个子智能体运行中", "run");
 expectStatus("s-kid-1", "进行中", "run");
-// 回收站 stays: it is not a claim about liveness, it is this plugin's own bin,
-// and those payloads are absent from DSH's list entirely.
+// The trash stays: it is not a claim about liveness but this plugin's own bin, and
+// those payloads are absent from DSH's list entirely.
 if (statusOf({ ...session, trashed: true }).text !== "已删除") throw new Error("a trashed row must say 已删除, not a liveness state");
 // The panel reports no state DSH does not report.
 for (const row of [...statusRows, { ...session, trashed: true }]) {
@@ -382,8 +373,8 @@ const approvalRow = render({
 });
 if (!textOf(approvalRow).includes("等待审批")) throw new Error("the row must draw the pending label");
 if (findAll(approvalRow, hasClass("dot")).some((node) => String(node.props?.className).includes("int"))) throw new Error("the invented 已中断 dot class is gone");
-// 运行 is blue, 完成 is green — the two colours swapped on purpose, because a
-// running row is the one the user is waiting on, not the one that is finished.
+// Running is blue, done is green — swapped on purpose, because a running row is the
+// one the user is waiting on, not the one that is finished.
 const dotRule = (name) => {
   const hit = new RegExp("\\.se-shell \\.dot\\." + name + "\\{background:(#[0-9a-f]{6})").exec(source);
   return hit ? hit[1] : null;
@@ -393,12 +384,10 @@ if (dotRule("done") !== "#3ecf8e") throw new Error(`a completed row must be gree
 if (dotRule("warn") !== "#e0a44a") throw new Error(`a waiting row must stay amber, got ${dotRule("warn")}`);
 console.log("SessionRow status ladder ok: 空闲 / 进行中 / 等待审批 / 计划待审 / 等待回答 / 已完成 / 子智能体运行中");
 
-// ── 子智能体 rows ─────────────────────────────────────────────────────────
-// A child row is a session row with the same checkbox and the same drag handle:
-// its log is its own directory, so it is selected, dragged and binned like any
-// other row. What it does not get is the rename pencil — a rename writes into the
-// parent's run — and it keeps the 子 tag that says where it comes from. The
-// parent row, in turn, carries the count and the twist that opens it.
+// ── subagent rows ──────────────────────────────────────────────────────────
+// A child row is a session row with the same checkbox and drag handle — its log is its
+// own directory — but no rename pencil (a rename writes into the parent's run), and it
+// keeps the subagent tag. The parent row carries the count and the twist that opens it.
 const childRow = render({
   type: SessionRow,
   props: {
@@ -456,7 +445,7 @@ console.log("ContainerRow (folder) ok:", Boolean(render({
   props: { node: folderNode, count: 0, selected: false, onOpen: noop, checked: false, onCheck: noop, onSelect: noop, onBeginRename: noop, rename },
 })));
 
-// A 特殊文件夹 may not be renamed, may not be deleted, and must not even offer a
+// A special folder may not be renamed, may not be deleted, and must not even offer a
 // checkbox: it is a view over the session set, not the user's object.
 const specialRow = render({ type: ContainerRow, props: { node: specialNode, count: 3, selected: false, onOpen: noop, checked: false, onCheck: noop, onSelect: noop, onBeginRename: noop } });
 if (findAll(specialRow, hasClass("chk")).length !== 0) throw new Error("a 特殊文件夹 must not render a checkbox");
@@ -501,19 +490,18 @@ const listPaneWith = (props) => render({ type: ListPane, props: {
 } });
 console.log("ListPane ok:", Boolean(listPaneWith({ selected: session.id })));
 
-// ── 全选 in the column head ─────────────────────────────────────────────────
-// The box was there but invisible: .chk stays hidden until a row or the list
-// body is hovered, and the column head is neither, so 全选 never appeared. It is
-// a permanent control now, and it reports three states — a half-checked list
-// that looks unchecked cannot be completed with one click.
+// ── select-all in the column head ──────────────────────────────────────────
+// The box was there but invisible: .chk stays hidden until a row or the list body is
+// hovered, and the column head is neither. It is permanent now and reports three
+// states — a half-checked list that looks unchecked cannot be completed.
 const headBox = (props) => {
   const box = findAll(findAll(listPaneWith(props), hasClass("listhead"))[0], hasClass("chk"))[0];
   if (!box) throw new Error("the column head must hold the 全选 box");
   return box;
 };
 const headClasses = (box) => String(box.props?.className ?? "").split(" ");
-// 全选 is every row that draws a box — 会话, 文件夹, 工作区 — and nothing else: a
-// box-less 特殊文件夹 has no row to tick and must stay out of the set 删除 reads.
+// Select-all is every row that draws a box — sessions, folders, workspaces — and
+// nothing else: a box-less special folder stays out of the set delete reads.
 const boxedIds = (props) => findAll(listPaneWith(props), hasClass("row"))
   .filter((row) => findAll(row, hasClass("chk")).length > 0).map((row) => row.props["data-id"]).sort();
 const soloIds = boxedIds({ sessions: [session] });
@@ -544,11 +532,9 @@ if (JSON.stringify([...headAsks[0][2]].sort()) !== JSON.stringify(soloIds)) thro
 console.log("ListPane (全选) ok: 3 states, press fills and clears, containers included");
 
 // ── a list that actually holds a subagent ───────────────────────────────────
-// The P32 regression: `nestSessions` was rewritten to call a predicate while
-// the list kept passing its Set, so *any* list containing a delegation threw
-// "collapsed.has is not a function" — 所有会话 failed to render on real data.
-// A list without children never reaches the call, which is why the fixture
-// above stayed green. These two renders pin both states.
+// The P32 regression: `nestSessions` was rewritten to take a predicate while the list
+// kept passing its Set, so any list holding a delegation threw "collapsed.has is not a
+// function" and the all-sessions view failed to render on real data.
 const parentSession = { ...session, id: "parent-1" };
 const childSession = { ...session, id: "child-1", isSubagent: true, parentSession: "parent-1", delegationDepth: 1 };
 const rowsWithIds = (element) =>
@@ -571,8 +557,8 @@ if (!String(childRowInList.props.className).includes("bound-row")) throw new Err
 console.log("ListPane (subagent rows) ok: folded 1 row, open 2 rows");
 
 // ── the box that selects rows by dragging ───────────────────────────────────
-// 框选 paints into an element it finds through a ref, so the element
-// has to be in the tree: without it the drag had nothing to resize.
+// The marquee paints into an element it finds through a ref, so the element has to be
+// in the tree: without it the drag had nothing to resize.
 const plainPane = listPaneWith({});
 if (findAll(plainPane, hasClass("selrect")).length !== 1) throw new Error("the list must hold one .selrect");
 const plainBody = findAll(plainPane, hasClass("listbody"))[0];
@@ -642,12 +628,9 @@ if (selectedRows.length !== 1) throw new Error("the selected row must still be d
 console.log("ListPane (deferred rows) ok: 1 real row, " + placeholders.length + " placeholders");
 
 // ── containers in the list ──────────────────────────────────────────────────
-// Three things are pinned here, all of which were invisible in the UI:
-//   1. a user folder under the current scope must be *listed*, not only drawn
-//      in the tree (新建文件夹 created something the user could not see);
-//   2. workspaces and folders are *separate groups* — mixing them made a folder
-//      look like a workspace with the wrong icon;
-//   3. typing a folder's name in the search box must find it, from any depth.
+// Three things were invisible in the UI: a user folder under the current scope is
+// *listed*, not just drawn in the tree; workspaces and folders are separate groups;
+// and a folder's name is findable by search from any depth.
 const rootList = listPaneWith({});
 const folderRows = findAll(rootList, hasClass("folderrow"));
 if (folderRows.length !== 1) throw new Error("the folder under the root must be listed once, got " + folderRows.length);
@@ -656,19 +639,20 @@ const wsRows = findAll(rootList, hasClass("wsrow"));
 if (wsRows.length !== 1) throw new Error("the workspace must still be listed, got " + wsRows.length);
 if (textOf(wsRows[0]).includes("文件夹")) throw new Error("a workspace row must not be labelled 文件夹");
 const specialRows = findAll(rootList, hasClass("specialrow"));
-// 所有会话 / 未分组 / 收藏 / 待办 — and deliberately NOT 根目录: you are already in
-// it. 所有会话 belongs here because 根目录 itself lists no session rows.
+// The all-sessions, ungrouped, favorites and todos views — deliberately not the root:
+// you are already in it. The all-sessions view belongs here because the root itself
+// lists no session rows.
 if (specialRows.length !== 4) throw new Error("根目录 must list the four 特殊文件夹, got " + specialRows.length);
 if (findAll(rootList, hasClass("specialrow")).some((row) => textOf(row).includes("根目录"))) {
   throw new Error("根目录 must not list itself");
 }
 
-// The group captions are the user-visible answer to "分开".
+// The group captions are the user-visible answer to "why are these split".
 const captions = findAll(rootList, hasClass("grp")).map((group) => textOf(group));
 if (!captions.some((text) => text.includes("特殊文件夹"))) throw new Error("the special folders need their own group, got " + JSON.stringify(captions));
-// Folders before workspaces: the user's own containers come first.
-// A caption carries its count ("文件夹 1"), so match on the word and exclude
-// the 特殊文件夹 band, which also contains it.
+// Folders before workspaces: the user's own containers come first. A caption carries
+// its count (folder 1), so match on the word and exclude the special-folder band,
+// which also contains it.
 const folderAt = captions.findIndex((text) => text.includes("文件夹") && !text.includes("特殊"));
 const workspaceAt = captions.findIndex((text) => text.includes("工作区"));
 if (folderAt < 0) throw new Error("folders need their own group, got " + JSON.stringify(captions));
@@ -677,11 +661,10 @@ if (folderAt > workspaceAt) throw new Error("文件夹 must come before 工作�
 console.log("list containers ok:", folderRows.length, "folder,", wsRows.length, "workspace,", specialRows.length, "special");
 console.log("groups:", captions.join(" | "));
 
-// ── 所有会话 按工作区切分 ────────────────────────────────────────────────────
-// 所有会话 is the whole library at once, and it used to be one flat 会话 band: every
-// row repeated its workspace in the subtitle, and the pane never answered "where
-// does this live" as a list. It is cut by workspace now, and the caption *is* the
-// workspace name — the same string the tree draws for the same node.
+// ── the all-sessions view cut by workspace ─────────────────────────────────
+// It is the whole library at once and used to be one flat session band, with every
+// row repeating its workspace in the subtitle. It is cut by workspace now, and the
+// caption *is* the workspace name the tree draws for the same node.
 const bandTree = {
   nodes: {
     "f-root": { id: "f-root", type: "folder", name: "根目录", fixed: true, kind: "root", parent: null, order: 0 },
@@ -702,7 +685,7 @@ const bandSessions = [
 const allPane = listPaneWith({ sessions: bandSessions, tree: bandTree, scope: "f-all" });
 const bandCaptions = findAll(allPane, hasClass("grp")).map((group) => textOf(group));
 if (bandCaptions.length !== 3) throw new Error("所有会话 must draw one band per workspace, got " + JSON.stringify(bandCaptions));
-// Tree order, not alphabetical order: Alpha and Beta are the 目录 order.
+// Tree order, not alphabetical order: Alpha and Beta are the directory order.
 if (!bandCaptions[0].includes("Alpha")) throw new Error("the first band must be the first workspace, got " + JSON.stringify(bandCaptions));
 if (!bandCaptions[1].includes("Beta")) throw new Error("the second band must be the second workspace, got " + JSON.stringify(bandCaptions));
 if (!bandCaptions[2].includes("未分组")) throw new Error("a session with no workspace belongs to 未分组, got " + JSON.stringify(bandCaptions));
@@ -712,9 +695,9 @@ const bandRowIds = findAll(allPane, (cls) => cls.split(" ").includes("row"))
   .map((row) => row.props?.["data-id"])
   .filter((id) => ["s-alpha", "s-beta", "s-none"].includes(id));
 if (bandRowIds.length !== 3) throw new Error("every session must be listed once, got " + JSON.stringify(bandRowIds));
-// Standing inside a workspace — or answering a search — keeps one 会话 band: there
-// the list is already about a place, and a caption per workspace would repeat one
-// word down the pane.
+// Standing inside a workspace — or answering a search — keeps one session band: the
+// list is already about a place, and a caption per workspace would repeat one word
+// down the pane.
 const insidePane = listPaneWith({ sessions: bandSessions, tree: bandTree, scope: "w-a" });
 const insideCaptions = findAll(insidePane, hasClass("grp")).map((group) => textOf(group));
 if (!insideCaptions.some((text) => text.includes("会话")) || insideCaptions.some((text) => text.includes("Alpha"))) {
@@ -727,12 +710,10 @@ if (searchCaptions.some((text) => text.includes("Alpha"))) {
 }
 console.log("所有会话 bands ok:", bandCaptions.join(" | "));
 
-// ── 分组折叠 ───────────────────────────────────────────────────────
-// 所有会话 is one band per workspace now, which is only useful if a band can be
-// put away: the caption row doubles as the button. Two things are pinned here —
-// a folded band builds no rows (a "folded" band that still renders every row is
-// not folded), and the fold is scoped, because 会话 exists in every folder and
-// folding one folder's copy must not fold another's.
+// ── folding a group ────────────────────────────────────────────────────────
+// The all-sessions view is one band per workspace, which only helps if a band can be
+// put away: the caption row doubles as the button. A folded band builds no rows, and
+// the fold is scoped — folding one folder's session band must not fold another's.
 const foldKey = (scope, key) => scope + "\u0000" + key;
 const rowsOfPane = (pane) =>
   findAll(pane, (cls) => cls.split(" ").includes("row"))
@@ -752,7 +733,8 @@ if (foldedRowIds.includes("s-alpha")) throw new Error("a folded band must build 
 if (!foldedRowIds.includes("s-beta") || !foldedRowIds.includes("s-none")) {
   throw new Error("the other bands must stay open, got " + JSON.stringify(foldedRowIds));
 }
-// The same 会话 band in two folders: folding it in 所有会话 leaves 根目录 open.
+// The same session band in two folders: folding it in the all-sessions view leaves
+// the root open.
 const otherScope = listPaneWith({ sessions: bandSessions, tree: bandTree, scope: "w-a", foldedBands: new Set([foldKey("f-all", "normal")]) });
 if (!rowsOfPane(otherScope).includes("s-alpha")) {
   throw new Error("a fold in 所有会话 must not fold 会话 in another folder, got " + JSON.stringify(rowsOfPane(otherScope)));
@@ -768,12 +750,11 @@ findAll(clickPane, hasClass("grp")).find((node) => textOf(node).includes("Beta")
 if (asked[0] !== foldKey("f-all", "ws:ws-b")) throw new Error("a caption must fold its own band, got " + JSON.stringify(asked));
 console.log("分组折叠 ok:", "Alpha folded |", "Beta open |", "会话 scoped");
 
-// ── 拖动要先选中 ───────────────────────────────────────────────────
-// Every row in the list used to be draggable, so pressing one and moving started
-// a native drag and 框选 never saw the press. The gate is the pick: the row the
-// user last clicked, or a ticked one, drags; every other row is surface for the
-// box. The predicate the box asks has to be the same one, or the browser starts
-// a drag the box cannot see.
+// ── a drag must start from a selected row ──────────────────────────────────
+// Every row used to be draggable, so pressing one and moving started a native drag and
+// the marquee never saw the press. The gate is the pick: the last-clicked or ticked row
+// drags, every other row is surface for the box — and the box asks the same predicate,
+// or the browser starts a drag the box cannot see.
 const rowById = (pane, id) =>
   findAll(pane, (cls) => cls.split(" ").includes("row")).find((row) => row.props?.["data-id"] === id);
 const unpickedRow = rowById(listPaneWith({}), session.id);
@@ -851,12 +832,10 @@ if (draggedSessionIds({}).length !== 2) throw new Error("a target that hands ove
 console.log("ListPane (drag set) ok: the check-set rides the drag, split by kind");
 
 // ── the pencil on a container row ──────────────────────────────────────────
-// "文件夹、工作区点了重命名按钮却不出现输入框，会话的重命名是好的" — the row
-// half of that report. Two halves have to agree, and the harness checks both,
-// because a gate that refuses the editor is invisible until someone clicks:
-//   1. the pencil hands the *row's* kind and id to the panel (a workspace is
-//      addressed by its native id, a folder by its tree id);
-//   2. when the panel hands a matching rename back, the row draws the input.
+// The report was that a folder's or workspace's rename button drew no input while a
+// session's worked. Two halves must agree: the pencil hands the *row's* kind and id to
+// the panel (a workspace by native id, a folder by tree id), and a matching rename
+// coming back makes the row draw the input.
 const clickPencil = (pane, rowClass, label) => {
   const row = findAll(pane, hasClass(rowClass))[0];
   if (!row) throw new Error(`no ${rowClass} row to click (${label})`);
@@ -907,10 +886,9 @@ if (findAll(trashList, hasClass("frow")).length !== 0) {
 }
 
 // ── a session shortcut: membership, not a second row ───────────────────────
-// 收藏 / 待办 are shortcut containers. A session shortcut is *the* way a
-// session appears on those pages: one row, the session's own, and no extra
-// pointer row beside it. Deleting that row takes the shortcut away and leaves
-// the session file alone (that is the 移出 wording, asserted on the panel side).
+// Favorites and todos are shortcut containers, and a session shortcut is *the* way a
+// session appears there: one row, the session's own. Deleting it removes the
+// membership and leaves the session file alone (the "remove" wording).
 const refTree = {
   ...tree,
   nodes: {
@@ -931,8 +909,8 @@ const refList = listPaneWith({
   scope: "f-favorites",
   sessionsById: new Map([[session.id, { ...session, favorite: true }]]),
 });
-// The shortcut node must not be painted as a row of its own: the session row is
-// the membership, and a second 快捷方式 row would say the same thing twice.
+// The shortcut node must not be painted as a row of its own: the session row is the
+// membership, and a second shortcut row would say the same thing twice.
 const shortcutRows = findAll(refList, hasClass("scrow"));
 if (shortcutRows.length !== 0) {
   throw new Error("a session shortcut must not draw a row beside its session, got " + shortcutRows.length);
@@ -953,9 +931,9 @@ if (mod.__test.iconOfNode?.(refTree.nodes["s-1"], refTree) !== "chat") {
 if (mod.__test.nodeLabel?.(refTree.nodes["s-1"], refTree, () => session) !== session.displayTitle) {
   throw new Error("a live shortcut must resolve to its target's title");
 }
-// The six fixed entries are a rail of buttons, not a branch: even with 收藏
-// marked expanded the tree must not grow a subtree under it. The page (the list
-// above) is how its contents are reached, never a chevron in the sidebar.
+// The six fixed entries are a rail of buttons, not a branch: even with favorites
+// marked expanded the tree must not grow a subtree under it. The list above is how
+// its contents are reached, never a chevron in the sidebar.
 const refTreePane = render({
   type: TreePane,
   props: {
@@ -976,14 +954,11 @@ if (findAll(refTreePane, hasClass("sc")).length !== 0) {
 }
 console.log("reference row ok: one row per favorited session; the rail entry stays a button");
 
-// ── 快速访问 is a strip of buttons; 置顶 is a ranking inside 目录 ────────────
-// The two used to be one map: pinning a container hoisted it into the 快速访问
-// band and out of 目录, so the feature read as "the folder moved". They are
-// separate lists now, and this block pins both halves:
-//   1. a bookmark draws a row above 目录, with a caret slot but no chevron and
-//      no subtree — a button, not a branch;
-//   2. a pin leaves the hierarchy alone and only sorts the row first among the
-//      siblings it already has, still inside 目录.
+// ── quick access is a strip of buttons; pinning is a ranking inside the tree ─
+// The two used to be one map: pinning a container hoisted it into the strip and out
+// of the directory, so the feature read as "the folder moved". They are separate
+// lists now: a bookmark draws a row above the tree with a caret slot but no chevron
+// and no subtree, while a pin only sorts the row first among the siblings it has.
 const quickTree = {
   ...tree,
   quickAccessNodes: ["w-ws-1"],
@@ -1035,17 +1010,12 @@ if (findAll(quickRow, hasClass("tpin")).length !== 0) {
 }
 console.log("quick access ok: a strip of buttons above 目录; 置顶 only reorders 目录");
 
-// ── 快速访问: the label parks, the rows take drops *into* them ──────────────
-// Parking a container in the strip is the *label* gesture, so the band cannot
-// wait for its first entry to exist: an empty strip draws the caption and one
-// placeholder line, and both accept that drop.
-//
-// A drop on a *row* is a different thing. The row is the folder it
-// names, so the payload goes inside that folder exactly as it would one level
-// down in 目录: a bookmark dropped on a sibling moves into it, and a session
-// dropped on a bookmarked workspace re-homes there. A strip that read every drop
-// as "add/reorder a bookmark" refused a folder the very same folder took in the
-// tree.
+// ── quick access: the label parks, the rows take drops *into* them ──────────
+// Parking a container in the strip is the *label* gesture, so an empty strip draws the
+// caption and one placeholder line, and both accept that drop. A drop on a *row* is
+// different: the row is the folder it names, so the payload goes inside it exactly as
+// one level down in the tree — a strip that read every drop as "add/reorder a
+// bookmark" refused a folder the very same folder took in the tree.
 const dropCalls = [];
 const moveCalls = [];
 const sessionDrops = [];
@@ -1064,10 +1034,10 @@ const bandProps = (qa) => ({
 const emptyBand = findAll(render({ type: TreePane, props: bandProps([]) }), () => true);
 const emptyCap = emptyBand.find((node) => isCap(node, "快速访问")) ?? null;
 if (!emptyCap) throw new Error("an empty 快速访问 must still draw its caption");
-// 整条是一个投放面: the *band* takes the park gesture, so its label, its
-// placeholder and the blank strips beside them all accept the same drop. A
-// caption-only target made dragging a folder "anywhere on 快速访问" fail unless
-// the pointer happened to land on that one line of text.
+// The whole band is a drop surface: the *band* takes the park gesture, so its label,
+// its placeholder and the blank strips beside them all accept the same drop. A
+// caption-only target made "anywhere on quick access" fail unless the pointer landed
+// on that one line of text.
 const findBand = (nodes) => nodes.find((node) => hasClass("qband")(clsOf(node))) ?? null;
 const emptyBandBox = findBand(emptyBand);
 if (!emptyBandBox) throw new Error("快速访问 must be drawn as one band");
@@ -1098,9 +1068,9 @@ emptyBandBox.props.onDrop(bandDropEvent);
 if (JSON.stringify(dropCalls) !== JSON.stringify([["w-ws-1"]])) {
   throw new Error("a drop on the 快速访问 label must park the container once, got " + JSON.stringify(dropCalls));
 }
-// A drop on a *row* means "into this folder": Trow forwards a container payload
-// to onDropNode(scope), which is the same move the row takes in 目录. It must
-// not touch the strip — the bookmark list is unchanged by it.
+// A drop on a *row* means "into this folder": the row forwards a container payload
+// to onDropNode(scope), the same move it takes in the directory tree. It must not
+// touch the strip — the bookmark list is unchanged by it.
 {
   const dstRow = twoBand.find((node) => isRow(node, "d-1")) ?? null;
   if (!dstRow) throw new Error("the second bookmark must draw a row");
@@ -1173,13 +1143,10 @@ if (lit) throw new Error("an empty drag must not light the 快速访问 band");
 console.log("quick access drop ok: the band parks, a row takes the drop inside it, a session is refused in words");
 
 // ── a folder / workspace member is drawn as the container itself ───────────
-// 收藏 holds memberships, and a membership of a folder *is* that folder: the
-// page draws one row with the container's own glyph, name and 文件夹 tag. Two
-// things must stay true while it does:
-//   1. the row's data-id is the *shortcut's* id, because 移出收藏 deletes the
-//      membership and nothing else;
-//   2. opening the row lands on the original node, so the double-click carries
-//      the target id rather than the pointer's.
+// Favorites holds memberships, and a membership of a folder *is* that folder: one row
+// with the container's own glyph, name and folder tag. The row's data-id is the
+// *shortcut's* id (removing the favorite deletes the membership and nothing else), and
+// opening it lands on the original node, so the double-click carries the target id.
 const mappedTree = {
   ...tree,
   nodes: {
@@ -1216,9 +1183,9 @@ if (findAll(mappedList, hasClass("scrow")).length !== 0) {
   throw new Error("a mapping must not also draw a 快捷方式 row");
 }
 const clickEvent = { stopPropagation() {}, preventDefault() {} };
-// 双击要有时限: opening now lives in the second *press*, so the smoke
-// presses twice the way a pointer would. The native dblclick handler is left
-// with nothing but swallowing the text selection.
+// Double-click timing: opening now lives in the second *press*, so the smoke presses
+// twice the way a pointer would. The native dblclick handler is left with nothing but
+// swallowing the text selection.
 for (const row of [mappedFolder, mappedWorkspace]) {
   const before = opened.length;
   row.props.onClick(clickEvent);
@@ -1253,7 +1220,7 @@ const detailProps = {
   onArchive: noop, onFork: noop, onRename: noop, onRestore: noop, onDelete: noop,
 };
 console.log("DetailPane (session) ok:", Boolean(render({ type: DetailPane, props: { ...detailProps, session, node: null } })));
-// 列 / 卡片: one class, one inline box and a second button in the header apart.
+// List vs card view: one class, one inline box and a second header button apart.
 const asCard = render({ type: DetailPane, props: { ...detailProps, session, node: null, floating: true, cardStyle: { left: "40px", width: "420px", height: "480px" }, onToggleMode: noop, onDragStart: noop, onResizeStart: noop } });
 const cardRoot = findAll(asCard, (cls) => cls.includes("det-float"))[0];
 if (!cardRoot || cardRoot.props.style.width !== "420px") throw new Error("a card must wear det-float and take its box");
@@ -1262,9 +1229,9 @@ if (findAll(asCard, (cls) => cls.split(" ").includes("dmode"))[0]?.props.title !
 const columnDetail = render({ type: DetailPane, props: { ...detailProps, session, node: null } });
 if (findAll(columnDetail, (cls) => cls.split(" ").includes("dmode"))[0]?.props.title !== "浮动为卡片") throw new Error("a column must offer 浮动为卡片");
 console.log("DetailPane 列 / 卡片 ok: det-float, box, grip, toggle titles");
-// AI 字段 lives right under 备注 in the pane that has a session.
-// With nothing stored it still draws its heading and the one command that can
-// change that — a session without fields must not look like a broken pane.
+// The AI fields sit right under the notes in the pane that has a session. With
+// nothing stored it still draws its heading and the one command that can change
+// that — a session without fields must not look like a broken pane.
 const sessionDetail = render({ type: DetailPane, props: { ...detailProps, session, node: null } });
 const detailSections = findAll(sessionDetail, (cls) => cls.split(" ").includes("det-sec")).map((element) => textOf(element));
 const noteAt = detailSections.findIndex((text) => text.trim().startsWith("备注"));
@@ -1302,8 +1269,8 @@ console.log("DetailPane AI 字段 filled ok: title/description/tags rows, ticked
 console.log("DetailPane (trashed) ok:", Boolean(render({ type: DetailPane, props: { ...detailProps, session: { ...session, trashed: true }, node: null } })));
 const wsDetail = render({ type: DetailPane, props: { ...detailProps, session: null, node: workspaceNode } });
 console.log("DetailPane (workspace) ok:", Boolean(wsDetail));
-// A workspace must describe itself as a workspace. Reading the wrong flag made
-// it say 文件夹 in the detail pane.
+// A workspace must describe itself as a workspace. Reading the wrong flag made it
+// say "folder" in the detail pane.
 const wsText = textOf(wsDetail);
 if (!wsText.includes("工作区")) throw new Error("a workspace detail must say 工作区");
 if (wsText.includes("文件夹")) throw new Error("a workspace detail must not say 文件夹");
@@ -1327,9 +1294,9 @@ const scopeOpen = render({
   props: { open: true, value: { place: "here", name: true, tags: true, note: true, content: false }, onApply: noop, onClose: noop, onManage: noop },
 });
 console.log("SearchScopeDialog open ok:", Boolean(scopeOpen));
-// 搜索位置: two radio options above the field checkboxes, and the footer
+// Search location: two radio options above the field checkboxes, plus the footer
 // link to the index settings. A dialog that silently lost either is still a valid
-// tree, so the smoke test has to look for them by role and by text.
+// tree, so the smoke test looks for them by role and by text.
 const scopeText = textOf(scopeOpen);
 console.log("SearchScopeDialog place ok:", scopeText.includes("所有位置") && scopeText.includes("当前目录"));
 console.log("SearchScopeDialog manage ok:", scopeText.includes("搜索索引设置"));
@@ -1349,9 +1316,9 @@ const plainMenu = render({
 console.log("CommandMenu ok:", Boolean(plainMenu));
 if (findAll(plainMenu, hasClass("has-sub")).length > 0) throw new Error("a flat menu must not grow a flyout");
 
-// 发送到: a parent with `sub` is a label, not a command. It carries has-sub and
-// aria-haspopup, its .k slot holds the chevron instead of a shortcut key, and
-// the children live inside .submenu as ordinary .mi rows (separators included).
+// Send-to: a parent with `sub` is a label, not a command. It carries has-sub and
+// aria-haspopup, its .k slot holds the chevron instead of a shortcut key, and the
+// children live inside .submenu as ordinary .mi rows (separators included).
 const subMenu = render({
   type: CommandMenu,
   props: {
@@ -1384,7 +1351,7 @@ console.log("CommandMenu 发送到 flyout ok:", children.length === 3);
 
 // A menu that would push its flyout off the right edge flips it to the left:
 // data-flip rides on the .ctxmenu and the stylesheet turns left:100% into
-// right:100%. Without it 发送到 would open outside the window.
+// right:100%. Without it send-to would open outside the window.
 const flipMenu = (left) => findAll(render({
   type: CommandMenu,
   props: {
@@ -1468,10 +1435,10 @@ primitivesStub.Modal = savedModal;
 primitivesStub.RiskConfirmation = savedRisk;
 console.log("dialogs fallback: local layer when the host lends no primitives");
 
-// ── sizing ──────────────────────────────────────────────────────────────────
-// The host has modalSizeOf; the bundle cannot import it, so the two are pinned
-// to the same answers here. A drift would make the panel and the settings page
-// disagree about what "中" means.
+// ── sizing ─────────────────────────────────────────────────────────────────
+// The host has modalSizeOf; the bundle cannot import it, so the two are pinned to
+// the same answers here. A drift would make the panel and the settings page disagree
+// about what "medium" means.
 const cases = [
   [{ sizing: "fixed", size: "sm" }, { width: "min(860px, 94vw)", height: "min(560px, 90vh)" }],
   [{ sizing: "fixed", size: "md" }, { width: "min(1100px, 94vw)", height: "min(720px, 90vh)" }],
@@ -1488,10 +1455,10 @@ for (const [input, expected] of cases) {
 }
 console.log("sizing presets ok:", cases.length);
 
-// ── DSH's own session surfaces ──────────────────────────────────────────────
+// ── DSH's own session surfaces ─────────────────────────────────────────────
 // The header strip and the two row-menu entries are mounted by DSH, outside the
-// panel: they receive one session id, not the bootstrap snapshot, so their
-// contract is wording + which clicks are allowed. 归档 becomes 取消归档 once the
+// panel: they receive one session id, not the bootstrap snapshot, so their contract
+// is wording plus which clicks are allowed. Archive becomes unarchive once the
 // session is archived, and a trashed session offers nothing that writes.
 const { headerActionsFor, SessionHeaderActions, SessionMenuItems, DialogChannel, dialogStore } = mod.__test;
 const tKey = (key) => key;
@@ -1509,10 +1476,10 @@ if (idleActions.map((action) => action.label).join(",") !== "hdrArchive,hdrFavor
 }
 if (idleActions.some((action) => action.disabled)) throw new Error("a live session must leave every header action enabled");
 
-// "Not read yet" is not "no flags set". The strip decides what a press will
-// write from this state, so until it arrives — or if reading it failed — every
-// write waits. Carrying the previous session's state over made the strip offer
-// 取消收藏 on a session that was never favorited and then write that.
+// "Not read yet" is not "no flags set". The strip decides what a press will write
+// from this state, so until it arrives — or if reading it failed — every write waits.
+// Carrying the previous session's state over made the strip offer un-favorite on a
+// session that was never favorited and then write that.
 const unknownActions = headerActionsFor(null, tKey);
 if (unknownActions.some((action) => !action.disabled)) {
   throw new Error("an unread session state must not offer a write: " + JSON.stringify(unknownActions.filter((a) => !a.disabled).map((a) => a.key)));
@@ -1525,8 +1492,8 @@ if (onActions[0].label !== "hdrUnarchive" || onActions[1].label !== "hdrUnfavori
 if (!onActions[0].pressed || !onActions[1].pressed || !onActions[2].pressed) {
   throw new Error("a set flag must read pressed, so the strip shows the state");
 }
-// 在会话资源管理器查看 only reads, so a trashed session keeps it; everything that
-// writes into the annotations document or moves the log is off.
+// "Show in session explorer" only reads, so a trashed session keeps it; everything
+// that writes into the annotations document or moves the log is off.
 const trashedActions = headerActionsFor({ trashed: true }, tKey);
 if (trashedActions.filter((action) => action.disabled).map((action) => action.key).join(",") !== "archive,favorite,todo,delete") {
   throw new Error("a trashed session must refuse every write: " + JSON.stringify(trashedActions.filter((a) => a.disabled).map((a) => a.key)));
@@ -1550,7 +1517,7 @@ if (stripButtons.map((button) => button.props["data-action"]).join(",") !== "arc
 if (stripButtons.some((button) => !button.props.disabled)) throw new Error("a strip that has not read its state must not offer a write");
 
 // Every button is icon + word: the icon is a 16x16 inline svg stroked with
-// currentColor (so 删除 can paint it red), and the word lives in .se-hdrLabel,
+// currentColor (so delete can paint it red), and the word lives in .se-hdrLabel,
 // which the narrow-window media query hides.
 for (const button of stripButtons) {
   const key = button.props["data-action"];
@@ -1568,11 +1535,11 @@ for (const button of stripButtons) {
   if (textOf(labels[0]) !== button.props.title) {
     throw new Error(key + "'s label must read what its title says");
   }
-  // The tooltip stays the plain name, so hovering an armed 删除 still says 删除.
+  // The tooltip stays the plain name, so hovering an armed delete still says "delete".
   if (typeof button.props["aria-label"] !== "string") throw new Error(key + " must name itself for a screen reader");
 }
 
-// 删除 asks before it deletes: one click opens the plugin's dialog channel, and
+// Delete asks before it deletes: one click opens the plugin's dialog channel, and
 // nothing reaches the host until the question is answered "yes".
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const deleteButton = stripButtons.find((button) => button.props["data-action"] === "delete");
@@ -1597,7 +1564,7 @@ if (fetchCalls.length !== callsBefore) {
 }
 
 // The question is drawn by the plugin on its own dialog layer, with a solid red
-// confirm button — the same red the 删除 button and menu row carry.
+// confirm button — the same red the delete button and menu row carry.
 const question = render({ type: DialogHost, props: { dialog: pending, promptRef: null, onSettle: () => {} } });
 if (findAll(question, hasClass("dsh-modal-stub")).length !== 1) throw new Error("the question must be drawn by DSH's Modal");
 const confirmButtons = findAll(question, hasClass("act")).filter((button) =>
@@ -1606,13 +1573,13 @@ const confirmButtons = findAll(question, hasClass("act")).filter((button) =>
 if (confirmButtons.length !== 1) throw new Error("the confirm button must be the red danger-solid one");
 if (textOf(confirmButtons[0]) !== "hdrDelete") throw new Error("the confirm button must read 删除");
 
-// 取消 answers no and writes nothing.
+// Cancel answers no and writes nothing.
 dialogStore.settle(false);
 await flush();
 if (dialogStore.getSnapshot() !== null) throw new Error("answering must clear the dialog");
 if (fetchCalls.length !== callsBefore) throw new Error("取消 must not delete the session");
 
-// 删除 answers yes and the session goes to the trash.
+// Delete answers yes and the session goes to the trash.
 deleteButton.props.onClick();
 await flush();
 if (!dialogStore.getSnapshot()) throw new Error("删除 must ask again on every click");
@@ -1652,7 +1619,7 @@ if (!menuRows[0].props.className.includes("se-menuItem-sep")) {
 if (menuRows[1].props.className.includes("se-menuItem-sep")) {
   throw new Error("only the first entry of the group gets a separator");
 }
-// 删除 is destructive here too: same red, and the same question.
+// Delete is destructive here too: same red, and the same question.
 if (!String(menuRows[1].props.className).includes("se-menuItem-danger")) {
   throw new Error("the row menu's 删除 must carry the danger class");
 }
@@ -1679,9 +1646,10 @@ if (render({ type: SessionMenuItems, props: { t: tKey } }) !== null) {
 }
 console.log("row menu entries ok: reveal + delete");
 
-// 侧边栏 (issue #2): the frame the tree has before data arrives — heading, its
-// own search box, 新建工作区/新建文件夹/筛选会话/回到原生侧边栏, an honest empty line —
-// plus a Session row's status dot and the host menu trigger bound to it.
+// ── sidebar (issue #2) ─────────────────────────────────────────────────────
+// The frame the tree has before data arrives — heading, its own search box, the new
+// workspace / new folder / filter sessions / back-to-native-sidebar actions, an
+// honest empty line — plus a session row's status dot and the host menu trigger.
 const sidebarTree = render({ type: SidebarTree, props: {} });
 const sidebarClass = (name) => findAll(sidebarTree, (cls) => cls.split(" ").includes(name));
 if (sidebarClass("se-sbtree").length !== 1 || sidebarClass("se-sbtree-head").length !== 1) throw new Error("the tree must draw one .se-sbtree with a head");

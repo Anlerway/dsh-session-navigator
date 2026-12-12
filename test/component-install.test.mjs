@@ -1,13 +1,7 @@
 /**
- * Tests for POST /component/install — the two shapes of "get me a runtime".
- *
- *   node --test test/component-install.test.mjs
- *
- * A download names a mirror (or asks for the default one); borrowing names a
- * runtime another plugin already installed, which /component/scan found. Both
- * end in the same state machine, so the route is one door: it has to pass both
- * through unharmed, and it has to refuse everything else instead of quietly
- * starting a 150 MB download for a body it did not understand.
+ * POST /component/install — the two shapes of "get me a runtime": a download names
+ * a mirror (or the default one), borrowing names a runtime /component/scan found.
+ * Both end in the same state machine; anything else must be refused, not downloaded.
  */
 
 import test from "node:test";
@@ -69,7 +63,7 @@ test("borrowing passes the runtime path through to the manager", async () => {
 
 test("a key the route does not know is refused, not ignored", async () => {
   // A mirror override was never part of this contract: the list lives in
-  // src/component/layout.js. Sending one used to start the default download.
+  // src/component/layout.js, and sending one would start the default download.
   await rejects(install, { mirror: "http://127.0.0.1:9/electron/" }, /unknown install option: mirror/);
   await rejects(install, { source: "mirror", borrowed: "C:/x", extra: 1 }, /unknown install option: extra/);
 });

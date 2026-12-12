@@ -1,20 +1,12 @@
     // ── Detail pane ────────────────────────────────────────────────────────
-    // 列 vs 卡片: docked, the pane is a column whose width rides on
-    // --detail-width (the .rsz-detail handle writes it). Floating, the same
-    // pane is a card the user can move and resize, so the geometry is inline and
-    // the column basis does not apply.
+    // Column vs card: docked, the pane's width rides on --detail-width (the .rsz-detail handle writes it);
+    // floating, it is a card the user can move and resize, so the geometry is inline and the column basis does not
+    // apply.
     const paneStyle = { flexBasis: "var(--detail-width)", width: "var(--detail-width)" };
 
-    /**
-     * The note box.
-     *
-     * The text is edited locally and committed on blur, but it follows the
-     * host's value whenever that value changes. With `defaultValue` the box
-     * kept whatever had been typed even after the host reported a different
-     * note (an undo, another window, a save that failed and then a reload), so
-     * it could show text that was no longer the note — and blurring it wrote
-     * that stale text back over the newer one.
-     */
+    /** The note box. The text is edited locally and committed on blur, but it follows the host's value whenever
+     * that changes: with `defaultValue` the box kept what had been typed even after the host reported a different
+     * note (an undo, another window), so it showed text that was no longer the note and blurring wrote it back. */
     function NoteField({ sessionId, note, onSetNote }) {
       const [draft, setDraft] = useState(note ?? "");
       useEffect(() => {
@@ -32,20 +24,9 @@
       });
     }
 
-    /**
-     * Detail pane.
-     *
-     * Everything that names something is renamed from here: the title
-     * row carries an inline editor, and the same control renames a workspace or
-     * a folder when one of those is selected instead of a session.
-     *
-     * Tags are picked from the shared library rather than retyped, so the
-     * vocabulary stays small and one tag is never spelled two ways.
-     *
-     * A fork and a subagent both carry parentSession, but only a subagent is a
-     * child. The two relations therefore get separate rows: 子智能体 / 子会话 for
-     * a real delegation, 分叉自 / 分叉出去 for an independent copy.
-     */
+    /** Detail pane. Everything that names something is renamed from here: the title row's inline editor, which also
+     * renames a selected workspace or folder; tags are picked from the shared library so the vocabulary stays
+     * small; and a fork and a subagent (both carry parentSession, only one is a child) get separate relation rows. */
     function DetailPane({
       session,
       node,
@@ -89,10 +70,9 @@
       const [draft, setDraft] = useState("");
       const [tagOpen, setTagOpen] = useState(false);
       const [newTag, setNewTag] = useState("");
-      // Which generated tags the user ticked for 合并所选. `null` means "all of
-      // them", which is both the default and what a fresh record should offer;
-      // an explicit list survives re-renders so a half-made selection is not
-      // reset by a poll from the queue.
+      // Which generated tags the user ticked for "merge selected". `null` means "all of them" — the default, and
+      // what a fresh record should offer; an explicit list survives re-renders so a poll from the queue does not
+      // reset a half-made selection.
       const [pickedTags, setPickedTags] = useState(/** @type {string[]|null} */ (null));
       // Escape closes the editor and the blur that follows must not commit the
       // abandoned text; a ref survives the re-render that the keydown causes.
@@ -105,27 +85,21 @@
         setDraft("");
         setTagOpen(false);
         setNewTag("");
-        // A new record (regenerated fields) starts with everything ticked.
         setPickedTags(null);
       }, [targetId]);
 
-      // AI 字段: the record lives on the summaries store, shared with
-      // the footer and 设置, so a run started from the context menu shows up
-      // here while it is still being generated. Read above the empty-state
-      // return below: a hook that only ran once something was selected made the
-      // hook count differ between renders, which React refuses to render.
+      // AI fields: the record lives on the summaries store, shared with the footer and the settings page, so a run
+      // started from the context menu shows up here while it is still generating. Read above the empty-state return
+      // below: a hook that only ran once something was selected made the hook count differ between renders.
       const aiSummary = useSummaries();
 
-      // A container is a workspace or a folder, and the two are told apart by
-      // `node.type` alone. Reading anything else (an icon, a fixed flag) made a
-      // workspace show up as 文件夹 in the detail pane.
+      // A container is a workspace or a folder, told apart by `node.type` alone. Reading anything else (an icon, a
+      // fixed flag) made a workspace show up as a folder.
       const nodeKind = !node ? null : node.type === "workspace" ? "workspace" : "folder";
       const kind = session ? "session" : nodeKind;
       const label = session ? session.displayTitle ?? session.id : nodeLabel(node, tree, sessionOf) || "";
-      // Fixed views (root, trash, the built-in containers) are not ours to
-      // rename, so they get no editor at all rather than a failing round trip.
-      // A workspace renames like any other node, 默认工作区 included. A shortcut
-      // shows its target's name, so that is not the user's to give either.
+      // Fixed views (root, bin, the built-in containers) are not ours to rename, so they get no editor at all rather
+      // than a failing round trip. A workspace renames like any other node; a shortcut shows its target's name.
       const canRename = session
         ? true
         : Boolean(node && !node.fixed && node.kind !== "shortcut");
@@ -161,8 +135,8 @@
         setNewTag("");
       };
 
-      // 列 or 卡片: one set of classes and one style for both shapes, so the
-      // empty state and the filled pane never disagree about which one they are.
+      // Column or card: one set of classes and one style for both shapes, so the empty state and the filled pane
+      // never disagree about which one they are.
       const rootClass = "pane-detail" + (floating ? " det-float" : "");
       const rootStyle = floating ? cardStyle ?? {} : paneStyle;
       const grip = floating
@@ -193,8 +167,8 @@
       const summaryModel = summaryEntry?.model?.model || "";
       const summaryTokens =
         (summaryEntry?.tokens?.inputTokens ?? 0) + (summaryEntry?.tokens?.outputTokens ?? 0);
-      // 合并所选 defaults to every generated tag: a click on 合并 should do the
-      // obvious thing, and unticking is how the user says "not that one".
+      // "Merge selected" defaults to every generated tag: a click on merge does the obvious thing, and unticking is
+      // how the user says "not that one".
       const aiTags = summaryEntry?.tags ?? EMPTY_LIST;
       const aiPicked = pickedTags === null ? aiTags : aiTags.filter((tag) => pickedTags.includes(tag));
       const toggleTag = (tag) => {
@@ -308,9 +282,8 @@
         kv(T("创建"), formatWhen(session.createdAt, now) || "—"),
         kv(T("状态"), status.text),
         kv(T("轮次"), formatCount(stats.turns ?? 0)),
-        // 路径 is the session's working directory, and the row itself is the
-        // shortest way to get there: the same reveal the row menu offers, on the
-        // text the user is already reading.
+        // The path is the session's working directory and the row itself is the shortest way there: the same reveal
+        // the row menu offers, on the text the user is already reading.
         kv(
           T("路径"),
           session.cwd
@@ -507,14 +480,12 @@
       const sessionActions = !session ? null : h(
         "div",
         { className: "det-actions" },
-        // 打开 hands the session to DSH's own navigation: the plugin is a
-        // browser over the real store, never a second chat surface.
+        // Open hands the session to DSH's own navigation: the plugin is a browser over the real store, never a second
+        // chat surface.
         h(Btn, { className: "act primary", icon: "external", disabled: session.trashed, onClick: () => onOpenSession?.(session.id) }, T("打开")),
-        // 复制文件路径 puts the session's own log path on the clipboard. This
-        // replaced 跳转至文件位置: an OS window can only open where the host
-        // is, and a path can be pasted anywhere — an editor, a terminal, or a
-        // file dialog on another machine. The host resolves it, because a
-        // trashed session's log lives under a name only the index knows.
+        // Copy file path puts the session's own log path on the clipboard, replacing reveal-in-file-manager: an OS
+        // window can only open where the host is, while a path pastes into an editor, a terminal or a dialog on
+        // another machine. The host resolves it — a trashed session's log lives under a name only the index knows.
         h(Btn, {
           className: "act",
           icon: "copy",
@@ -531,16 +502,16 @@
         }, T("复制 id")),
         h(Btn, { className: "act" + (session.favorite ? " on" : ""), icon: "star", onClick: () => onToggleFlag("favorite") }, session.favorite ? T("取消收藏") : T("收藏")),
         h(Btn, { className: "act" + (session.todo ? " on" : ""), icon: "todo", onClick: () => onToggleFlag("todo") }, session.todo ? T("取消待办") : T("待办")),
-        // 导出 reads the session's own log on the host and streams back a file:
-        // the panel never reconstructs the conversation itself.
+        // Export reads the session's own log on the host and streams back a file: the panel never reconstructs the
+        // conversation itself.
         session.trashed
           ? null
           : h(Btn, { className: "act", icon: "download", onClick: () => onExport?.(session.id, "md") }, T("导出 Markdown")),
         session.trashed
           ? null
           : h(Btn, { className: "act", icon: "download", onClick: () => onExport?.(session.id, "jsonl") }, T("导出 JSONL")),
-        // A trashed session has left DSH's own store, so the native operations
-        // do not apply to it any more; only 还原 and 永久删除 make sense.
+        // A trashed session has left DSH's own store, so the native operations no longer apply; only restore and
+        // delete-forever make sense.
         session.trashed ? null : h(Btn, { className: "act", icon: "branch", onClick: onFork }, T("分叉")),
         session.trashed
           ? h(Btn, { className: "act", icon: "restore", onClick: () => onRestore?.(session.id) }, T("还原"))
@@ -554,8 +525,8 @@
       const nodeActions = h(
         "div",
         { className: "det-actions" },
-        // A node has nothing for DSH to open; 打开 means "go into it", which is
-        // the only meaningful interpretation for a folder or a workspace.
+        // A node has nothing for DSH to open; "open" means go into it, the only meaningful reading for a folder or
+        // a workspace.
         h(Btn, { className: "act primary", icon: "external", onClick: () => onEnterNode?.(node?.id) }, T("打开")),
         h(Btn, {
           className: "act",
@@ -565,11 +536,9 @@
             onHint(T("已复制编号"));
           },
         }, T("复制编号")),
-        // 复制目录地址: the workspace's directory on the clipboard, so it can be
-        // pasted anywhere — an editor, a terminal, a dialog on another machine.
-        // Same reason the session panel copies instead of opening. The label
-        // says 目录, not 文件夹: a workspace is a registered directory, and the
-        // detail pane must never call it a folder (render-smoke asserts it).
+        // Copy directory address: the workspace's directory on the clipboard so it pastes anywhere, the same reason
+        // the session panel copies instead of opening. The label says directory, not folder — a workspace is a
+        // registered directory and the pane must never call it a folder (render-smoke asserts it).
         node?.type === "workspace"
           ? h(Btn, {
               className: "act",
@@ -578,7 +547,7 @@
               onClick: () => onCopyNodePath?.(node.workspaceId ?? node.id),
             }, T("复制目录地址"))
           : null,
-        // 跳转至文件位置: DSH verifies the path and opens the OS file manager.
+        // Reveal in file manager: DSH verifies the path and opens the OS file manager.
         node?.type === "workspace"
           ? h(Btn, {
               className: "act",
@@ -614,10 +583,9 @@
                   }),
                 ),
               ),
-              // 字段 sits right under 备注 because both answer "what happened in
-              // this session" in words: 备注 is what I wrote, this is what a
-              // model read back off the log. Nothing here is applied on its own
-              // — 用这个标题 is DSH's own rename event, so it stays a click.
+              // Fields sit right under the note because both answer "what happened in this session" in words: the
+              // note is what I wrote, this is what a model read back off the log. Nothing here applies on its own —
+              // "use this title" is DSH's own rename event, so it stays a click.
               h(
                 "div",
                 { className: "det-sec" },
@@ -718,10 +686,8 @@
                           { className: "ai-sum-meta" },
                           T("由 {0} 生成 · {1}", [summaryModel || T("模型"), formatWhen(summaryEntry.at, now)]),
                         ),
-                        // What this one cost, in the same compact form as Token
-                        // 用量 above: the running total lives in settings, but a
-                        // number next to the text is what makes the total
-                        // believable.
+                        // What this one cost, in the same compact form as the token usage above: the running total
+                        // lives in settings, but a number next to the text is what makes the total believable.
                         summaryTokens > 0
                           ? h("div", { className: "ai-sum-meta" }, T("这次用了 {0} token（输入 {1} · 输出 {2}）", [
                               formatCompact(summaryTokens),
@@ -827,30 +793,14 @@
       );
     }
 
-    /**
-     * The filter that filters nothing.
-     *
-     * Three places need it — 重置, 取消筛选, and the status bar's "点击清除" — and
-     * every one of them must hand React a *new* object, so this is the shape to
-     * copy, never a value to share.
-     */
-    /**
-     * 搜索范围: which session fields the search box reads.
-     *
-     * The three metadata fields are always searched; 会话内容 is a fourth scope,
-     * off by default, because answering it means reading the session logs, and a
-     * box that starts a multi-second index build on a stray keystroke is a box
-     * people stop typing into.
-     *
-     * `place` is the other half of the same question — not *what* the
-     * box reads but *where* it looks. The default is 所有位置: a search box that
-     * quietly answered "not here" because the user happened to stand in an
-     * empty folder is a search box that lies. 当前目录 is the narrowing, and it
-     * narrows the rows (see searchBaseSessions) and the folder list together.
-     */
+    /** The filter that filters nothing. Three places need it — reset, clear, and the status bar's "click to clear" —
+     * and every one must hand React a *new* object, so this is a shape to copy, never a value to share. */
+    /** Search scope: what the box reads and where. Metadata fields are always searched; session content is a fourth,
+     * off by default, since answering it reads the logs, and a box that starts an index build on a stray keystroke is
+     * a box people stop typing into. `place` narrows instead: every location by default, or the current folder. */
     const DEFAULT_SEARCH_SCOPES = { place: "all", name: true, tags: true, note: true, content: false };
 
-    /** A persisted 搜索范围, with every field defaulted and coerced to boolean. */
+    /** A persisted search scope, every field defaulted and coerced to boolean. */
     function normalizeSearchScopes(raw) {
       const source = raw && typeof raw === "object" ? raw : {};
       return {
@@ -862,28 +812,15 @@
       };
     }
 
-    /** Stable empty hit map, so clearing 会话内容 hits does not allocate a new one. */
+    /** Stable empty hit map, so clearing content hits does not allocate a new one. */
     const EMPTY_HITS = Object.freeze({});
 
-    /**
-     * Does `session` match `needle` under the chosen 搜索范围?
-     *
-     * 会话名 carries everything that names the session — both titles, the
-     * workspace, the cwd and the id — because those are the strings a person
-     * types when they are looking for a row they have already seen. 会话内容 is
-     * the one field this function cannot test: the panel holds no session text,
-     * so the host index answers it and the hits arrive in `contentHits`.
-     *
-     * @param {object} session
-     * @param {string} needle lowercased, non-empty
-     * @param {{ name: boolean, tags: boolean, note: boolean, content: boolean }} scopes
-     * @param {Record<string, { id: string, count: number, snippet: string }> | null | undefined} contentHits
-     * @returns {boolean}
-     */
+    /** Does `session` match `needle` under the chosen scope? The name field carries both titles, the workspace, the
+     * cwd and the id; content is untestable here — the panel holds no session text, so the host index answers it.
+     * @param {object} session @param {string} needle lowercased, non-empty @param {{ name: boolean, tags: boolean, note: boolean, content: boolean }} scopes @param {Record<string, { id: string, count: number, snippet: string }> | null | undefined} contentHits @returns {boolean} */
     function sessionMatchesQuery(session, needle, scopes, contentHits) {
       if (!needle) return true;
-      // A caller that passes no scopes means the default ones: the box searched
-      // 会话名 / 标签 / 备注 before 搜索范围 existed, and it still does.
+      // No scopes means the defaults: the box searched name / tags / note before a scope existed, and it still does.
       const scope = scopes ?? DEFAULT_SEARCH_SCOPES;
       const hit = (value) => typeof value === "string" && value.toLowerCase().includes(needle);
       if (scope.name) {
@@ -905,24 +842,9 @@
 
     const EMPTY_FILTER = { scope: "scope", favorite: "all", archived: "all", todo: "all", tags: [] };
 
-    /**
-     * 筛选 dialog.
-     *
-     * A filter is a *view*: it narrows what the current scope lists and never
-     * moves, hides or rewrites a session. That is why it can be cleared with one
-     * click and why the bin ignores it — a bin you cannot see into is a bin you
-     * cannot empty.
-     *
-     * The two ways out are deliberately different: 重置 empties the form (and
-     * still needs 应用筛选, so a half-built filter is not thrown away by a stray
-     * click), while 取消筛选 drops the filter that is actually in effect and
-     * closes the dialog. The second only exists when there is one — a button that
-     * does nothing is worse than no button.
-     *
-     * Tags intersect (every chosen tag must be present); the three selects are
-     * tri-state (all / yes / no) so "未收藏" is expressible without a separate
-     * control.
-     */
+    /** Filter dialog. A filter is a *view*: it narrows what the current scope lists and never moves, hides or
+     * rewrites a session, which is why one click clears it and the bin ignores it — a bin you cannot see into is a
+     * bin you cannot empty. Reset empties the form and still needs apply; clear drops what is in effect and closes. */
     function FilterDialog({ open, value, library, active, onApply, onClear, onClose }) {
       const [draft, setDraft] = useState(value);
       useEffect(() => {
@@ -1014,24 +936,9 @@
       );
     }
 
-    /**
-     * 搜索范围 dialog.
-     *
-     * The search box lives in a 40px navbar beside the address bar, so the four
-     * fields it can read are behind one funnel button rather than four chips
-     * competing with the breadcrumbs. Nothing here takes effect before 应用, for
-     * the same reason the 筛选 dialog works that way: a half-built range should
-     * not silently change what the box already finds.
-     *
-     * 至少选择一项 is enforced rather than explained away: a search that reads no
-     * field cannot match anything, and an empty list would read as a bug.
-     *
-     * 搜索位置 sits above the field list because it is the outer
-     * question: *where* before *what*. 搜索索引设置 in the footer is the other
-     * half of the same conversation — 会话内容 is the only field that costs a
-     * build, so the place to manage that build belongs next to the switch that
-     * turns it on, not three clicks away in the settings page.
-     */
+    /** Search scope dialog. The box lives in a 40px navbar beside the address bar, so the four fields it can read
+     * sit behind one funnel button rather than four chips competing with the breadcrumbs. Nothing takes effect
+     * before apply, as with the filter dialog, and "at least one field" is enforced rather than explained away. */
     function SearchScopeDialog({ open, value, onApply, onClose, onManage }) {
       const [draft, setDraft] = useState(value);
       useEffect(() => {
@@ -1147,15 +1054,9 @@
       );
     }
 
-    /**
-     * One tri-state filter row, as a segmented button group.
-     *
-     * It was a `<select>`: a native dropdown inside a modal that is itself
-     * floating over the app reads as a second, unrelated window, and its
-     * options were invisible until opened. Three short labels fit inline, and a
-     * segmented control shows the current choice at a glance — which is the
-     * whole job of a filter panel.
-     */
+    /** One tri-state filter row, as a segmented button group. It was a `<select>`, and a native dropdown inside a
+     * modal floating over the app reads as a second, unrelated window whose options are invisible until opened;
+     * three short labels fit inline and a segmented control shows the current choice at a glance. */
     function selectRow(label, value, options, onChange) {
       return h(
         "div",
@@ -1182,14 +1083,9 @@
       );
     }
 
-    /**
-     * A small command menu anchored to a button.
-     *
-     * The prototype has a full context-menu component; the panel only needs one
-     * menu (更多), so this is the smallest thing that behaves: it opens next to
-     * the button, closes on outside click, Escape or after running an item, and
-     * never leaves a listener behind.
-     */
+    /** A small command menu anchored to a button. The prototype has a full context-menu component; the panel needs
+     * one menu (the "more" one), so this is the smallest thing that behaves: it opens next to the button, closes on
+     * outside click, Escape or after running an item, and never leaves a listener behind. */
     function CommandMenu({ anchor, items, onClose }) {
       const ref = useRef(null);
       useEffect(() => {
@@ -1215,21 +1111,17 @@
       // otherwise the menu hangs below the button that opened it.
       const top = Number.isFinite(anchor.top) ? anchor.top : (anchor.bottom ?? 0) + 4;
       const left = Math.max(6, Math.min(anchor.left ?? 0, (window.innerWidth || 1280) - 216));
-      // 发送到 opens its flyout to the right (left:100%). A menu pinned against
-      // the right edge would push that flyout off-screen, so the menu flips its
-      // flyouts to the left instead (data-flip, matched in the stylesheet).
+      // The "send to" flyout opens to the right (left:100%), so a menu pinned against the right edge would push it
+      // off-screen; the menu flips its flyouts to the left instead (data-flip, matched in the stylesheet).
       const flip = left + 200 + 190 > (window.innerWidth || 1280) - 8;
       const style = {
         left,
         top: Math.max(6, Math.min(top, (window.innerHeight || 800) - 40 - items.length * 31)),
       };
-      // Rendered where it is mounted (inside the shell), not portaled: the
-      // popover needs the shell's --sm-* token scope to pick up the theme, and
-      // `position: fixed` already lifts it out of the shell's own layout.
-      // 发送到: an item may carry `sub`, an array of items of the same shape.
-      // Those render as a hover flyout to the right (see .mi.has-sub in the
-      // stylesheet). The parent row is a label, not a command — it has no run()
-      // and its click deliberately does nothing, so hover is the only way in.
+      // Rendered where it is mounted (inside the shell), not portaled: the popover needs the shell's --sm-* token
+      // scope to pick up the theme, and `position: fixed` already lifts it out of the shell's own layout. An item may
+      // carry `sub`, an array of items of the same shape, rendered as a hover flyout (.mi.has-sub); the parent row is
+      // a label, not a command — it has no run() and its click deliberately does nothing, so hover is the only way in.
       const renderMenuItem = (item, key) => {
         if (item.sep) return h("div", { key, className: "misep" });
         const hasSub = Array.isArray(item.sub) && item.sub.length > 0;
@@ -1283,4 +1175,3 @@
         items.map((item, index) => renderMenuItem(item, "mi-" + index)),
       );
     }
-

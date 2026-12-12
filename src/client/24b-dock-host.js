@@ -1,32 +1,8 @@
-    // ── 右侧栏 (the docked host) ────────────────────────────────────────────
-    /**
-     * 默认打开方式 的第三个答案: a tab in DSH's own right sidebar.
-     *
-     * The panel used to have two mounts, and both are viewport-wide — a fixed
-     * overlay over the conversation, or a whole OS window. DSH ships a third
-     * place: `ctx.sidebarRight`'s column, which stands *beside* the conversation
-     * and is where a file tree belongs. Its tab API is public (ui-sidebar-right
-     * + ui-dockkit), so this is not a private contract kept alive by selector
-     * matching: we register a tab type, the host draws us in a pane, and closing
-     * that pane is `tab.actions.close()`.
-     *
-     * Two properties of the host shape matter here, and both are read from the
-     * source rather than guessed:
-     *
-     *   - a tab body is handed `useTabInfo` as a prop; the hook answers the live
-     *     record, and `tab.actions.close()` is how a body closes itself. The body
-     *     is not given a tab id, so "close me" has to come from the hook.
-     *   - the column is per-Session: a tab belongs to the Session on screen.
-     *     Launching with no Session on screen therefore fails, and the launch
-     *     path falls back to 浮窗 with a sentence instead of nothing.
-     *
-     * A host from before this API (0.2.x) has neither service. Nothing here is
-     * allowed to throw in that case: the services are looked up through
-     * `serviceOf`, and an absent one makes 右侧栏 unavailable, not broken.
-     */
+    // ── right sidebar (the docked host) ────────────────────────────────────
+    /** The third mount: a tab in DSH's own right sidebar (`sidebarRightTabs` + `sidebarRight`, public API). The column belongs to a Session, so with none on screen the launch falls back to the floating window; an older DSH lacking both services makes the dock unavailable instead of throwing. */
     const DOCK_TYPE_ID = "dsh-session-navigator";
     const DOCK_KIND = "session-navigator";
-    /** The attribute a companion plugin can look for (and 挂载容器 uses). */
+    /** The attribute a companion plugin can look for (and the mount container uses). */
     const DOCK_ATTR = "data-dock";
 
     /** @type {{ right: any, tabs: any, offType: (() => void) | null, offBody: (() => void) | null } | null} */
@@ -34,13 +10,7 @@
     /** The live tab's own close, published by DockBody while it is mounted. */
     let dockCloseRequest = null;
 
-    /**
-     * Whether a docked panel is on screen right now.
-     *
-     * A store rather than a flag: the overlay that must stand down lives in
-     * another component's render, and a plain variable changed here would never
-     * reach it. Writes happen exactly twice per tab (mount and unmount).
-     */
+    /** Whether a docked panel is on screen; a store, not a flag, because the overlay that must stand down lives in another component's render. */
     const dockOnScreenStore = (() => {
       let onScreen = false;
       const listeners = new Set();
@@ -58,18 +28,11 @@
       };
     })();
 
-    /** Whether the overlay should give way to a docked panel. */
     function dockMounted() {
       return dockOnScreenStore.getSnapshot();
     }
 
-    /**
-     * A container a companion plugin handed us (`mountPanel`).
-     *
-     * Same shape as panelStore, and for the same reason: the portal has to be
-     * drawn from a React tree that outlives the call, so the request lives
-     * outside React and the mounted host subscribes to it.
-     */
+    /** The container a companion plugin handed us (`mountPanel`): the portal has to be drawn from a React tree that outlives the call, so the request lives outside React. */
     const dockTargetStore = (() => {
       /** @type {any} */
       let target = null;
@@ -88,19 +51,7 @@
       };
     })();
 
-    /**
-     * Ask the host for a dock seat.
-     *
-     * Both services come through `serviceOf`, which answers null instead of
-     * throwing when a service is declared but not activated (an older DSH, or a
-     * build without the right sidebar at all). The two methods are read through
-     * `serviceProperty`: on DSH 0.3.0 an undeclared service arrives as a guard
-     * whose property read throws 「cannot get property "…" without inject」, and a
-     * `typeof tabs.register` here would take `apply()` down with it. Anything
-     * else is a host without the tab API, and the answer to that is the same null.
-     *
-     * @returns {typeof dockSeat}
-     */
+    /** Ask the host for a dock seat; services are read through `serviceOf`/`serviceProperty`, which answer null rather than throw when one is not activated — on DSH 0.3.0 a plain property read throws "without inject". @returns {typeof dockSeat} */
     function buildDockSeat(ctx) {
       if (dockSeat) return dockSeat;
       if (!ctx) return null;
@@ -114,10 +65,7 @@
         const offType = registerTab.call(tabs, {
           id: DOCK_TYPE_ID,
           kind: DOCK_KIND,
-          // A visited body stays mounted through hiding and Session changes:
-          // the panel holds its own scroll, selection and navigation, and a
-          // remount would throw all three away every time the user switches
-          // conversation.
+          // keepMounted: hiding and Session switches must not remount — the panel owns its scroll, selection and navigation.
           keepMounted: true,
           title: () => T("会话浏览器"),
         });
@@ -128,21 +76,12 @@
         dockSeat = { right, tabs, openTab, offType, offBody };
         return dockSeat;
       } catch {
-        // A host that answers the shape but refuses the registration is treated
-        // exactly like a host without the API.
+        // A refused registration is treated like a host without the API.
         return null;
       }
     }
 
-    /**
-     * Build the seat, and ask for the service if it has not arrived yet.
-     *
-     * `apply` runs before every service this plugin does not inject is certain
-     * to exist, and the right sidebar is one of those. `ctx.inject` answers the
-     * moment it is there; a launch between the two simply retries.
-     *
-     * @returns {typeof dockSeat}
-     */
+    /** Build the seat, waiting through `ctx.inject` when the service has not arrived — `apply` runs before non-injected services are certain to exist. @returns {typeof dockSeat} */
     function ensureDockSeat() {
       const seat = buildDockSeat(hostCtx);
       if (seat || !hostCtx) return seat;
@@ -156,15 +95,7 @@
       return dockSeat;
     }
 
-    /**
-     * Register the tab type at apply time.
-     *
-     * A page whose layout already holds a docked tab draws that body before any
-     * press, so the type has to exist at mount, not at launch. When the host's
-     * services are not up yet the same `ctx.inject` request runs, once.
-     *
-     * @param {any} ctx the plugin context
-     */
+    /** Register the tab type at apply time: a layout that already holds a docked tab draws that body before any press. @param {any} ctx the plugin context */
     function installDockHost(ctx) {
       if (buildDockSeat(ctx)) {
         ctx.effect?.(() => () => disposeDockSeat(), "session-navigator: dock tab");
@@ -175,13 +106,11 @@
           if (!dockSeat) buildDockSeat(ctx);
         });
       } catch {
-        /* an older host: 右侧栏 stays unavailable, and the launch says so */
+        /* an older host: the right sidebar stays unavailable, and the launch says so */
       }
     }
 
-    /**
-     * Release the tab registration (plugin unload, or a host that withdrew it).
-     */
+    /** Release the tab registration (plugin unload, or a host that withdrew it). */
     function disposeDockSeat() {
       const seat = dockSeat;
       dockSeat = null;
@@ -195,28 +124,14 @@
       }
     }
 
-    /**
-     * Whether this DSH can host the docked panel at all.
-     *
-     * The settings page asks before offering the chip: a build without the
-     * right sidebar must not present 右侧栏 as a choice it would silently
-     * downgrade at launch. Looked up live — a service can arrive after the page
-     * was first drawn.
-     *
-     * @returns {boolean}
-     */
+    /** Asked by the settings page before offering the chip: a build without the right sidebar must not list it as a choice it would silently downgrade. @returns {boolean} */
     function dockAvailable() {
       return Boolean(
         serviceOf("sidebarRightTabs") && serviceOf("sidebarRight"),
       );
     }
 
-    /**
-     * Open (or reveal) the docked tab.
-     *
-     * @returns {boolean} whether the tab was opened — false means the caller
-     *   should fall back to 浮窗, with `launchHint` already saying why.
-     */
+    /** Open (or reveal) the docked tab; false means the caller falls back to the floating window, with `launchHint` already saying why. @returns {boolean} whether the tab was opened */
     function openDockSurface() {
       if (windowHost()) return false;
       const seat = ensureDockSeat();
@@ -228,8 +143,7 @@
         // One tab per kind in each pane: a second press reveals the same one.
         seat.openTab.call(seat.right, DOCK_KIND);
       } catch (error) {
-        // No Session on screen is the ordinary refusal: the column belongs to a
-        // conversation, so there is nothing to dock beside yet.
+        // No Session on screen is the ordinary refusal: the column belongs to a conversation.
         launchHint = T("右侧栏打不开，已改用浮窗：") + String(error?.message ?? error ?? T("未知原因"));
         return false;
       }
@@ -237,11 +151,7 @@
       return true;
     }
 
-    /**
-     * Close the docked tab, if one is on screen.
-     *
-     * @returns {boolean} whether a tab was closed
-     */
+    /** Close the docked tab, if one is on screen. @returns {boolean} whether a tab was closed */
     function closeDockSurface() {
       if (typeof dockCloseRequest !== "function") return false;
       const close = dockCloseRequest;
@@ -253,34 +163,15 @@
       }
     }
 
-    /**
-     * One close, wherever the panel is mounted.
-     *
-     * Every close gesture — the window chrome's ×, Escape, the scrim — means the
-     * same thing; what differs is what "closed" costs. 右侧栏 closes the tab,
-     * because a panel that merely stops drawing would leave an empty column
-     * where the user just dismissed something.
-     *
-     * @param {string} reason why the panel closed (see panelStore)
-     */
+    /** Every close gesture ends here; the dock has to close its tab — merely stopping the draw would leave an empty column where the user just dismissed something. @param {string} reason why the panel closed (see panelStore) */
     function requestPanelClose(reason) {
       if (openMode.mode === "docked") closeDockSurface();
       panelStore.set(false, reason);
     }
 
-    /**
-     * A tab body: the whole explorer inside a pane DSH owns.
-     *
-     * The body is mounted once and kept (see `keepMounted`), so the two effects
-     * here are about the tab's lifetime, not about rendering: publish this tab's
-     * close for the chrome, and tell the overlay to stand down while a panel is
-     * on screen somewhere else.
-     *
-     * @param {any} props slot props, carrying `useTabInfo`
-     */
+    /** A tab body: the whole explorer inside a pane DSH owns; it mounts once (see `keepMounted`), so the two effects are about the tab's lifetime, not rendering. @param {any} props slot props, carrying `useTabInfo` */
     function DockBody(props) {
-      // Hooks cannot be conditional, so a body registered without the hook gets
-      // a stand-in that answers null instead of a different call order.
+      // Hooks cannot be conditional: without `useTabInfo` a stand-in answers null instead of changing the call order.
       const readInfo = typeof props?.useTabInfo === "function" ? props.useTabInfo : null;
       const info = readInfo ? readInfo() : null;
       const actions = info?.tab?.actions ?? null;
@@ -296,8 +187,7 @@
           : null;
         dockCloseRequest = close;
         dockOnScreenStore.set(true);
-        // The panel is open, it is just parked elsewhere: every surface that
-        // asks panelStore (the bridge, the keymap, the footer) must agree.
+        // The panel is open, just parked elsewhere: every surface that asks panelStore (bridge, keymap, footer) must agree.
         panelStore.set(true, "dock");
         return () => {
           if (dockCloseRequest === close) dockCloseRequest = null;
@@ -308,23 +198,12 @@
       return h(
         "div",
         { className: "se-dock", [DOCK_ATTR]: DOCK_TYPE_ID },
-        // Same boundary as the overlay: a host shape we did not anticipate must
-        // not take DSH's own right sidebar down with it.
+        // Same boundary as the overlay: a host shape we did not anticipate must not take DSH's own right sidebar down.
         h(PanelBoundary, null, h(Panel, { t: props?.t, host: "dock" })),
       );
     }
 
-    /**
-     * Draw the explorer into a container a companion plugin owns.
-     *
-     * This is the third-party contract: `mountPanel(el)` fills the element and
-     * returns a handle; the panel inside behaves like the docked one (no scrim,
-     * no fixed frame, 100% of the container). The portal comes from the footer's
-     * own tree, so the host never has to find a React root of its own.
-     *
-     * @param {Element} container an element to fill
-     * @returns {{ unmount: () => void }}
-     */
+    /** Third-party contract: `mountPanel(el)` fills the element and returns a handle; the panel inside behaves like the docked one (no scrim, no fixed frame, 100% of the container). @param {Element} container an element to fill @returns {{ unmount: () => void }} */
     function mountPanel(container) {
       if (!container || typeof container.appendChild !== "function") {
         throw new TypeError("mountPanel(container): container must be a DOM element");
@@ -337,20 +216,12 @@
       };
     }
 
-    /**
-     * Stop filling a container (the handle's own `unmount` is the usual way).
-     *
-     * @param {Element} [container] the element passed to `mountPanel`
-     */
+    /** Stop filling a container (the handle's own `unmount` is the usual way). @param {Element} [container] the element passed to `mountPanel` */
     function unmountPanel(container) {
       if (!container || dockTargetStore.getSnapshot() === container) dockTargetStore.set(null);
     }
 
-    /**
-     * The `mountPanel` target, drawn from the footer's tree.
-     *
-     * @param {any} props `t`, from the footer entry
-     */
+    /** Draw the `mountPanel` target from the footer's tree. @param {any} props `t`, from the footer entry */
     function DockPortal(props) {
       const target = useSyncExternalStore(dockTargetStore.subscribe, dockTargetStore.getSnapshot, dockTargetStore.getSnapshot);
       if (!target) return null;

@@ -1,13 +1,7 @@
 /**
- * Tests for the data-directory migration.
- *
- *   node --test test/datadir.test.mjs
- *
- * Migration is the one operation that can lose every folder, tag and trashed
- * session at once, so these tests are written against real directories: the
- * interesting properties (a byte-complete copy, a rollback that leaves the old
- * directory untouched, a pointer file the next boot follows) are properties of
- * the filesystem, not of the code around it.
+ * The data-directory migration, tested against real directories: a byte-complete
+ * copy, a rollback that leaves the old directory untouched, and the pointer file
+ * the next boot follows. This migration can lose every folder at once.
  */
 
 import test from "node:test";
@@ -28,12 +22,9 @@ import {
 } from "../src/paths.js";
 import { openDocuments } from "../src/store/documents.js";
 
-/**
- * A minimal host api: a data directory, its documents, and the `reopen` hook the
+/** A minimal host api: a data directory, its documents, and the `reopen` hook the
  * migration calls when it switches location.
- *
- * @param {string} dir
- */
+ * @param {string} dir */
 async function host(dir) {
   ensureDataDir(dir);
   const paths = dataPaths(dir);
@@ -162,10 +153,9 @@ test("migrate moves every sidecar and records the new location", async () => {
 });
 
 test("a request cannot talk the plan out of a move", async () => {
-  // move vs copy follows the volumes, not a request field: only a migration that
-  // stays on one volume may delete the source. The copy branch is reachable only
-  // from a cross-volume plan, which a single-volume sandbox cannot build, so this
-  // pins the half that can happen here: the body is ignored.
+  // move vs copy follows the volumes, not a request field: only a one-volume
+  // migration may delete the source. The copy branch needs a cross-volume plan,
+  // which a single-volume sandbox cannot build, so the body is ignored here.
   const box = await sandbox();
   try {
     const current = join(box.root, "current");

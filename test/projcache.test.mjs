@@ -1,15 +1,7 @@
 /**
- * Tests for the projection-cache read, including the reuse key.
- *
- *   node --test test/projcache.test.mjs
- *
- * The listing reads one small JSON file per session on every request, and on a
- * large home that was measured at 140ms — nearly all of it re-reading and
- * re-projecting bytes that had not changed. The reuse is keyed on size + mtime,
- * so what has to be pinned here is exactly that: an untouched file is not read
- * again, and *any* change to it is noticed. "Noticed" is tested the hard way, by
- * making the second write the same length and putting the old mtime back: only a
- * reader that trusts the key would still answer with the first title.
+ * Tests for the projection-cache read and its size + mtime reuse key: an untouched file must
+ * not be read again, and *any* change must be noticed — the same-length, restored-mtime
+ * second write below only passes for a reader that trusts the key.
  */
 
 import test from "node:test";
@@ -25,7 +17,6 @@ import {
   readProjcacheFile,
 } from "../src/sources/projcache.js";
 
-/** @returns {Promise<string>} */
 async function tempDir() {
   return await mkdtemp(join(tmpdir(), "se-projcache-"));
 }
@@ -33,15 +24,7 @@ async function tempDir() {
 /** A fixed stamp, so a restored mtime is byte-identical rather than "close". */
 const STAMP = new Date(1_700_000_000_000);
 
-/**
- * Write one cache file whose projected title is `title`.
- *
- * @param {string} path
- * @param {string} title
- * @param {Date} [stamp] mtime to put on the file, `STAMP` unless a test is
- *   pretending time has passed
- * @returns {Promise<number>} bytes written
- */
+/** Write one cache file whose projected title is `title`, stamped `STAMP`; returns the bytes written. */
 async function writeRecord(path, title, stamp = STAMP) {
   const text = JSON.stringify({
     version: PROJCACHE_VERSION,
@@ -92,8 +75,8 @@ test("a rewritten file is read again", async () => {
     const file = join(dir, "s-1.json");
     await writeRecord(file, "first");
     assert.equal((await readProjcache(dir)).get("s-1").facts.title, "first");
-    // "first" and "other" are the same length: only the mtime can betray the
-    // rewrite, and DSH bumps it on every write.
+    // "first" and "other" are the same length: only the mtime can betray the rewrite,
+    // and DSH bumps it on every write.
     const size = await writeRecord(file, "other", new Date(1_700_000_100_000));
     const info = await stat(file);
     assert.equal(info.size, size);
@@ -111,12 +94,11 @@ test("an unchanged file is served from memory, not read again", async () => {
     const size = await writeRecord(file, "first");
     assert.equal((await readProjcache(dir)).get("s-1").facts.title, "first");
     await writeRecord(file, "other");
-    // Same length and same mtime as the version already in memory: a reader that
-    // stats first sees nothing to do, which is the whole point of the cache.
+    // Same length and same mtime as the version already in memory, so a reader that stats
+    // first sees nothing to do — the whole point of the cache — while the file itself really
+    // did change, so the next process (or the next clear) reads "other".
     assert.equal((await stat(file)).size, size);
     assert.equal((await readProjcache(dir)).get("s-1").facts.title, "first");
-    // …while the file itself really did change, so the next process (or the next
-    // clear) reads "other".
     assert.equal((await oracleFacts(file)).title, "other");
     clearProjcacheCache();
     assert.equal((await readProjcache(dir)).get("s-1").facts.title, "other");
@@ -153,8 +135,8 @@ test("a listing wider than the read window keeps its order and loses nothing", a
     }
     const first = await readProjcache(dir);
     assert.equal(first.size, count);
-    // The reads run a few at a time, so a worker that overwrites the wrong slot
-    // would show up here as one row wearing another row's facts.
+    // The reads run a few at a time, so a worker that overwrites the wrong slot would show
+    // up here as one row wearing another row's facts.
     for (const id of first.keys()) assert.equal(first.get(id).facts.title, "t-" + id.slice(2), id);
     clearProjcacheCache();
     const second = await readProjcache(dir);

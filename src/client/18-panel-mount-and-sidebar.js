@@ -1,20 +1,17 @@
       // ── how the panel is mounted ─────────────────────────────────────────
-      // One surface: the 浮窗 card, centred over the optional scrim and sized by
-      // the fixed/percent preset. 独立窗口 is a separate browser window, not
-      // another way to paint this card, so there is nothing to branch on here.
+      // One surface: the floating card over the optional scrim, sized by the preset. A separate window is a
+      // separate browser window, not another way to paint this card, so nothing branches here.
       const modalFrame = frameSizeOf(settings?.shell?.modal ?? null);
-      // The size always comes from settings — except in 右侧栏, where the host's
-      // pane owns the frame: the tab is 100% of what it is given, and a stored
-      // viewport size has no meaning inside a column.
+      // The size comes from settings — except in the side rail, where the host's pane owns the frame: the tab
+      // is 100% of what it is given, and a stored viewport size means nothing inside a column.
       const shellStyle = {
         "--nav-width": `${navWidth}px`,
         "--detail-width": `${detailWidth}px`,
         ...(docked ? {} : { width: modalFrame.width, height: modalFrame.height }),
       };
 
-      // The bin has its own vocabulary: everything that acts on a live session
-      // (paste, cut, rename, tags, pin) is meaningless there, so the two bars
-      // are told apart once, here, instead of at each button.
+      // The bin has its own vocabulary: everything acting on a live session (paste, cut, rename,
+      // tags, pin) is meaningless there, so the two bars are told apart once, here.
       const inTrash = scope === FIXED.trash;
       const shell = h(
           "div",
@@ -25,8 +22,7 @@
             "data-view": view,
             "data-detail": showDetail ? "on" : "off",
             "data-material": "auto",
-            // 右侧栏: the preset vocabulary sizes a floating card; a tab body has
-            // its own frame, so neither attribute is emitted there.
+            // side rail: the preset vocabulary sizes a floating card; a tab body has its own frame.
             "data-size": docked ? undefined : modalSize,
             "data-sizing": docked ? undefined : sizing,
             style: shellStyle,
@@ -112,13 +108,9 @@
             h(
               "div",
               { className: "wbtns" },
-              // Two window actions, and only two: 独立窗口 and close.
-              // Minimum/maximum are omitted because a maximised panel has no
-              // obvious way back. The panel's size is a setting, and the detached
-              // window is the way to go bigger.
-              //
-              // 独立窗口 is absent *in* the window: there is nothing to detach
-              // to, and the window's own titlebar already owns its frame.
+              // Two window actions, and only two: detach and close. No maximum — a maximised panel
+              // has no obvious way back (size is a setting, and the detached window goes bigger).
+              // Detach is absent *in* the window: nothing to detach to, its titlebar owns the frame.
               windowHost()
                 ? null
                 : h(
@@ -127,8 +119,7 @@
                       key: "detach",
                       type: "button",
                       className: "wbtn wide",
-                      // Not disabled when the component is missing: the click
-                      // opens the installer, which is the useful answer.
+                      // Not disabled when the component is missing: the click opens the installer.
                       title: !componentReady
                         ? T("打开独立窗口（需要先下载 Electron 组件）")
                         : detachedOpen
@@ -145,9 +136,8 @@
                   type: "button",
                   className: "wbtn close",
                   title: T("关闭"),
-                  // 右侧栏: closing means closing the tab the host gave us, so
-                  // the column does not keep an empty frame behind a panel that
-                  // looks closed.
+                  // side rail: closing means closing the tab the host gave us, so the column does not
+                  // keep an empty frame behind a panel that looks closed.
                   onClick: () => requestPanelClose("user"),
                 },
                 h(Icon, { name: "x", size: 13 }),
@@ -185,9 +175,8 @@
                 onCommit: setQuery,
               }),
             ),
-            // 搜索范围. A sibling of the search label, not a child: a
-            // button inside a <label> would focus the input on its way to the
-            // click, and the point of this control is to leave the box alone.
+            // search scope. A sibling of the search label, not a child: a button inside a <label> focuses
+            // the input on its way to the click, and this control leaves the box alone.
             h(
               "button",
               {
@@ -203,18 +192,17 @@
               h(Icon, { name: "filter", size: 13 }),
             ),
           ),
-          // command bar — the write commands scroll, but the sort/view/details
-          // cluster is pinned to the right edge so 详细信息 stays reachable at
-          // any pane width (the prototype scrolls the whole bar and loses it).
+          // command bar — the write commands scroll, but the sort/view/details cluster is pinned to
+          // the right edge so details stays reachable at any pane width (the prototype scrolls the
+          // whole bar and loses it).
           h(
             "div",
             { className: "cmdbar" },
             h(
               "div",
               { className: "cmdscroll" },
-              // One 新建 entry with a menu: two adjacent buttons that both start
-              // with "新建" made the bar read as one long verb. The menu names
-              // both actions and leaves room for a third without another button.
+              // One new entry with a menu: two adjacent buttons both starting with "new" read as one
+              // long verb; the menu names both actions and leaves room for a third.
               h(
                 "button",
                 {
@@ -233,18 +221,13 @@
                 h("span", { className: "ic", "data-i": "chevdown" }, h(Icon, { name: "chevdown", size: 11 })),
               ),
               h("span", { className: "cmsep" }),
-              // The file-manager cluster reads left to right in the order a
-              // user works: take it (cut/copy), put it down (paste), then name
-              // it and — only at the end — throw it away.
-              //
-              // The bin is the exception: a trashed session has no log to move,
-              // rename, tag or pin, so those commands would be dead buttons.
-              // Only 还原 / 永久删除 / 清空 make sense there, and they get a bar
-              // of their own instead of a cluster of disabled ones.
+              // The file-manager cluster reads in the order a user works: take it (cut/copy), put it
+              // down (paste), name it, and only at the end throw it away. The bin is the exception —
+              // a trashed session has no log to move, rename, tag or pin — so it gets restore / delete permanently /
+              // clear in a bar of its own instead of a cluster of dead buttons.
               inTrash ? null : h(Btn, { className: "cmd", icon: "cut", iconOnly: true, title: T("剪切（Ctrl+X）"), disabled: targets.length === 0, onClick: () => cutOrCopy("cut") }),
-              // 复制 is for sessions only: a container cannot be duplicated —
-              // its children would have to be duplicated too, and the registry
-              // has no notion of a copied workspace. 剪切 covers both.
+              // Copy is for sessions only: a container cannot be duplicated (its children would have
+              // to be, and the registry has no copied workspace). Cut covers both.
               inTrash ? null : h(Btn, {
                 className: "cmd",
                 icon: "copy",
@@ -273,9 +256,8 @@
                     : clipboard.ids.length === 0 || !pasteTarget,
                 onClick: pasteClipboard,
               }),
-              // 重命名 is a command, not a double click: a double click on a row
-              // means "open", and overloading it made the first click select and
-              // the second silently start editing.
+              // Rename is a command, not a double click: a double click means "open", and overloading
+              // it made the first click select and the second silently start editing.
               inTrash
                 ? null
                 : h(Btn, {
@@ -283,33 +265,28 @@
                     icon: "rename",
                     iconOnly: true,
                     onClick: renameCurrent,
-                    // Grey unless exactly one session, folder or workspace is
-                    // selected: there is no name to edit for anything else.
+                    // Grey unless exactly one session, folder or workspace is selected.
                     disabled: !renameTarget,
                     title: renameTarget ? T("重命名（F2）") : T("先选中一个会话、文件夹或工作区（F2）"),
                   }),
-              // 删除 means "move to the bin" for a session and "delete the
-              // folder" for a folder: the selected rows decide which. It comes
-              // last in this cluster so it is never adjacent to 粘贴.
-              // The bar is the one caller that means "the selection"; passing the
-              // click event itself would be an accident waiting to be a target.
+              // Delete means "move to the bin" for a session and "delete the folder" for a folder; it
+              // comes last in this cluster so it is never adjacent to paste. The bar is the one caller
+              // that means "the selection" — passing the click event would be an accident.
               inTrash
                 ? h(Btn, { className: "cmd", icon: "restore", onClick: () => restoreSelection() }, T("还原"))
                 : h(Btn, { className: "cmd danger", icon: "trash", iconOnly: true, title: T("删除"), onClick: () => deleteSelection() }),
               inTrash ? h(Btn, { className: "cmd danger", icon: "trash", onClick: emptyTrashNow }, T("清空回收站")) : null,
               inTrash ? null : h("span", { className: "cmsep" }),
-              // flagMany, not toggleFlag: the bar acts on whatever is selected,
-              // and a folder or workspace can only be collected by reference. The
-              // session-only writer would post kind "session" for it — a row the
-              // tree then refuses to draw.
+              // flagMany, not toggleFlag: a folder or workspace can only be collected by reference,
+              // and the session-only writer would post kind "session" for it — a row the tree then
+              // refuses to draw.
               inTrash ? null : h(Btn, { className: "cmd", icon: "star", onClick: () => flagMany("favorite") }, T("收藏")),
               inTrash ? null : h(Btn, { className: "cmd", icon: "todo", onClick: () => flagMany("todo") }, T("待办")),
               inTrash ? null : h(Btn, { className: "cmd", icon: "pin", onClick: togglePinOrNode }, T("置顶")),
               inTrash ? null : h(Btn, { className: "cmd", icon: "archive", onClick: toggleArchive }, T("归档")),
               inTrash ? null : h(Btn, { className: "cmd", icon: "branch", title: T("分叉会话"), onClick: forkSession }, T("分叉")),
-              // One separator, and the only one: 分叉 closed the flags group and
-              // 筛选 opens the last one. The pair here drew two hairlines four
-              // pixels apart, which read as a glitch rather than a group break.
+              // One separator, and the only one: fork closed the flags group and filter opens the last.
+              // The pair here drew two hairlines four pixels apart — a glitch, not a group break.
               h("span", { className: "cmsep" }),
               h(
                 Btn,
@@ -320,12 +297,9 @@
             h(
               "div",
               { className: "cmdfixed" },
-              // The fixed cluster is icon+label like the scrolling one; the
-              // separator before it is a real border (see CSS), not an overlay,
-              // so nothing is ever painted over these buttons.
-              // 排序 is a menu, not a cycle: three fields and two directions are
-              // six states, and a button that silently walked through them made
-              // the user guess what the next click would do.
+              // The fixed cluster is icon+label; the separator before it is a real border (see CSS),
+              // not an overlay, so nothing is painted over these buttons. Sort is a menu, not a cycle:
+              // six states silently walked through made the user guess the next click.
               h(
                 "button",
                 {
@@ -362,8 +336,8 @@
             "div",
             { className: "status" },
             h("div", { className: "s-item" }, T("{0} 个项目", [formatCount(filteredInScope.length)])),
-            // 会话内容 builds on first use; saying so is the difference between a
-            // list that grows for a reason and one that looks like it is guessing.
+            // Content search builds on first use; saying so separates a list that grows for a reason from
+            // one that looks like it is guessing.
             contentPending
               ? h(
                   "div",
@@ -391,10 +365,9 @@
             archivedInScope > 0 ? h("div", { className: "s-item" }, T("{0} 个已归档", [formatCount(archivedInScope)])) : null,
             h("div", { className: "s-item" }, checked.size > 0 ? T("已选 {0} 项", [formatCount(checked.size)]) : T("未选择")),
             h("div", { className: "s-item" }, T("共 {0}", [formatSize(totalSize) || "0 B"])),
-            // A refusal is one readable line, not a wall: the chip clamps what
-            // it draws, still dismisses on a click, and carries the whole
-            // sentence on its copy button — a status bar that grew to fit a
-            // registry error pushed every counter out of view.
+            // A refusal is one readable line, not a wall: the chip clamps what it draws, still
+            // dismisses on a click, and carries the whole sentence in its tooltip — a status bar that
+            // grew to fit a registry error pushed every counter out of view.
             errorText
               ? h(
                   "div",
@@ -403,8 +376,7 @@
                     title: T("点击关闭"),
                     onClick: () => setErrorText(""),
                   },
-                  // The tooltip is the whole sentence: the clamp is for the bar, not
-                  // for the reader who stops to look.
+                  // The tooltip is the whole sentence: the clamp is for the bar, not for the reader.
                   h("span", { className: "s-err-text", title: errorText }, clampErrorText(errorText)),
                   h(
                     "button",
@@ -425,11 +397,9 @@
             h(
               "div",
               { className: "status-right" },
-              // 总结 runs on the host and outlives the menu that started it, so the
-              // bar rides just left of the view switch: the corner that is always
-              // on screen, and next to the controls rather than past them. The
-              // component subscribes by itself — a running batch repaints this bar
-              // and nothing else in the panel.
+              // The summary runs on the host and outlives the menu that started it, so the bar rides just
+              // left of the view switch — always on screen, next to the controls. The component
+              // subscribes by itself, so a running batch repaints this bar and nothing else.
               h(SummaryRunProgress, { onError: setErrorText }),
               h(
                 "div",
@@ -439,9 +409,8 @@
               ),
             ),
           ),
-          // Popovers live *inside* the shell so the --sm-* token bridge and
-          // the theme apply to them; the CSS positioning is viewport-fixed,
-          // so being a descendant costs nothing.
+          // Popovers live *inside* the shell so the --sm-* token bridge and the theme apply to them;
+          // the CSS positioning is viewport-fixed, so being a descendant costs nothing.
           h(CommandMenu, { anchor: more, items: moreItems, onClose: () => setMore(null) }),
           h(CommandMenu, { anchor: sortOpen, items: sortItems, onClose: () => setSortOpen(null) }),
           h(CommandMenu, { anchor: createOpen, items: createItems, onClose: () => setCreateOpen(null) }),
@@ -450,10 +419,9 @@
             items: contextMenu?.items ?? [],
             onClose: () => setContextMenu(null),
           }),
-          // The dialog host is not here: it is mounted with the sidebar entry
-          // (DialogChannel), so a dialog asked for from DSH's own row menu
-          // survives that menu closing. The panel still renders the filter
-          // dialog and its menus inside the shell, to inherit its token scope.
+          // The dialog host is not here: it is mounted with the sidebar entry (DialogChannel), so a
+          // dialog asked for from DSH's own row menu survives that menu closing. The filter dialog
+          // and its menus still render inside the shell, to inherit its token scope.
           h(FilterDialog, {
             open: filterOpen,
             value: filter,
@@ -464,9 +432,8 @@
               setFilterOpen(false);
               setHint(T("已应用筛选"));
             },
-            // 取消筛选 drops the filter that is in effect and closes in one step:
-            // the alternative — read the dialog, work out that everything is
-            // already unchecked, press 应用筛选 — is a second errand for the user.
+            // Clear-filter drops the filter in effect and closes in one step: the alternative — read the
+            // dialog, find everything already unchecked, press apply — is a second errand.
             onClear: () => {
               setFilter({ ...EMPTY_FILTER });
               setFilterOpen(false);
@@ -483,9 +450,8 @@
               setHint(T("已应用搜索范围"));
             },
             onClose: () => setScopeOpen(false),
-            // 搜索索引设置: close first, then go. Leaving the dialog open
-            // under a page that is about to unmount would strand it there on the
-            // way back.
+            // Search index settings: close first, then go; leaving the dialog open under a page about to
+            // unmount would strand it there on the way back.
             onManage: () => {
               setScopeOpen(false);
               openSettingsPage();
@@ -493,24 +459,15 @@
           }),
       );
 
-      // One surface: the scrim (invisible at the default dim=0) behind the card.
-      // 右侧栏 renders in place: the tab body is already in the page, so a
-      // portal to the page root would only move the panel out of its own pane.
+      // One surface: the scrim (invisible at the default dim=0) behind the card. The side rail renders in
+      // place: the tab body is already in the page, so a portal would only move the panel out of its
+      // own pane.
       return docked ? shell : portalFragment([scrim, shell]);
     }
 
-    /**
-     * Keeps a failed panel from taking the sidebar entry down with it.
-     *
-     * A plugin slot is one React subtree: if `Panel` throws during render (a
-     * host shape we did not anticipate), React unmounts the nearest boundary —
-     * and without one that is the whole slot, so the sidebar button itself
-     * disappears. That is exactly the "点了入口，闪退之后入口也没了" report: the
-     * crash and the missing entry are the same event.
-     *
-     * The boundary catches the error, drops back to the closed state and shows a
-     * readable message, so the entry survives and can be clicked again.
-     */
+    // Keeps a failed panel from taking the sidebar entry down with it: a plugin slot is one React
+    // subtree, so without a boundary a throw in `Panel` unmounts the whole slot and the sidebar button
+    // goes with it ("clicked the entry, it crashed, then the entry was gone"). It drops back to closed and shows a readable message.
     class PanelBoundary extends React.Component {
       constructor(props) {
         super(props);
@@ -522,9 +479,8 @@
       }
 
       componentDidCatch(error) {
-        // Do NOT close the store here: closing unmounts the boundary together
-        // with the panel, so the message flashes and the user is left with a
-        // button that seems to do nothing. The card stays until 重试 or 关闭.
+        // Do NOT close the store here: closing unmounts the boundary together with the panel, so the
+        // message flashes and the user is left with a button that seems to do nothing.
         try {
           console.error("[session-navigator] panel render failed", error);
         } catch {
@@ -534,8 +490,8 @@
 
       render() {
         if (this.state.error) {
-          // Portaled like the panel: the sidebar clips its own subtree, and a
-          // fixed element inside a transformed ancestor is clipped too.
+          // Portaled like the panel: the sidebar clips its own subtree, and a fixed element inside a
+          // transformed ancestor is clipped too.
           return portalFragment([h(
             "div",
             { className: "se-crash", role: "alert" },
@@ -569,12 +525,9 @@
       }
     }
 
-    // ── Sidebar footer entry + 悬浮球 ──────────────────────────────────────
-    /**
-     * The plugin's own mark: a folder, because the explorer is a folder-shaped
-     * place. Three rules read as a generic "menu" and were indistinguishable
-     * from DSH's own list controls.
-     */
+    // ── Sidebar footer entry + floating ball ──────────────────────────────────────
+    // The plugin's own mark: a folder, because the explorer is a folder-shaped place. Three-rules
+    // icons read as a generic "menu", indistinguishable from DSH's own list controls.
     function entryGlyph(size) {
       return h("svg", {
         viewBox: "0 0 16 16",
@@ -590,29 +543,23 @@
       );
     }
 
-    /**
-     * The face of the floating ball. Names are file stems, and the route table
-     * serves exactly these five; normalising here means a stale store value can
-     * never turn into a 404 image in the corner.
-     */
+    // The face of the floating ball. Names are file stems and the route table serves exactly these
+    // five, so normalising here keeps a stale store value from becoming a 404 image in the corner.
     function ballArt(style) {
       const face = BALL_STYLES.includes(style) ? style : "folder";
       return API + "/ui/ball-" + face + ".png";
     }
 
-    // ── 悬浮球的位置 ────────────────────────────────────────────────────────
-    // The ball is a real ball: it can be thrown anywhere in the window. Where it
-    // lands is view state, not a preference — it belongs to this browser, so it
-    // lives in localStorage instead of the settings document (a second window
+    // ── the floating ball's position ────────────────────────────────────────────────────────
+    // The ball is a real ball: it can be thrown anywhere in the window. Where it lands is view state,
+    // not a preference — it belongs to this browser, so it lives in localStorage (a second window
     // must not inherit a spot that only makes sense on this screen).
     const BALL_SIZE = 64;
     const BALL_GAP = 8;
     const BALL_SPOT_KEY = "session-navigator.ball-spot";
-    // The feel follows dsh-pet 0.3.8 (src/shared/physics.ts): gravity pulls the
-    // ball down, walls keep 78% of its speed, and only the floor rubs off
-    // horizontal motion. There is no air drag — the old 4.2/s exponential bleed
-    // was what made a throw feel like it was pushing through treacle. State is
-    // in the browser's own units, pixels and milliseconds.
+    // The feel follows dsh-pet 0.3.8 (src/shared/physics.ts): gravity pulls down, walls keep 78% of
+    // the speed, only the floor rubs off horizontal motion. No air drag — the old 4.2/s exponential
+    // bleed made a throw feel like pushing through treacle. Units: pixels and milliseconds.
     const BALL_GRAVITY = 0.0014;          // px/ms² (dsh-pet 1400 px/s²)
     const BALL_RESTITUTION = 0.78;        // dsh-pet RESTITUTION
     const BALL_GROUND_FRICTION = 0.0025;  // per ms (dsh-pet 2.5/s)
@@ -629,13 +576,9 @@
     const BALL_ACCEL_GAIN = 0.6;          // dsh-pet ACCEL_GAIN_MAX
     const BALL_THROW_MIN = 500;           // px/s (dsh-pet DEAD_ZONE_SPEED)
     const BALL_MAX_SPEED = 3600;          // px/s (dsh-pet MAX_THROW_SPEED)
-    // Where the ball is, kept twice over. `ballSpot` is the pixels this window
-    // draws, because a throw integrates in pixels; `ballRatio` is the same spot
-    // as a fraction of the distance the ball can travel (viewport minus the ball
-    // and both gaps). The fraction is what survives a resize — a window that
-    // grows keeps the ball in the same place in the layout instead of pinning it
-    // to a pixel column — and the fraction is what localStorage keeps, so the
-    // spot means the same thing in the next window of a different size.
+    // The spot is kept twice over: `ballSpot` in pixels (a throw integrates in pixels), `ballRatio` as
+    // a fraction of the travel the ball has (viewport minus the ball and both gaps). The fraction
+    // survives a resize and is what localStorage keeps, so the spot means the same in a smaller window.
     let ballRatio = null;
     let ballSpot = readBallSpot();
     let ballThrown = false;
@@ -648,10 +591,8 @@
       return { width: window.innerWidth || 0, height: window.innerHeight || 0 };
     }
 
-    /**
-     * Keep the whole ball on screen. A viewport of zero means there is no layout
-     * to clamp against (unit tests, SSR), so the raw spot is returned unchanged.
-     */
+    // Keep the whole ball on screen. A viewport of zero means there is no layout to clamp against
+    // (unit tests, SSR), so the raw spot is returned unchanged.
     function clampBall(left, top, width, height) {
       if (!(width > 0) || !(height > 0)) return { left, top };
       return {
@@ -668,12 +609,9 @@
       };
     }
 
-    /**
-     * A pixel spot as a fraction of that travel: 0 is hard against the top/left
-     * margin, 1 hard against the bottom/right one. `null` when there is no
-     * layout to divide by (unit tests, SSR) — the spot is then pixels and stays
-     * pixels, because a fraction of a zero travel means nothing.
-     */
+    // A pixel spot as a fraction of that travel: 0 is hard against the top/left margin, 1 against the
+    // bottom/right. `null` without a layout (unit tests, SSR) — a fraction of zero travel means
+    // nothing, so the spot stays pixels.
     function ratioOf(spot) {
       if (!spot) return null;
       const travel = ballTravel(viewportSize());
@@ -699,14 +637,9 @@
       );
     }
 
-    /**
-     * The speed of the gesture, not of the last pointermove. A fast drag often
-     * ends with a one-pixel correction; reading only the last segment would
-     * throw that away and make the ball feel dead. The window, the peak weight
-     * and the acceleration gain are dsh-pet's, so a brisk flick carries the
-     * same springy weight as its pet. A pause before release leaves one sample
-     * in the window and therefore no throw at all.
-     */
+    // The speed of the gesture, not of the last pointermove: a fast drag often ends with a one-pixel
+    // correction, and reading only the last segment would throw it away and make the ball feel dead.
+    // Window, peak weight and acceleration gain are dsh-pet's; a pause before release throws nothing.
     function throwVelocity(samples, now) {
       const recent = samples.filter((sample) => sample.at >= now - BALL_VELOCITY_WINDOW);
       if (recent.length < 2) return { vx: 0, vy: 0 };
@@ -717,9 +650,8 @@
       const baseVy = ((last.y - first.y) / span) * 1000;
       const baseSpeed = Math.hypot(baseVx, baseVy);
       if (baseSpeed < 1e-6) return { vx: 0, vy: 0 };
-      // Segment speeds catch a flick whose displacement is concentrated in a
-      // short slice of the window; the last segment's acceleration adds up to
-      // 60% to a throw that was still speeding up when the finger lifted.
+      // Segment speeds catch a flick whose displacement sits in a short slice of the window; the last
+      // segment's acceleration adds up to 60% to a throw still speeding up when the finger lifted.
       const segments = [];
       let px = first.x;
       let py = first.y;
@@ -752,12 +684,9 @@
       return BALL_MAX_SPEED * (1 - Math.exp(-speed / BALL_MAX_SPEED));
     }
 
-    /**
-     * One tick of the thrown ball: gravity, move, then the four edges. Pure so
-     * the tests can throw it without a DOM, a timer or a frame. `bounced` is
-     * true for a real impact worth squashing; `atRest` says the ball is on the
-     * floor and slow enough that the frame loop can stop.
-     */
+    // One tick of the thrown ball: gravity, move, then the four edges. Pure so the tests can throw it
+    // without a DOM, a timer or a frame. `bounced` marks a real impact worth squashing; `atRest` says
+    // the ball is on the floor and slow enough for the frame loop to stop.
     function ballStep(state, dt, view) {
       const step = Math.min(Math.max(dt, 0), BALL_MAX_STEP);
       let vx = state.vx;
@@ -796,13 +725,9 @@
       return { left, top, vx, vy, bounced, atRest };
     }
 
-    /**
-     * Read the remembered spot. Two shapes live in storage: v2 names the fraction
-     * (`{v:2,x,y}`) and v1 the pixels (`{left,top}`) of whatever window wrote
-     * it. Both are read here, so updating the plugin keeps the ball where the
-     * user left it; a v1 record becomes a fraction the moment `ballRatio` is
-     * derived from it, and the next save writes v2.
-     */
+    // Read the remembered spot. Two shapes live in storage: v2 names the fraction (`{v:2,x,y}`), v1
+    // the pixels of whatever window wrote it. Both are read, so an update keeps the ball where the
+    // user left it; a v1 record becomes a fraction here and the next save writes v2.
     function readBallSpot() {
       try {
         const raw = globalThis.localStorage?.getItem(BALL_SPOT_KEY);
@@ -823,12 +748,8 @@
       }
     }
 
-    /**
-     * Write the spot down. The fraction is preferred: it is the one value that
-     * still means the same thing in a window of another size. Without a layout
-     * to divide by (unit tests, SSR) the pixels are stored instead — the v1
-     * shape, which reads back correctly above.
-     */
+    // Write the spot down. The fraction is preferred — it still means the same in a window of another
+    // size; without a layout to divide by (unit tests, SSR) the pixels go in as the v1 shape.
     function saveBallSpot() {
       if (!ballSpot) return;
       ballRatio = ratioOf(ballSpot);
@@ -842,18 +763,18 @@
       try {
         globalThis.localStorage?.setItem(BALL_SPOT_KEY, JSON.stringify(record));
       } catch {
-        // Forgetting where the ball was is cheaper than breaking the click;
-        // storage can be full or switched off entirely.
+        // Forgetting where the ball was is cheaper than breaking the click: storage can be full or
+        // switched off entirely.
       }
     }
 
     function ballStyle() {
-      // The layer is click-through on purpose; this is the opt-in that makes
-      // the ball itself hittable even if the stylesheet loads late.
+      // The layer is click-through on purpose; this opt-in makes the ball itself hittable even if
+      // the stylesheet loads late.
       const base = { pointerEvents: "auto" };
       if (!ballSpot) return base;
-      // A window that shrank after the throw would otherwise leave the ball
-      // outside the viewport; the render path re-clamps for free.
+      // A window that shrank after the throw would leave the ball outside the viewport; the render
+      // path re-clamps for free.
       const view = viewportSize();
       ballSpot = clampBall(ballSpot.left, ballSpot.top, view.width, view.height);
       ballRatio = ratioOf(ballSpot);
@@ -866,11 +787,8 @@
       };
     }
 
-    /**
-     * Stop a ball that is still flying. Returns whether there was anything to
-     * stop, so a press on a moving ball can be read as catching it rather than
-     * as a click that opens the panel.
-     */
+    // Stop a ball that is still flying; returns whether there was anything to stop, so a press on a
+    // moving ball reads as catching it rather than as a click that opens the panel.
     function stopGlide(persist, node) {
       if (!glideFrame && !glideStop) return false;
       if (glideFrame && typeof cancelAnimationFrame === "function") cancelAnimationFrame(glideFrame);
@@ -881,17 +799,12 @@
       return true;
     }
 
-    /**
-     * Throw: keep moving after the pointer lets go, then let gravity pull the
-     * ball down, bounce it off the edges with restitution, rub speed off along
-     * the floor, and squash a little on impact. The spot is saved at release and
-     * again when the ball settles, so a reload mid-flight puts it back on screen
-     * instead of leaving it in the air.
-     */
+    // Throw: keep moving after the pointer lets go, let gravity pull the ball down, bounce it off the
+    // edges with restitution, rub speed off along the floor and squash a little on impact. The spot is
+    // saved at release and at settle, so a reload mid-flight puts it back on screen.
     function glideBall(node, vx, vy) {
-      // A throw is the control's own feedback, not decoration: reduced motion
-      // still gets the flight, only the squash below is optional. Zero speed is
-      // a placement, not a throw: leave the ball hovering and start no frames.
+      // A throw is the control's own feedback, not decoration: reduced motion still gets the flight,
+      // only the squash below is optional. Zero speed is a placement, not a throw — no frames start.
       if (!(Math.hypot(vx, vy) >= BALL_THROW_MIN / 1000)) return;
       if (!ballSpot || typeof requestAnimationFrame !== "function") return;
       const view = viewportSize();
@@ -900,8 +813,8 @@
       let last = performance.now();
       const write = () => {
         ballSpot = { left: Math.round(state.left), top: Math.round(state.top) };
-        // The fraction follows the flight tick by tick: a settle saves it, and a
-        // reload mid-air saves the release below.
+        // The fraction follows the flight tick by tick: a settle saves it, a mid-air reload saves the
+        // release below.
         ballRatio = ratioOf(ballSpot);
         if (node.style) {
           node.style.left = ballSpot.left + "px";
@@ -928,8 +841,8 @@
         squash(1.06);
       };
       const step = (now) => {
-        // The setting can change while the ball is in the air; a switch that
-        // says "no physics" must stop the flight, not wait for it to land.
+        // The setting can change while the ball is in the air; "no physics" must stop the flight, not
+        // wait for it to land.
         if (!entryPhysics.on) { stopGlide(true, node); return; }
         const dt = Math.min(BALL_MAX_STEP, Math.max(0, now - last));
         last = now;
@@ -944,18 +857,15 @@
       glideFrame = requestAnimationFrame(step);
     }
 
-    /**
-     * Drag, in one piece of geometry: pointerdown remembers the corner, pointermove
-     * turns the delta into a clamped left/top, pointerup writes it down. A press
-     * that travelled less than 4px is still a click — that threshold is what lets
-     * one button both open the panel and be thrown across the window.
-     */
+    // Drag, in one piece of geometry: pointerdown remembers the corner, pointermove turns the delta
+    // into a clamped left/top, pointerup writes it down. A press that travelled under 4px is still a
+    // click — that threshold is what lets one button both open the panel and be thrown.
     function dragBall(event) {
       if (event.button !== 0) return;
       const node = event.currentTarget;
       if (!node || typeof node.addEventListener !== "function") return;
-      // A flying ball stops under the finger; the click that trails this press
-      // belongs to the catch, not to opening the panel.
+      // A flying ball stops under the finger; the click trailing this press belongs to the catch, not
+      // to opening the panel.
       if (stopGlide(true, node)) ballCaught = true;
       const rect = node.getBoundingClientRect?.() ?? { left: 0, top: 0 };
       const startX = event.clientX;
@@ -990,17 +900,16 @@
         if (moved) {
           ballThrown = true;
           ballCaught = false;
-          // Remember where the hand let go even if the ball keeps flying: a
-          // reload in mid-air should not resurrect the previous window's spot.
+          // Remember where the hand let go even if the ball keeps flying: a mid-air reload must not
+          // resurrect the previous window's spot.
           saveBallSpot();
           if (entryPhysics.on) {
             const { vx, vy } = throwVelocity(samples, performance.now());
-            // A placement is not a throw. Below the threshold the ball simply
-            // hovers where the hand left it; only real speed starts physics.
+            // A placement is not a throw: below the threshold the ball hovers where the hand left it.
             if (vx || vy) glideBall(node, vx, vy);
           }
-          // The click that follows this pointerup belongs to the throw. Clear the
-          // flag afterwards so the next press is a plain click again.
+          // The click that follows this pointerup belongs to the throw; clear the flag afterwards so
+          // the next press is a plain click again.
           setTimeout(() => { ballThrown = false; }, 0);
         }
       };
@@ -1008,19 +917,15 @@
       node.addEventListener("pointermove", onMove);
       node.addEventListener("pointerup", finish);
       node.addEventListener("pointercancel", finish);
-      // No preventDefault here: cancelling pointerdown can swallow the click
-      // that a throw-less press still owes the button. touch-action:none and
-      // user-select:none already keep the gesture from scrolling or selecting.
+      // No preventDefault here: cancelling pointerdown can swallow the click a throw-less press still
+      // owes the button. touch-action:none and user-select:none already stop scrolling and selecting.
       node.setPointerCapture?.(event.pointerId);
     }
 
 
-    // A resize does not necessarily re-render the footer, so the mounted ball is
-    // moved by hand. The listener reads ballSpot, never the DOM, to find out
-    // whether the user has dragged at all — and it re-derives the pixels from the
-    // fraction instead of re-clamping them, so a window that grows keeps the ball
-    // at the same *proportion* of the layout. Re-clamping alone pinned it to a
-    // pixel column: grow the window and it stayed hard against an edge.
+    // A resize does not necessarily re-render the footer, so the mounted ball is moved by hand. The
+    // listener reads ballSpot, never the DOM, and re-derives the pixels from the fraction instead of
+    // re-clamping, so a growing window keeps the same *proportion* (re-clamping pinned it to an edge).
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       window.addEventListener("resize", () => {
         if (!ballSpot && !ballRatio) return;
@@ -1045,10 +950,9 @@
         panelStore.getSnapshot,
         panelStore.getSnapshot,
       );
-      // 右侧栏: a docked panel is open in DSH's own column, and the overlay has
-      // to know or the explorer would be painted twice. Subscribed rather than
-      // read at render, because the dock mounts a tick after `open` flips and
-      // nothing else would re-render this component on that second change.
+      // side rail: a docked panel is open in DSH's own column, and the overlay has to know or the
+      // explorer would be painted twice. Subscribed rather than read at render, because the dock
+      // mounts a tick after `open` flips.
       const dockOnScreen = useSyncExternalStore(
         dockOnScreenStore.subscribe,
         dockMounted,
@@ -1069,27 +973,21 @@
         entryStyle.snapshot,
         entryStyle.snapshot,
       );
-      // 打开面板 is dispatched from the plugin root (24-entry-point): it has to
-      // answer while the panel is shut, and with 入口位置 = 全部关闭 there is
-      // nothing else on screen to press. A listener here would unmount with the
-      // footer, which is how the key stopped working outside the panel.
-      // 入口位置 is read once, on the first mount: the footer is the first
-      // surface DSH draws, and the store's default (左下角) is only a guess
-      // until the host answers. Later changes arrive through the settings page,
-      // which writes the same store — so this is not polled.
+      // open-panel is dispatched from the plugin root (24-entry-point): it must answer while the panel is
+      // shut, and with entry position = off nothing else is on screen — a listener here would unmount
+      // with the footer. Read once on the first mount: the store's default (bottom-left) is only a guess.
       useEffect(() => {
         void refreshEntryMode();
       }, []);
       const wide = props.wide !== false;
-      // The ball stays on top while the panel is open: it is the one control that
-      // must never be buried, so it is also allowed to close what it opened.
-      // 全部关闭 (entry === "off") draws neither shape: with nothing to press,
-      // the keyboard is the way in — see the panel.open handler below.
+      // The ball stays on top while the panel is open: it must never be buried, so it may also close
+      // what it opened. Off (entry === "off") draws neither shape — the keyboard is the way in,
+      // see the panel.open handler below.
       const showButton = entry === "sidebar" || entry === "both";
       // The detached window is the panel already; a second floating entry there
       // has nothing to open, and it would sit on top of the window it belongs to.
       const showBall = (entry === "ball" || entry === "both") && !windowHost();
-      // 物理效果 off, or the ball hidden by another entry mode, has to stop a
+      // physics off, or the ball hidden by another entry mode, has to stop a
       // flight already in progress. A ball that is merely sitting in the air
       // stays there: placement and throwing are different gestures.
       useEffect(() => {
@@ -1104,10 +1002,9 @@
               title: wide ? undefined : t("footerLabel"),
               "aria-label": t("footerLabel"),
               "aria-expanded": open,
-              // 默认打开方式 decides where a *launch* lands — the same setting the
-              // 更多 menu would honour — but the button still takes back what it
-              // opened: one control must not leave two windows in front of the user
-              // with no obvious way to tell which one is live.
+              // default open mode decides where a *launch* lands — the same setting the More menu
+              // honours — but the button still takes back what it opened: one control must not leave
+              // two windows in front of the user with no way to tell which one is live.
               onClick: () => {
                 if (open) {
                   requestPanelClose("user");
@@ -1159,25 +1056,20 @@
               ),
             )
           : null,
-        // 右侧栏: a docked panel is drawn by the host's own pane, so the
-        // overlay stands down while one is on screen — otherwise the same
-        // explorer would be painted twice, once over the conversation it is
-        // supposed to stand beside.
+        // side rail: a docked panel is drawn by the host's own pane, so the overlay stands down while
+        // one is on screen — otherwise the explorer is painted twice, once over the conversation it
+        // stands beside.
         open && !dockOnScreen ? h(PanelBoundary, null, h(Panel, { t })) : null,
-        // 挂载容器: a companion plugin's element, filled through the same tree
-        // so no second React root has to exist anywhere.
+        // mount container: a companion plugin's element, filled through the same tree so no second React
+        // root has to exist anywhere.
         h(DockPortal, { t }),
-        // 更新说明: mounted with the entry, so an announcement lands when
-        // DSH starts rather than waiting for the panel to be opened. It portals
-        // to the page root: the sidebar clips its own subtree.
+        // update notes: mounted with the entry, so an announcement lands when DSH starts instead of
+        // waiting for the panel to open. It portals to the page root: the sidebar clips its subtree.
         h(NotesGate, { t }),
-        // 使用引导: mounted with the entry for the same reason — a first launch
-        // has to be asked where the plugin should live before the panel is ever
-        // opened. It asks once per version and stands down for good afterwards.
+        // the guide: mounted with the entry for the same reason — a first launch has to be asked where
+        // the plugin should live before the panel opens. It asks once per version, then stands down.
         h(GuideGate),
-        // Always mounted, so 取消/删除 asked for from DSH's own row menu lands
-        // on a host that outlives the menu that asked.
+        // Always mounted, so cancel/delete from DSH's own row menu lands on a host that outlives it.
         h(DialogChannel),
       );
     }
-

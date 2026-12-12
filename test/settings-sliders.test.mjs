@@ -1,10 +1,7 @@
 /**
- * 滑杆：一根滑杆一份草稿，松手才写，写的时候排队。
- *
- * 这三条规则各自都出过事。拖动途中按 300 ms 的停顿写一次中间值，松手那次就带着
- * 同一个 If-Match，宿主答 revision-conflict，页面重读之后滑杆跳回旧值；两次写同时在
- * 路上时，先发的那次回答晚到，同样把手指下的数字顶掉。轨道长度原先跟着行内容走，
- * 三根滑杆看起来像三种控件。
+ * One slider, one draft: written on release, writes queued. A mid-drag write at
+ * a 300 ms pause raced the release on the same If-Match and the slider snapped
+ * back; a late first answer moved the number under the finger.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -14,13 +11,13 @@ import { readFile } from "node:fs/promises";
 import { renderSettings, collect, textOf, byClass, page } from "./support/settings-harness.mjs";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
-/** The 独立窗口美化 group, found by its heading. */
+/** The detached-window beautify group, found by its heading. */
 const wallpaperGroup = (tree) => collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupWallpaper"));
 
-/** The 弹窗 group, where 遮罩黑度 lives — the one slider whose number is a fraction. */
+/** The modal group, where the scrim lives — the one slider whose number is a fraction. */
 const modalGroup = (tree) => collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupModal"));
 
-/** 模糊度, 磨砂度 and 壁纸暗度, in the order the group draws them. */
+/** Blur, frost and wallpaper dim, in the order the group draws them. */
 const wallpaperSliders = (tree) => collect(wallpaperGroup(tree), byClass("se-set-range"));
 
 const wallpaperSlider = (tree, index = 0) => wallpaperSliders(tree)[index];
@@ -185,7 +182,7 @@ test("every slider carries the same way back to its default", async () => {
   const { tree, calls, driver, api, t } = await renderSettings({
     wallpaper: { enabled: true, blur: 35, frost: 60, dim: 10, sync: true, custom: "", customName: "" },
   });
-  // 回退 is on every row, default or not: a chip that appears and disappears
+  // Revert is on every row, default or not: a chip that appears and disappears
   // changes the row's width under the hand, and the track beside it is the one
   // thing that must not move.
   let chips = collect(wallpaperGroup(tree), byClass("se-set-revert"));

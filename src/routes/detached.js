@@ -1,13 +1,9 @@
-// 路由组 detached（1 条）
+// routes group detached (1 route)
 
 export const detachedRoutes = {
 
-
-  /** Close the detached window. */
+  /** Close the detached window: `closed` says no window is running now (also true for one that is already gone), `wasOpen` says something was actually closed. */
   "POST /detached/close": async (api) => {
-    // `close()` answers "is no window running now", which is true for a click on
-    // a window that was already gone; the caller asked whether it closed
-    // something, so both facts travel.
     const wasOpen = api.detached.running === true;
     return { closed: await api.detached.close(), wasOpen };
   },

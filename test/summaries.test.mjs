@@ -1,13 +1,7 @@
 /**
- * AI 字段 — the document shape, the spend ledger, the prompt,
- * and the runner.
- *
- * The product is three fields — a title, a description, a tag list — not a
- * paragraph. The model call itself is stubbed: a test that needs a provider is a
- * test that fails on a machine without a key, and the parts that can actually be
- * wrong — what goes into the prompt, what a refused answer costs, which sessions
- * count as 还缺字段, whether a cancel stops the queue — have nothing to do with
- * the network.
+ * AI fields: the document shape, the spend ledger, the prompt, and the runner. The product is
+ * three fields — title, description, tags — not a paragraph, and the model call is stubbed,
+ * because what can be wrong (the prompt, a refused answer's cost, cancel) is not the network.
  */
 
 import test from "node:test";
@@ -85,13 +79,7 @@ function memoryStore(initial = emptySummaries()) {
   };
 }
 
-/**
- * A stub `llm` service.
- *
- * `reply` is called per call and may throw to simulate a provider failure; the
- * usage it returns is deliberately lopsided so a test can tell input from
- * output in the ledger.
- */
+/** A stub `llm` service: `reply` is called per call and may throw to simulate a provider failure, and the usage it returns is deliberately lopsided so a test can tell input from output in the ledger. */
 function stubLlm(options = {}) {
   const calls = [];
   /** Every request handed to `call.stream()` — the prompt, not just the route. */
@@ -502,8 +490,8 @@ test("the prompt says exactly what the fields are worth, and no more", () => {
 });
 
 test("the session's own metadata is not part of the question any more", () => {
-  // 标题/备注/标签 are what the model *writes*. Feeding the old title and
-  // note back in would let a bad name survive forever.
+  // Title, note and tags are what the model *writes*. Feeding the old title and note back in
+  // would let a bad name survive forever.
   const built = buildMessages({ turns: [{ role: "user", text: "就这样" }], fields: ALL_FIELDS });
   const text = built.messages[0].content[0].text;
   assert.doesNotMatch(text, /会话标题/);
@@ -856,8 +844,8 @@ test("every refusal the field routes can answer has a status the client can act 
 // ── merging without inventing twins ─────────────────────────────────
 
 test("a generated tag that already exists keeps the existing spelling", () => {
-  // "导出" is in use, so an answer that says "导出 " (or "导出" again) has to
-  // land on the stored word instead of growing a second row that reads the same.
+  // The stored word is already in use, so an answer that says it again (with a trailing space,
+  // or as-is) has to land on it instead of growing a second row that reads the same.
   assert.deepEqual(alignTags(["导出 ", "会话导出", "导出"], ["导出", "会话"]), ["导出", "会话导出"]);
   assert.deepEqual(alignTags(["DOCKER"], ["docker"]), ["docker"]);
   assert.deepEqual(alignTags([], ["导出"]), []);
@@ -870,7 +858,7 @@ test("a tag the library has no word for is kept, not dropped", () => {
 test("merging a description appends to the note, never replaces it", () => {
   assert.equal(mergeNote("", "助手的话现在也会导出。"), "助手的话现在也会导出。");
   assert.equal(mergeNote("我写的", "模型写的"), "我写的\n\n模型写的");
-  // Pressing 合并 twice must not paste the same paragraph in twice.
+  // Pressing merge twice must not paste the same paragraph in twice.
   assert.equal(mergeNote("我写的\n\n模型写的", "模型写的"), "我写的\n\n模型写的");
 });
 

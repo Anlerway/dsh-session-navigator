@@ -1,13 +1,7 @@
 /**
- * Tests for the annotation id guard (L4).
- *
- * The annotation document is keyed by session id. `__proto__` as a key writes
- * the object's prototype instead of an entry, so a patch silently disappeared
- * while the route reported success; `constructor` and `prototype` are the same
- * hole spelled differently. Any other string used to mint a phantom entry that
- * no session would ever read.
- *
- *   node --test test/annotations.test.mjs
+ * Annotation keys must be session ids: `__proto__` silently writes the object
+ * prototype (the patch vanishes while the route reports success), and any other
+ * stray string mints an entry no session will ever read.
  */
 
 import test from "node:test";

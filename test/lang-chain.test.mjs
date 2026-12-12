@@ -1,17 +1,7 @@
 /**
- * The one list of languages, and the four places it has to be true.
- *
- * A language code travels from DSH's locale, through the panel, over the bridge
- * to the Host, into the Electron helper, into the page's URL, and finally into
- * the shim's dictionary. Three of those hops live in files that cannot import
- * one another — the helper runs inside a downloaded Electron runtime, the shim is
- * a plain script in a document, and the panel is a single bundle — so each keeps
- * its own copy of the list. That is the kind of agreement that rots silently: a
- * ninth language added to src/lang.js and forgotten in the helper would open a
- * window that draws 中文 for a reader of that language, and nothing else would
- * fail.
- *
- * @module test/lang-chain
+ * The one list of languages, and the four places it must stay true. The helper,
+ * the shim and the panel bundle cannot import src/lang.js, so each carries a copy:
+ * a language added in one and missed in another draws the wrong dictionary, silently.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -29,14 +19,7 @@ const sorted = (codes) => [...codes].sort();
 /** The languages on disk: a dictionary per language, and that is the list. */
 const onDisk = sorted(readdirSync(here("assets/i18n")).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)));
 
-/**
- * The `const LANGS = [...]` a self-contained file carries.
- *
- * Read as source, because importing it is exactly what those two files cannot do.
- *
- * @param {string} source
- * @returns {string[]}
- */
+/** The `const LANGS = [...]` a file carries; read as source, because importing it is exactly what it cannot do. @param {string} source @returns {string[]} */
 function langsOf(source) {
   const match = /const LANGS = \[([^\]]*)\]/.exec(source);
   assert.ok(match, "the file carries its own LANGS list");
@@ -70,8 +53,8 @@ test("a region-tagged code belongs to its base language, and an unknown one to n
   assert.equal(normalizeLang("en_GB"), "en");
   assert.equal(normalizeLang("  JA "), "ja");
   assert.equal(normalizeLang("pt-BR"), "pt", "a Brazilian locale draws the Portuguese table");
-  // 繁體中文 — the one language with four common codes, none of which DSH itself
-  // can send: they come from the plugin's own picker or from a window's URL.
+  // zh-hant is the one language with four common codes, none of which DSH itself
+  // can send: they come from the plugin's picker or from a window's URL.
   assert.equal(normalizeLang("zh-TW"), "zh-hant", "Taiwan is the traditional table");
   assert.equal(normalizeLang("zh-Hant"), "zh-hant");
   assert.equal(normalizeLang("zh-HK"), "zh-hant");

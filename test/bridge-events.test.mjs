@@ -1,15 +1,7 @@
 /**
- * What the two documents hear from each other.
- *
- * The panel and the detached window draw the same tree from one payload, but
- * they run in two processes and neither sees the other's requests. The Host's
- * bus is the only thing both can hear, so these tests pin its two additions:
- * a write announces itself to the *other* document (`changed`), and a palette
- * change reaches a window that is already open (`theme-changed`).
- *
- * The negative half matters as much as the positive one: a broadcast on every
- * read, or on every palette report, is a reload loop, and the panel reports on
- * each class mutation of the document element.
+ * What the two documents hear from each other: the panel and the detached window draw the same
+ * tree in two processes and share only the Host's bus, which gains a write announcement for the
+ * *other* document (`changed`) and a palette change for an open window (`theme-changed`).
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +12,6 @@ import { createThemeStore } from "../src/host/theme.js";
 
 /** A bus that records what was published instead of keeping a ring buffer. */
 function recordingBridge() {
-  /** @type {{ kind: string, payload: unknown }[]} */
   const published = [];
   return {
     published,
@@ -39,7 +30,6 @@ function themeApi() {
   return { bridge, theme, api: { bridge, theme } };
 }
 
-// ── the write announcement ────────────────────────────────────────────────
 
 test("a write announces itself with the route that matched", () => {
   const bridge = recordingBridge();
@@ -56,9 +46,8 @@ test("a read announces nothing", () => {
 
 test("the polled and the self-reloading routes stay quiet", () => {
   const bridge = recordingBridge();
-  // Each of these is either polled while it runs (the downloader, the indexer,
-  // the summariser), reloads the page itself (migration), or is the bus: a
-  // broadcast from them would have every listener reload for nothing.
+  // Each of these is polled while it runs (downloader, indexer, summariser), reloads the
+  // page itself (migration), or is the bus: a broadcast would make every listener reload.
   for (const path of [
     "/theme",
     "/bridge/commands",
@@ -97,20 +86,19 @@ test("the theme route announces a palette that moved, and only then", async () =
   assert.equal(first.mode, "dark");
   assert.deepEqual(bridge.published, [{ kind: "theme-changed", payload: { mode: "dark" } }], "the window has to hear about the first palette");
 
-  // The panel re-reports whenever the document element's classes change — the
-  // same palette, over and over. That must not repaint the window.
+  // The panel re-reports whenever the document element's classes change — the same palette,
+  // over and over. That must not repaint the window.
   bridge.published.length = 0;
   const again = await ROUTES["POST /theme"](api, { body: { mode: "dark", tokens: { "--dsw-alias-label-primary": "#f5f6f7" } } });
   assert.equal(again.mode, "dark");
   assert.deepEqual(bridge.published, [], "an unchanged palette is not news");
 
-  // A value that moves inside the same mode is news: a theme can change colour
-  // without switching between light and dark.
+  // A value that moves inside the same mode is news: a theme can change colour without
+  // switching between light and dark.
   await ROUTES["POST /theme"](api, { body: { mode: "dark", tokens: { "--dsw-alias-label-primary": "#ffffff" } } });
   assert.deepEqual(bridge.published, [{ kind: "theme-changed", payload: { mode: "dark" } }]);
 });
 
-// ── the command bus ───────────────────────────────────────────────────────
 
 test("a command reports how many documents were listening", async () => {
   const bridge = createBridge();
@@ -121,8 +109,8 @@ test("a command reports how many documents were listening", async () => {
     listeners: 1,
   });
   stop();
-  // Nobody left: the window counts itself, so the answer tells it the request
-  // went nowhere and it can say so instead of 已在 DSH 主窗口打开.
+  // Nobody left: the window counts itself, so the answer tells it the request went nowhere
+  // and it can say so instead of "opened in the DSH window".
   const silent = await ROUTES["POST /bridge/commands"]({ bridge }, { body: { kind: "open-settings" } });
   assert.equal(silent.listeners, 0);
 });
@@ -133,10 +121,8 @@ test("the language travels as a code, never as a sentence", () => {
     kind: "lang-changed",
     payload: { lang: "en" },
   });
-  // A language the plugin does not draw in is not forwarded: the window would
-  // reload into a dictionary that does not exist. `fr` used to be that case and
-  // is now supported, so the negative case has to name a language we ship no
-  // table for.
+  // A language the plugin does not draw in is not forwarded: the window would reload into
+  // a dictionary that does not exist, so the negative case names one we ship no table for.
   assert.deepEqual(normalizeCommand({ kind: "lang-changed", payload: { lang: "fr" } }), {
     kind: "lang-changed",
     payload: { lang: "fr" },
@@ -152,7 +138,6 @@ test("the language travels as a code, never as a sentence", () => {
   });
 });
 
-// ── session states ────────────────────────────────────────────────────────
 
 test("session states travel as rows, and the route rebuilds them", async () => {
   const bridge = createBridge();
@@ -188,8 +173,8 @@ test("session states travel as rows, and the route rebuilds them", async () => {
 });
 
 test("a status row that would draw a wrong badge is dropped, not repaired", () => {
-  // An unknown kind of waiting is not translated into a known one: guessing is
-  // how a session that is doing nothing ends up labelled 等待审批.
+  // An unknown kind of waiting is not translated into a known one: guessing is how a session
+  // that is doing nothing ends up labelled awaiting approval.
   assert.deepEqual(normalizeStatusRows([{ id: "session-a", running: false, pending: "approval-ish", completed: false }]), []);
   // Running is a fact of its own, so the row survives with no pending kind.
   assert.deepEqual(normalizeStatusRows([{ id: "session-a", running: true, pending: "approval-ish" }]), [

@@ -1,11 +1,6 @@
 /**
- * 会话内容 index — the host-side text search behind 搜索范围 › 会话内容.
- *
- * The index reads session logs, which is the most expensive thing this plugin
- * does: the point of these cases is the scheduling, not the matching. A request
- * must be able to advance the build by one slice and answer, an unchanged log
- * must not be read twice, and a log that cannot be read must cost one attempt.
- *
+ * The host-side text search behind the session-content scope: it reads logs, the
+ * priciest thing this plugin does, so these cases are about scheduling and cost.
  * @module test/content-index
  */
 import test from "node:test";
@@ -27,12 +22,7 @@ const session = (id, extra = {}) => ({
   ...extra,
 });
 
-/**
- * An index over a scripted filesystem.
- *
- * `logs` maps path → array of turn texts, and `reads` records how often each
- * path was actually opened — the cache assertions are about that list.
- */
+/** An index over a scripted filesystem: `logs` maps path → turn texts, `reads` records the opens. */
 function fixture(logs, extra = {}) {
   const reads = [];
   const index = createContentIndex({
@@ -176,10 +166,9 @@ test("the snippet is one flat line, with the match inside it", async () => {
 });
 
 test("a conversation longer than the cap keeps its opening and its ending", async () => {
-  // The index holds every session's text — and its lowercased copy — in memory,
-  // so one enormous log must not decide what a home costs. The cut keeps the two
-  // ends: the opening names the subject, the ending is what the session settled
-  // on. The middle is what a bounded index gives up, and the seam is marked.
+  // The index holds every session's text, and its lowercased copy, in memory, so
+  // one enormous log must not decide what a home costs. The cut keeps the two
+  // ends — the opening names the subject, the ending is what it settled on.
   const body = "x".repeat(14_000) + " MIDDLE-needle " + "y".repeat(14_000);
   const { index } = fixture({ "C:/logs/a.zstd": ["OPENING-needle", body, "ENDING-needle"] });
   index.sync([session("a")]);
@@ -307,9 +296,9 @@ test("a changed log invalidates its cached entry instead of trusting it", async 
 });
 
 test("a store that was handed in is always written to", async () => {
-  // 缓存 is not a choice any more: the index file is a derived artefact, and the
-  // fast answer after a restart is the whole point of keeping it. The only thing
-  // left to decide is *when* the reading happens (允许空闲时自动建立).
+  // The cache is not a choice any more: the index file is a derived artefact, and
+  // the fast answer after a restart is the point of keeping it. The only thing
+  // left to decide is when the reading happens (auto-build while idle).
   const { root, store } = await cacheStore();
   try {
     const on = fixture(cachedLogs, { store });
@@ -465,11 +454,9 @@ test("删除缓存 stops the build, and resume starts it again", async () => {
 });
 
 test("a log that changed while the panel sat idle is re-indexed on its own", async () => {
-  // The queue emptying is not the index finishing. A
-  // conversation keeps growing, and after a 移动 / 还原 its logPath changes too,
-  // so a finished pass queues a "look again" instead of stopping; sync() then
-  // queues exactly the sessions whose sig (logPath|sizeBytes|activityAt) moved
-  // on, and only those are read again.
+  // The queue emptying is not the index finishing: a conversation keeps growing
+  // and a move or restore changes its logPath. So a finished pass queues a "look
+  // again", and sync() queues exactly the sessions whose sig moved.
   const logs = { "C:/logs/a.zstd": ["alpha beta"] };
   const { index, reads } = fixture(logs);
   /** @type {any[]} */
@@ -498,11 +485,8 @@ test("a log that changed while the panel sat idle is re-indexed on its own", asy
   }
 });
 
-/**
- * A log shaped the way a real one is: `time`, `data.message.content` on the
- * model's messages, `source.kind` on the user's, and tool output in its own
- * event. The fake turns above test the scheduler; this one tests the text.
- */
+/** A log shaped like a real one: `time`, `data.message.content` on the model's messages,
+ * `source.kind` on the user's, tool output in its own event. */
 const T0 = 1_760_000_000_000;
 const realLog = () => ({
   events: [

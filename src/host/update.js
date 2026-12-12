@@ -1,20 +1,7 @@
 /**
- * dsh-session-navigator — "is there a newer release?" and the project links.
- *
- * Both live on the host, and for the same two reasons:
- *
- *   - The page that asks is a browser document. `api.github.com` answers it with
- *     no CORS headers, so a client-side `fetch` fails closed and looks exactly
- *     like "no update available".
- *   - A link has to be opened by the OS. The detached window's main process
- *     denies `window.open`, so an `<a target="_blank">` in that surface is a
- *     dead click (see src/component/layout.js).
- *
- * The check itself is one GET against the releases API. It is deliberately
- * never automatic on load: a plugin that phones home every time the settings
- * page opens is a plugin people uninstall. The user presses 检查更新, and the
- * answer is cached for a few minutes so pressing it twice does not spend two
- * rate-limit tokens.
+ * "Is there a newer release?" and the project links, both on the host: GitHub's
+ * API sends no CORS headers, and the detached window denies `window.open`
+ * (src/component/layout.js). The check is a manual GET cached for a few minutes.
  */
 
 import { readFileSync } from "node:fs";
@@ -40,10 +27,8 @@ const LATEST_RELEASE = `${API_BASE}/releases/latest`;
 let versionCache = null;
 
 /**
- * The version this build was packaged as.
- *
- * Read from `package.json` rather than duplicated in a constant: a second copy
- * is a second thing to forget when the version is bumped.
+ * The version this build was packaged as, read from `package.json` rather than
+ * duplicated: a second copy is a second thing to forget when bumping.
  *
  * @returns {string}
  */
@@ -61,12 +46,7 @@ export function pluginVersion() {
   return versionCache;
 }
 
-/**
- * Split `v1.2.3-rc.1+build` into its comparable parts.
- *
- * @param {unknown} value
- * @returns {{ numbers: number[], pre: string }}
- */
+/** Split `v1.2.3-rc.1+build` into comparable parts. @param {unknown} value @returns {{ numbers: number[], pre: string }} */
 function parseVersion(value) {
   const text = String(value ?? "").trim().replace(/^v/i, "");
   const [core = "", ...prerelease] = text.split("-");
@@ -83,9 +63,7 @@ function parseVersion(value) {
 /**
  * Order two versions the way a human reads them.
  *
- * A prerelease sorts before the release it leads to (`1.0.0-rc.1 < 1.0.0`), so
- * a project publishing release candidates does not tell its users that an rc
- * is newer than the release they already run.
+ * A prerelease sorts before the release it leads to (`1.0.0-rc.1 < 1.0.0`).
  *
  * @param {unknown} a
  * @param {unknown} b
@@ -124,8 +102,7 @@ export function parseRelease(payload) {
     url: typeof payload?.html_url === "string" && payload.html_url ? payload.html_url : `${REPO_URL}/releases`,
     name: typeof payload?.name === "string" ? payload.name : "",
     publishedAt: typeof payload?.published_at === "string" ? payload.published_at : null,
-    // Enough of the notes to be useful in a row; the page itself is the place
-    // to read the whole thing.
+    // Enough of the notes for one row; the page reads the whole thing.
     notes: typeof payload?.body === "string" ? payload.body.slice(0, 2000) : "",
   };
 }

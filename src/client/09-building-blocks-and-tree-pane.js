@@ -14,16 +14,9 @@
       );
     }
 
-    /**
-     * Inline editor for a row's name.
-     *
-     * The row keeps its geometry and swaps only the label for an input, so a
-     * rename never opens a dialog and never moves the list under the pointer.
-     * Enter commits, Escape cancels, and leaving the field commits — the same
-     * contract Explorer uses. `done` guards the commit against running twice:
-     * committing unmounts the input, and the unmount fires `blur` in some
-     * browsers right after Enter already committed.
-     */
+    /** Inline editor for a row's name: the row keeps its geometry and swaps only the label for an input, so a
+     * rename never opens a dialog or moves the list under the pointer. Enter commits, Escape cancels, leaving
+     * commits — Explorer's contract; `done` keeps it from running twice (Enter, then the unmounting blur). */
     function RenameInput({ className, value, onChange, onCommit, onCancel }) {
       const ref = useRef(null);
       const done = useRef(false);
@@ -66,18 +59,14 @@
     }
 
     function Trow({ scope, icon, label, count, active, tone, depth = 0, hasKids = false, expanded = false, pinned = false, onToggle, onSelect, draggable, onDragStart, onDrop, onDropNode, canDropNode, dropRefusal, onRefuse, dropActive, rename, onBeginRename, onContextMenu }) {
-      // Native drag feedback: "ok" paints the accent drop outline, "bad" greys
-      // the row and refuses the drop. The browser has no notion of our tree
-      // rules, so the row has to say "this target is illegal" itself — that is
-      // what makes an impossible move visible *before* the pointer is released.
+      // Native drag feedback: "ok" paints the accent outline, "bad" greys the row. The browser knows nothing
+      // of our tree rules, so an impossible move has to be visible *before* the pointer is released.
       const [dropState, setDropState] = useState(null);
-      // The sentence already shown for the payload hovering this row. dragover
-      // fires on every pointer frame, and a row that explained itself on each
-      // frame would repaint the status bar sixty times a second.
+      // The sentence already shown for this payload: dragover fires per pointer frame, and a row that
+      // explained itself each time would repaint the status bar sixty times a second.
       const [refused, setRefused] = useState(null);
-      // A row answers a hover when it can *decide* about it, even if it cannot
-      // take the drop: 所有会话 and 回收站 refuse by greying out and saying why,
-      // instead of staying silent and letting the gesture look broken.
+      // A row answers a hover when it can *decide* about it, even if it cannot take the drop: "all sessions" and
+      // the bin refuse by greying out and saying why, instead of letting the gesture look broken.
       const answersDrag =
         typeof onDrop === "function" ||
         typeof onDropNode === "function" ||
@@ -97,46 +86,37 @@
           "data-scope": scope,
           "data-drop": dropState ?? undefined,
           style: { paddingLeft: 6 + depth * 14 },
-          // A row that is being renamed must not start a drag: the pointer is
-          // in the input, and a stray drag would move the very node the user
-          // is renaming.
+          // A row being renamed must not start a drag: the pointer is in the input.
           draggable: draggable === true && !rename,
           onDragStart: draggable && !rename ? onDragStart : undefined,
           onDragEnd: () => {
-            // The drag source owns the shared payload; clearing it here covers
-            // both "dropped" and "aborted" without a window-level listener.
+            // The drag source owns the shared payload; clearing it here covers dropped and aborted.
             setDropState(null);
             dragPayload = null;
           },
           onDragOver: answersDrag
             ? (event) => {
-                // Two payloads arrive here: a bare tree node id ("text/plain")
-                // from a container drag, and the JSON id list on
-                // SESSION_DRAG_TYPE from a session drag. The validator decides
-                // per payload; anything it refuses is a greyed "no drop".
+                // Two payloads arrive: a bare node id ("text/plain") from a container drag and the JSON id list
+                // on SESSION_DRAG_TYPE from a session drag; the validator decides per payload.
                 const types = Array.from(event.dataTransfer?.types ?? []);
                 const sessionDrag = types.includes(SESSION_DRAG_TYPE);
                 if (!sessionDrag && !types.includes("text/plain")) return;
-                // Reading data during dragover is forbidden for custom types in
-                // most browsers, so the source id comes from the shared drag
-                // state the row set when the drag began.
+                // Reading data during dragover is forbidden for custom types in most browsers, so the source id
+                // comes from the shared drag state the row set when the drag began.
                 const kind = sessionDrag ? "session" : "node";
                 const verdict = canDropNode ? canDropNode(scope, kind) : true;
-                // A row that can decide but owns no handler for this half (a
-                // fixed view, a folder the rules keep apart) must still refuse:
-                // accepting a drop nothing acts on would lose the payload.
+                // A row that can decide but owns no handler for this half must still refuse: accepting a drop
+                // nothing acts on would lose the payload.
                 const handler = sessionDrag ? onDrop : onDropNode;
                 if (verdict && typeof handler === "function") {
                   event.preventDefault();
                   event.dataTransfer.dropEffect = "move";
                   if (dropState !== "ok") setDropState("ok");
                 } else {
-                  // Refusing the default is what makes the browser show 🚫 and
-                  // the row grey out instead of pretending the drop will work.
+                  // Refusing the default is what makes the browser show 🚫 and the row grey out.
                   event.dataTransfer.dropEffect = "none";
                   if (dropState !== "bad") setDropState("bad");
-                  // Grey is a verdict, not an explanation: say which rule
-                  // refused the payload, once per hover.
+                  // Grey is a verdict, not an explanation: say which rule refused, once per hover.
                   const reason = typeof dropRefusal === "function" ? dropRefusal(scope, kind) : null;
                   if (reason && reason !== refused) {
                     setRefused(reason);
@@ -169,9 +149,8 @@
             event.stopPropagation();
             if (!rename) onSelect(scope);
           },
-          // A double click on a tree row enters it, the same as a single click:
-          // without this the browser selected the label text instead, which is
-          // what "双击打不开工作区" looked like.
+          // A double click on a tree row enters it like a single click; without this the browser selected the
+          // label text instead, which read as "a double click does not open a workspace".
           onDoubleClick: (event) => {
             event.stopPropagation();
             if (!rename) onSelect(scope);
@@ -200,14 +179,11 @@
               onCancel: rename.onCancel,
             })
           : h("span", { className: "lbl" }, label),
-        // The mark for 置顶: the row stays where it lives and only sorts first,
-        // so this glyph is the whole visible difference (see the .tpin rule).
+        // The pinned mark: the row stays where it lives and only sorts first, so this glyph is the whole
+        // visible difference (see the .tpin rule).
         pinned ? h("span", { className: "tpin", title: T("已置顶") }, h(Icon, { name: "pin", size: 10 })) : null,
-        // A shortcut is a reference, and says so in words: the row keeps the
-        // target's own type glyph, so the label is what marks it as a pointer.
-        // The hint also carries the lifecycle rule — the shortcut is a second
-        // row for something that lives elsewhere, so deleting it is refused
-        // and unlinking is the only way out.
+        // A shortcut is a reference and says so in words: the row keeps the target's glyph, the label marks it
+        // as a pointer, and the hint carries the lifecycle rule — deleting it is refused, unlinking is the way out.
         tone === "shortcut"
           ? h(
               "span",
@@ -215,8 +191,7 @@
               T("快捷方式"),
             )
           : null,
-        // Same affordance as a list row: the pencil appears on hover/selection
-        // only, so the tree does not sprout a control on every line.
+        // Same affordance as a list row: the pencil appears on hover/selection only.
         !rename && onBeginRename
           ? h(
               "span",
@@ -257,8 +232,7 @@
       onDropSessions,
       onPlaceSessions,
       onDropShortcut,
-      // Hints leave the tree through a prop: TreePane is a module-level
-      // component, so Panel's `setHint` is not in its scope.
+      // Hints leave the tree through a prop: TreePane is module-level, so Panel's `setHint` is not in scope.
       onHint,
       rename,
       onBeginRename,
@@ -266,67 +240,51 @@
       onDropOnFixed,
       canDropOnFixed,
       onShortcutContextMenu,
-      // 空白处 in the rail: 刷新 / 粘贴 / 新建文件夹, the same three commands the
-      // list offers, because the rail has no other background to stand on. Rows
-      // stop their own event; this only fires in the gaps between them.
+      // Blank area in the rail: refresh / paste / new folder, the three commands the list offers too — the rail
+      // has no other background to stand on. Rows stop their own event; this fires only in the gaps.
       onBlankContextMenu,
       onHighlight,
-      // Activating a *reference* has to land on what it points at: the tree used
-      // to hand the shortcut id to the same onSelect a folder uses, so the panel
-      // stood inside an empty node and the list went blank.
+      // Activating a *reference* must land on what it points at: the shortcut id used to go to the folder's
+      // own onSelect, so the panel stood inside an empty node and the list went blank.
       onOpenShortcut,
       pins,
-      // 快速访问 is the host's bookmark list, not a derived view of `pins`:
-      // pinning orders a row inside 目录, this keeps a container one click away
-      // from anywhere.
+      // Quick access is the host's bookmark list, not a derived view of `pins`: pinning orders a row inside the
+      // tree, this keeps a container one click away from anywhere.
       quickAccess,
-      // A drop on the 快速访问 *label* parks the dragged container there: that
-      // label is the only part of the strip that is about the strip. Its rows
-      // are the folders themselves, so a drop on one goes inside it.
+      // A drop on the quick-access *label* parks the dragged container there — the only part of the strip that
+      // is about the strip; its rows are the folders themselves, so a drop on one goes inside it.
       onDropOnQuick,
       sessionsById,
     }) {
       const counts = tree?.counts ?? {};
       const nodes = tree?.nodes ?? {};
       const children = tree?.children ?? {};
-      // A shortcut to a session points outside the tree, so resolving its label
-      // and glyph needs the session table too. Without it the row could only
-      // ever say 失效的快捷方式 — the bug that made new shortcuts look dead.
+      // A session shortcut points outside the tree, so resolving its label and glyph needs the session table:
+      // without it the row could only say "broken shortcut" — the bug that made new shortcuts look dead.
       const sessionOf = (id) => sessionsById?.get?.(id) ?? null;
-      // The rail is navigation only, but the 目录 band still skips its containers:
-      // 收藏 / 待办 / 未分组 are pages, not directories, and a shortcut inside one
-      // is listed in the right pane for that page rather than in a tree branch.
+      // The rail is navigation only: favorites / todos / ungrouped are pages, not directories, and a shortcut
+      // inside one is listed in that page's pane rather than in a tree branch.
       const railOwned = new Set([FIXED.favorites, FIXED.todos, FIXED.ungrouped]);
 
-      /**
-       * What a drop on a container row means — one definition, every row.
-       *
-       * A 目录 row and a 快速访问 row are the same kind of target: whatever you
-       * drag ends up *inside* it. The strip lists folders and workspaces, so a
-       * drop on one of its rows has to do exactly what that same folder does one
-       * level down in 目录. Reading it as a strip gesture instead made a
-       * bookmarked folder refuse a file it happily took in the tree.
-       */
+      /** What a drop on a container row means — one definition, every row: a tree row and a quick-access row are
+       * the same target, whatever you drag ends up *inside* it. Reading a strip row as a strip gesture made a
+       * bookmarked folder refuse a file it happily took one level down in the tree. */
       const containerDrop = (targetId) => {
         const target = nodes[targetId];
         const acceptsDrop = Boolean(target?.accepts?.folder || target?.accepts?.shortcut);
-        // The verdict half is wired for every row, the acting half only for the
-        // rows the host says can take something. A row that stayed silent about
-        // an impossible drop (a session dragged onto 所有会话) left the gesture
-        // with no cue at all — the target has to say no out loud.
+        // The verdict half is wired for every row, the acting half only where the host says it can take
+        // something; a row that stayed silent left the gesture (a session onto "all sessions") with no cue.
         const answers = {
           canDropNode: (id, draggedKind) => {
             if (draggedKind === "session") {
-              // A workspace or 未分组 re-homes the session; any other reference
-              // container takes it as a shortcut. Without this the row never
-              // highlights and the browser refuses the drop before `onDrop` runs.
+              // A workspace or ungrouped re-homes the session, any other reference container takes it as a
+              // shortcut; without this the row never highlights and the drop is refused before `onDrop`.
               const node = nodes[id];
               if (!node) return false;
               if (node.accepts?.session) return true;
               return Boolean(node.accepts?.shortcut && typeof onDropShortcut === "function");
             }
-            // The row lights up when *something* in the set may land in it; the
-            // drop itself moves the legal half and says so for the rest.
+            // The row lights up when *something* in the set may land in it; the drop moves the legal half.
             const sources = draggedNodeIds();
             return sources.some((source) => source !== id && canDropInTree(source, id, nodes, children));
           },
@@ -336,9 +294,8 @@
         if (!acceptsDrop) return answers;
         return {
           ...answers,
-          // A whole check-set can arrive here: every ticked container
-          // moves, and the ones the tree rules refuse are dropped from the batch
-          // with one hint rather than cancelling the whole gesture.
+          // A whole check-set can arrive: every ticked container moves and the ones the rules refuse drop out
+          // of the batch with one hint rather than cancelling the gesture.
           onDropNode: (id) => {
             const sources = draggedNodeIds().filter((source) => source !== id);
             if (sources.length === 0) return;
@@ -352,11 +309,8 @@
             }
             onMove?.(legal, id);
           },
-          // Dropping *sessions* on a row re-homes them. A workspace gets a real
-          // move; 未分组 is a virtual placement, because the payload still belongs
-          // to its workspace on disk (hard constraint 1). A user folder can only
-          // hold a *reference*: dropping one here leaves a shortcut and moves
-          // nothing — the same rule the list rows follow.
+          // Dropping *sessions* re-homes them: a workspace gets a real move, ungrouped a virtual placement (the
+          // payload stays in its workspace on disk — hard constraint 1), a user folder only a shortcut.
           onDrop:
             onDropSessions || onPlaceSessions || onDropShortcut
               ? (id, event) => {
@@ -378,22 +332,14 @@
         };
       };
 
-      // The fixed band is a rail of always-reachable entries, and 目录 is where
-      // things really live. They are not duplicates: the rail is a shortcut that
-      // stays in view while 目录 is expanded three levels deep.
-      //
-      //   1. 固定入口 — 根目录, 所有会话, 未分组, 回收站, 待办, 收藏
-      //   2. 快速访问 — the user's pinned containers (folders / workspaces)
-      //   3. 目录     — the real hierarchy, 根目录 first
-      //
-      // Every entry shows its count, the bin included: a rail whose numbers only
-      // sometimes appear reads as broken.
+      // The fixed band is a rail of always-reachable entries (root, all sessions, ungrouped, bin, todos,
+      // favorites) and the tree is where things really live — not duplicates: the rail stays in view while the
+      // tree is expanded three levels deep. Every entry shows its count, the bin included: numbers that only
+      // sometimes appear read as broken.
       const rows = [];
-      // Highlight for the 快速访问 drop zone: one flag for the whole band, because
-      // the caption and the empty placeholder are the same target.
+      // Highlight for the quick-access drop zone: one flag for the band — caption and placeholder share the target.
       const [quickOver, setQuickOver] = useState(false);
-      // A caller that predates pins (a test harness, an older host) still gets a
-      // working tree: 置顶 is decoration, not a precondition.
+      // A caller that predates pins still gets a working tree: pinning is decoration, not a precondition.
       const pinnedMap = pins ?? {};
       const trashCount = counts[FIXED.trash] ?? 0;
       const fixedEntries = [
@@ -405,20 +351,15 @@
         { id: FIXED.favorites, icon: "star", get label() { return T("收藏"); }, count: counts[FIXED.favorites] ?? 0 },
       ];
 
-      // 根目录, 未分组, 待办 and 收藏 accept drops (a shortcut, a folder, a session
-      // into 未分组); the bin and the flat list only receive a navigate. Whether a
-      // row is a target *at all* is the host's answer — `accepts` ships with every
-      // node — and the payload decides the rest, so a wrong target greys out
-      // instead of accepting and failing.
+      // Root, ungrouped, todos and favorites accept drops (a shortcut, a folder, a session into ungrouped); the
+      // bin and the flat list only take a navigate. `accepts` ships with every node, so a wrong target greys out.
       for (const entry of fixedEntries) {
         const node = nodes[entry.id] ?? null;
         const accepts =
           Boolean(node?.accepts && (node.accepts.folder || node.accepts.session || node.accepts.shortcut)) &&
           typeof onDropOnFixed === "function";
-        // The rail is a row of buttons: every entry opens its page in the right
-        // pane and none of them grows a subtree. Expansion here put a second,
-        // truncated copy of 收藏's contents under a heading the user reads as a
-        // page name, and the chevrons made the six entries look like folders.
+        // The rail is a row of buttons: every entry opens its page and none grows a subtree — expanding put a
+        // truncated copy of favorites under a heading read as a page name, and chevrons made them look like folders.
         rows.push(
           h(Trow, {
             key: "fixed-" + entry.id,
@@ -437,16 +378,13 @@
                   onNodeContextMenu(event, { kind: "fixed", id: entry.id, nodeId: entry.id, node: node ?? { id: entry.id, fixed: true } });
                 }
               : undefined,
-            // A fixed entry is a drop target for a *drag*, never a move target —
-            // and it has to be wired on BOTH channels: a session drag calls
-            // `onDrop`, a container drag calls `onDropNode`. Wiring only the
-            // latter is why dropping a session on 收藏 silently did nothing.
+            // A fixed entry is a drop target for a *drag*, never a move target, and it must be wired on BOTH
+            // channels (`onDrop` for sessions, `onDropNode` for containers) — only the latter made a session
+            // drop on favorites do nothing.
             onDrop: accepts ? (targetId, event) => onDropOnFixed(targetId, event) : undefined,
             onDropNode: accepts ? (targetId, event) => onDropOnFixed(targetId, event) : undefined,
-            // Both halves are wired even when the entry takes nothing: the row
-            // greys out for a payload it cannot hold and `dropRefusal` names the
-            // rule. Leaving 所有会话 / 回收站 unwired made them swallow the
-            // gesture in silence, which reads as the panel ignoring the drag.
+            // Both halves are wired even when the entry takes nothing: the row greys out and `dropRefusal` names
+            // the rule — an unwired "all sessions" / bin swallowed the gesture in silence.
             canDropNode: (targetId) =>
               accepts && typeof canDropOnFixed === "function" ? canDropOnFixed(targetId) : false,
             dropRefusal: (targetId, kind) => dropRefusalFor(targetId, kind, { nodes, children }),
@@ -455,23 +393,15 @@
         );
       }
 
-      // 快速访问 — containers the user parked here on purpose. It is a strip of
-      // buttons, like the rail: a row opens its scope and nothing unfolds under
-      // it, so the band stays a fixed height no matter how deep the tree goes.
-      //
-      // The band is drawn even when it is empty, because its *label* is the target
-      // of the gesture that fills it: dragging a folder onto 快速访问 is how a
-      // container becomes a bookmark, and a label that only appears after the
-      // first bookmark cannot be found by the very drag that would create it.
-      //
-      // Its rows are a different thing: each one is the folder it names, so a drop
-      // there goes *inside* that folder, not into the strip.
+      // Quick access — containers parked here on purpose. A strip of buttons like the rail: a row opens its scope
+      // and nothing unfolds, so the band keeps a fixed height. It is drawn even when empty, because its *label*
+      // is the target of the drag that fills it — a label that only appears after the first bookmark cannot be
+      // found by the very drag that would create it. Its rows are the folders themselves, so a drop there goes
+      // *inside* that folder, not into the strip.
       const quickRows = Array.isArray(quickAccess) ? quickAccess : [];
-      // 多选拖动: every dragged container is parked, not just the one
-      // under the pointer, because the strip is a list of the same thing.
+      // Multi-select drag: every dragged container is parked, not just the one under the pointer.
       const quickSources = () => draggedNodeIds();
-      // One sentence per gesture: the band is a single surface and dragover
-      // fires on every pointer frame.
+      // One sentence per gesture: the band is a single surface and dragover fires per frame.
       const quickSay = (message) => {
         if (!message || quickHinted === message) return;
         quickHinted = message;
@@ -481,24 +411,19 @@
         typeof onDropOnQuick === "function"
           ? {
               onDragOver: (event) => {
-                // A row inside the band owns its own drop (see containerDrop),
-                // so the band's verdict only applies to its own surface: the
-                // caption, the empty line and the blank strips beside them.
+                // A row inside the band owns its own drop (see containerDrop), so the band's verdict only
+                // covers its own surface: the caption, the empty line, the blank strips beside them.
                 if (event.target?.closest?.(".trow")) return;
                 const types = Array.from(event.dataTransfer?.types ?? []);
-                // A session cannot become a bookmark — 快速访问 only holds
-                // containers — so the band says where the file *can* go instead
-                // of refusing in silence.
+                // A session cannot become a bookmark, so the band says where the file *can* go.
                 if (types.includes(SESSION_DRAG_TYPE)) {
                   quickSay(T("会话不能放进快速访问：拖到里面某个文件夹那一行上"));
                   return;
                 }
                 const sources = quickSources();
                 if (sources.length === 0) {
-                  // A drag that began in another window leaves no module state
-                  // behind: text/plain is the only half that survives that hop,
-                  // so the strip takes it and reads the id at drop time rather
-                  // than staying dead for the whole gesture.
+                  // A drag from another window leaves no module state: text/plain is the only half that
+                  // survives the hop, so the strip takes it and reads the id at drop time.
                   if (!types.includes("text/plain")) return;
                   quickHinted = "";
                   event.preventDefault();
@@ -506,10 +431,8 @@
                   if (!quickOver) setQuickOver(true);
                   return;
                 }
-                // The strip holds entry points, so it holds a folder or a
-                // workspace — nothing else. Asking here refuses the drag *before*
-                // the write, which is what stops the strip from promising
-                // 已放到快速访问 for an id the host would only skip.
+                // The strip holds folders and workspaces only; asking here refuses the drag *before* the write,
+                // instead of promising it was parked for an id the host would only skip.
                 const bookmarkable = sources.filter((id) => isBookmarkableNode(nodes[id]));
                 if (bookmarkable.length === 0) {
                   quickSay(T("快速访问只能放文件夹或工作区"));
@@ -518,15 +441,12 @@
                 }
                 quickHinted = "";
                 event.preventDefault();
-                // A drop here *adds* an entry point; nothing moves on disk, which
-                // is why the cursor says copy and not move — as long as the source
-                // allows a copy at all, otherwise the drop would be cancelled.
+                // A drop here *adds* an entry point; nothing moves on disk, so the cursor says copy.
                 event.dataTransfer.dropEffect = dropEffectFor(event.dataTransfer, "copy");
                 if (!quickOver) setQuickOver(true);
               },
               onDragLeave: (event) => {
-                // Moving between the band's own children fires leave/enter
-                // pairs; only a real exit ends the gesture.
+                // Moving between the band's own children fires leave/enter pairs; only a real exit ends it.
                 if (event.currentTarget?.contains?.(event.relatedTarget)) return;
                 quickHinted = "";
                 setQuickOver(false);
@@ -537,8 +457,7 @@
                 quickHinted = "";
                 let sources = quickSources();
                 if (sources.length === 0) {
-                  // The shared payload is gone (another window, or a browser that
-                  // cleared it): the DataTransfer is the only source left.
+                  // The shared payload is gone (another window): the DataTransfer is the only source left.
                   const raw = String(event.dataTransfer?.getData?.("text/plain") ?? "").trim();
                   if (raw) sources = [raw];
                 }
@@ -549,10 +468,8 @@
             }
           : {};
       rows.push(h("div", { key: "sep-quick", className: "tsep" }));
-      // 快速访问 is *one* drop surface: dropping a folder or workspace
-      // anywhere on the band that is not a row parks it here. Its rows mean the
-      // opposite thing — each one is the folder it names, so a file dropped on a
-      // row goes inside that folder and never re-bookmarks the strip.
+      // Quick access is *one* drop surface: a folder dropped anywhere that is not a row parks it here; its rows
+      // mean the opposite — a file dropped on a row goes inside that folder and never re-bookmarks the strip.
       const quickBand = [];
       quickBand.push(
         h(
@@ -566,8 +483,7 @@
         ),
       );
       if (quickRows.length === 0) {
-        // An empty band still says what it is for: this line is the visible
-        // reminder of the gesture, and the band around it is the target.
+        // An empty band still says what it is for: this line is the reminder, the band around it the target.
         quickBand.push(h("div", { key: "quick-empty", className: "tghost" }, T("把文件夹或工作区拖到这里")));
       }
       for (const id of quickRows) {
@@ -582,24 +498,19 @@
               count: counts[id] ?? 0,
               active: scope === id,
               tone: node.kind === "shortcut" ? "shortcut" : node.type === "workspace" ? "ws" : "default",
-              // A bookmark drags as the container it points at, so the row can be
-              // dropped anywhere the container itself could be dropped.
+              // A bookmark drags as the container it points at.
               draggable: true,
               onDragStart: (event) => {
                 dragPayload = { kind: "node", id, ids: [id], sessions: [], nodes: [id] };
                 event.dataTransfer.setData("text/plain", id);
-                // Either gesture is real: the row can be moved into a folder or
-                // offered to the 快速访问 caption, which asks for a copy.
+                // Either gesture is real: moved into a folder, or offered as a copy to the caption.
                 event.dataTransfer.effectAllowed = "copyMove";
               },
-              // This row *is* the folder: a drop here lands inside it, exactly as
-              // it would one level down in 目录. It is not a strip gesture —
-              // dragging a file onto the folder shown here must put the file in
-              // that folder, not re-bookmark the strip.
+              // This row *is* the folder: a drop lands inside it, exactly as one level down in the tree — not a
+              // strip gesture.
               ...containerDrop(id),
               onSelect,
-              // The same menu as the row's twin in 目录 — 移出快速访问 included, so
-              // the bookmark can be dropped from the place it is shown.
+              // The same menu as the row's twin in the tree — "remove from quick access" included.
               onContextMenu: onNodeContextMenu
                 ? (event) => {
                     event.preventDefault();
@@ -624,34 +535,26 @@
       rows.push(h("div", { key: "sep-dir", className: "tsep" }));
       rows.push(h("div", { key: "cap-dir", className: "tcap" }, T("目录")));
 
-      // A function declaration rather than a const arrow: the rail above calls
-      // it for the children of 收藏 / 待办 / 未分组, and a `const` would still be
-      // in its temporal dead zone at that point.
+      // A function declaration rather than a const arrow: it recurses into itself and the tree walk below calls
+      // it, so a `const` would still be in its temporal dead zone there.
       function walk(id, depth) {
         const node = nodes[id];
         if (!node) return;
-        // The three reference containers are rail rows, and the rail renders
-        // their children too, so walking into them here would list the same
-        // shortcut twice. 根目录 is a rail row as well — the 目录 band *is* its
+        // The three reference containers are rail rows and the rail renders their children too, so walking into
+        // them here would list the shortcut twice. The root is a rail row as well — the tree band *is* its
         // contents, which is why it is not in `railOwned`.
         const kids = (children[id] ?? [])
           .map((child) => nodes[child])
           .filter((child) => child && child.id !== FIXED.all && child.id !== FIXED.trash && !railOwned.has(child.id))
-          // A session shortcut is a bookmark, not a branch: it has no subtree to
-          // unfold, and the row it drew in the tree looked like a container that
-          // opened nothing. The folder's list still shows it, which is where it
-          // can be opened or removed.
+          // A session shortcut is a bookmark, not a branch: it has no subtree, and the row it drew looked
+          // like a container that opened nothing; the folder's list still shows it.
           .filter((child) => !(child.kind === "shortcut" && child.shortcutKind === "session"))
           .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-          // 置顶 is a ranking, not a band: a pinned row sorts first among the
-          // siblings it already has. Hoisting it into 快速访问 instead reads as
-          // "the folder moved" and hides it from 目录 — the two features would
-          // share one map. Array#sort is stable, so this keeps the manual order
-          // inside each of the two groups.
+          // Pinning is a ranking, not a band: a pinned row sorts first among its siblings; hoisting it into
+          // quick access would read as "the folder moved". Array#sort is stable, so manual order survives.
           .sort((a, b) => Number(Boolean(pinnedMap[b.id])) - Number(Boolean(pinnedMap[a.id])));
         const isOpen = expanded.has(id);
-        // A workspace row renames the *native* workspace record, a folder row
-        // renames the sidecar node: the two id spaces never mix.
+        // A workspace row renames the *native* record, a folder row the sidecar node: never mix the id spaces.
         const renameKind = node.type === "workspace" ? "workspace" : "folder";
         const effectiveId = node.type === "workspace" ? node.workspaceId ?? id : id;
         rows.push(
@@ -668,9 +571,8 @@
             expanded: isOpen,
             pinned: Boolean(pinnedMap[id]),
             onToggle,
-            // A shortcut is a reference, not a place: there is nothing to open
-            // beneath it, so activating it goes to the original instead of
-            // standing in an empty scope.
+            // A shortcut is a reference, not a place: activating it goes to the original instead of standing
+            // in an empty scope.
             onSelect:
               node.kind === "shortcut" && onOpenShortcut
                 ? (event) => {
@@ -687,23 +589,17 @@
               rename.surface !== "list"
                 ? rename
                 : null,
-            // Fixed containers (根目录/收藏/待办/未分组/回收站) are not the user's
-            // to rename, so they get no editor at all. A workspace is addressed
-            // by its native workspaceId — handing the tree id (w-<uuid>) to the
-            // folder route would rename nothing and answer bad-request instead.
-            // 默认工作区 is a real workspace whose label is synthetic (the host
-            // always calls it 默认工作区), so editing it would be a no-op round
-            // trip; every other workspace is fair game.
-            // Fixed containers get no context menu: every item on it would be
-            // disabled, which is worse than not offering one.
+            // Fixed containers are not the user's to rename, so no editor. A workspace is addressed by its native
+            // workspaceId — the tree id (w-<uuid>) on the folder route answers bad-request — and the default
+            // workspace's label is synthetic, so editing it is a no-op. Fixed rows get no context menu either:
+            // every item would be disabled.
             onContextMenu:
               node.kind === "shortcut" && onShortcutContextMenu
                 ? (event) => {
                     event.preventDefault();
                     event.stopPropagation();
-                    // Highlight, never navigate: navigation clears the
-                    // checked set, and a right-click inside a selection must
-                    // act on the whole selection.
+                    // Highlight, never navigate: navigation clears the checked set, and a right-click inside
+                    // a selection must act on the whole selection.
                     (onHighlight ?? onSelect)?.(id);
                     onShortcutContextMenu(event, { kind: "shortcut", id, nodeId: id, node });
                   }
@@ -719,14 +615,12 @@
               onBeginRename && !node.fixed && node.kind !== "shortcut"
                 ? () => onBeginRename(renameKind, effectiveId, "tree")
                 : undefined,
-            // A shortcut is draggable like any other row: moving it moves the
-            // *reference*, never the target.
+            // A shortcut drags like any row: moving it moves the *reference*, never the target.
             draggable: node.type === "folder" ? !node.fixed : true,
             onDragStart: (event) => {
               dragPayload = { kind: "node", id };
               event.dataTransfer.setData("text/plain", id);
-              // A tree row is both movable (into a folder) and copyable (onto a
-              // folder as a shortcut, or onto the 快速访问 caption as a bookmark).
+              // A tree row is both movable (into a folder) and copyable (a shortcut, a bookmark).
               event.dataTransfer.effectAllowed = "copyMove";
             },
             // Whatever lands here goes *inside* this node.
@@ -736,13 +630,10 @@
         if (isOpen) for (const child of kids) walk(child.id, depth + 1);
       }
 
-      // 目录 starts at 根目录 only: 回收站 is the one node outside the root and
-      // the fixed band already offers a direct entry to it.
+      // The tree starts at the root only: the bin is the one node outside the root, and the fixed band offers it.
       walk(FIXED.root, 0);
-      // The empty tail of the rail: rows fill from the top, so a short tree
-      // leaves the bottom half as bare `<aside>` — which the rail does handle,
-      // but only where the aside itself is hit. A filler makes that whole
-      // remainder one honest target for the blank-area menu and for drops.
+      // The empty tail of the rail: rows fill from the top, so a short tree leaves bare `<aside>` — a filler
+      // makes that remainder one honest target for the blank-area menu and for drops.
       rows.push(h("div", { key: "tree-blank", className: "tblank", "aria-hidden": "true" }));
 
       return h(
@@ -751,9 +642,8 @@
           className: "pane-tree",
           id: "se-tree",
           style: { flexBasis: width + "px", width: width + "px" },
-          // Rows carry their own menu and stop the event; this is the rail's
-          // bare background. The closest() guard is belt-and-braces for the
-          // 目录 node rows, whose handler does not call stopPropagation.
+          // Rows carry their own menu and stop the event; this is the rail's bare background. The closest() guard
+          // covers tree rows, whose handler does not call stopPropagation.
           onContextMenu: onBlankContextMenu
             ? (event) => {
                 if (event.target?.closest?.(".trow")) return;
@@ -765,4 +655,3 @@
         rows,
       );
     }
-

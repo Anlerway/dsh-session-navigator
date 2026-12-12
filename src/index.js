@@ -1,18 +1,7 @@
 /**
- * dsh-session-navigator — host half.
- *
- * A Cordis plugin loaded as an out-of-tree bundle row (see cordis.patch.yml).
- * It owns the server side of the session explorer: a single `/session-navigator/api`
- * prefix route registered on the DSH webserver, plus the sidecar store that
- * lives in a directory next to `~/.dsh` (see src/paths.js).
- *
- * Scope of this file: service wiring, route dispatch, capability probing and
- * error mapping. Business logic lives in `domain/`, data access in `sources/`
- * and `store/`; nothing else is invented here.
- *
- * The plugin declares `webServer` as its only hard dependency: a profile
- * without an HTTP server has no browser half either, so there is nothing to do
- * there and the loader should skip the row entirely.
+ * The host half: mounts one `/session-navigator/api`-prefixed route on the DSH webserver, with the sidecar store in the
+ * data directory beside `~/.dsh` (see src/paths.js). Only service wiring, route dispatch, capability probing and error
+ * mapping live here; behaviour is in domain/, data access in sources/ and store/.
  */
 
 import { join } from "node:path";
@@ -61,16 +50,12 @@ import { wallpaperRoutes } from "./routes/wallpaper.js";
 import { detachedRoutes } from "./routes/detached.js";
 
 export const name = "dsh-session-navigator";
-// The plugin needs the HTTP server and nothing else. The detached window no
-// longer loads the DSH app (it has its own local page and talks to the API
-// through the helper preload), so the `connection` service is not required —
-// asking for it would make the plugin refuse to load on a profile that has none.
+// Only the HTTP server is a hard dependency: the detached window serves its own local page and no longer loads the DSH
+// app, and asking for `connection` would make every profile without that service fail to load.
 export const inject = ["webServer"];
 
 /**
- * `:name` segments are decoded into `req.params` before the handler runs, so
- * path parameters reach a handler through the request and never as an extra
- * argument.
+ * A `:name` segment is decoded into `req.params` before the handler runs, so path parameters arrive with the request.
  *
  * @typedef {(api: PluginApi, req: any, res: any, url: URLSearchParams) => Promise<any> | any} RouteHandler
  */
@@ -82,8 +67,8 @@ export function apply(ctx) {
   const webServer = getService(ctx, "webServer");
   if (!webServer || typeof webServer.register !== "function") return;
 
-  // The data directory is mutable: a completed migration moves it, and every
-  // later request must read and write the new location without a restart.
+  // The data directory can move: after a migration it is swapped in place, so later requests read and write the new
+  // directory without a restart.
   let dataDir = resolveDataDir();
   let paths = dataPaths(dataDir);
   let documents = openDocuments(paths);
@@ -98,30 +83,22 @@ export function apply(ctx) {
   openAt(dataDir);
 
   // ── Electron component + detached window ─────────────────────────────────
-  // Both are optional: the plugin is fully usable without the component, and
-  // `POST /detached/open` is refused (with a reason) until it is ready.
+  // Both are optional: without the component plugin everything else works, and `POST /detached/open` is refused with a
+  // reason.
   const componentFor = (dir) => componentManagerFor(dir, { ctx });
   let component = componentFor(dataDir);
   let detached = null;
-  // The panel and the detached window are two documents that cannot call each
-  // other; this is the one place they can meet (see src/host/bridge.js).
+  /* The panel and the detached window are documents that cannot reach each other; this is their only meeting point (see
+   * src/host/bridge.js). */
   const bridge = createBridge();
-  // The newest session-state snapshot the panel announced. The rows are the
-  // panel's knowledge (only DSH's renderer has `uiSession`), but keeping the last
-  // one here is what lets the Host answer a window on its own — see
-  // src/host/status-board.js for the two lateness bugs that made this necessary.
+  /* The last session states the panel announced: `uiSession` is known only to the DSH render layer, and keeping the last
+   * one lets the host answer the window itself (see src/host/status-board.js). */
   const statusBoard = createStatusBoard();
-  // The live palette, pushed by the panel and read by the detached window.
+  /* The live palette the panel pushes and the detached window reads. */
   const theme = createThemeStore();
 
-  /**
-   * A GPU Chromium could not use is a fact about this machine, not a
-   * preference. Remember it so the next launch does not start a GPU process
-   * that will fall back to software anyway; the settings page keeps the switch
-   * as the user's override for a driver that has since been fixed.
-   *
-   * @param {{ reason?: string }} report
-   */
+  /** Record that this machine cannot use the GPU (a fact, not a preference) so the next launch does not spawn a process
+   * doomed to fall back to software rendering; the Settings toggle stays the user's override. @param {{ reason?: string }} report */
   const rememberGpuUnavailable = async (report) => {
     try {
       const current = normalizeSettings(await documents.settings.read());
@@ -139,18 +116,14 @@ export function apply(ctx) {
     if (detached) return detached;
     detached = createDetachedController({
       dataDir,
-      // `.cjs` on purpose: this package sets "type": "module", so a `.js`
-      // file is loaded as ESM and the helper's `require("electron")` throws
-      // "require is not defined in ES module scope" before any window opens.
+      // It must be `.cjs`: the package says "type": "module", so a `.js` file loads as ESM and the helper's
+      // `require("electron")` throws "require is not defined in ES module scope" before any window opens.
       helperMain: join(import.meta.dirname ?? new URL(".", import.meta.url).pathname, "detached", "main.cjs"),
       runtime: async () => {
         const status = await component.status();
-        // `component.binary` resolves against the *installed* runtime name (or
-        // the borrowed one); `component.paths.binary` is the un-stamped default
-        // and does not exist once an install has published into a stamped
-        // directory. A borrowed runtime additionally needs its app passed
-        // explicitly, because that tree belongs to another plugin and nothing may
-        // be written into it.
+        // `component.binary` is the installed (or borrowed) runtime; `component.paths.binary` is the unstamped default,
+        // which does not exist once an install was released. A borrowed tree belongs to another plugin and is not
+        // writable, so the app directory is passed explicitly.
         return {
           binary: component.binary,
           ready: status.phase === "ready",
@@ -163,14 +136,8 @@ export function apply(ctx) {
       onGpu: (report) => {
         if (report?.available === false) void rememberGpuUnavailable(report);
       },
-      /**
-       * Window → Host reports are forwarded to the panel as bridge commands.
-       *
-       * The helper owns the OS window; whether it was closed by the user, or
-       * whether it is still loading, is knowledge only that process has. Passing
-       * it through the same bus the window already publishes on means the panel
-       * needs no second channel to learn it.
-       */
+      /** Turn window → host reports into bridge commands: the OS window belongs to the helper, only it knows whether it is
+       * closed or still loading, and the same bus the window already uses spares the panel a second channel. */
       onEvent: (event) => {
         if (event === "closed") bridge.publish("window-closed", null);
         else if (event === "hello") bridge.publish("window-open", null);
@@ -198,8 +165,8 @@ export function apply(ctx) {
     /** Point the plugin at another directory (used by the migration). */
     reopen: (dir) => {
       openAt(dir);
-      // The component lives inside the data directory, so a migration moves it
-      // too: the manager has to be rebuilt for the new root.
+      // The component lives inside the data directory and a migration moves it along, so the manager is rebuilt at the
+      // new root.
       component = componentFor(dir);
       detached = null;
     },
@@ -211,13 +178,8 @@ export function apply(ctx) {
     get detached() {
       return detachedFor();
     },
-    /**
-     * Whether a window is on screen, without creating the controller.
-     *
-     * The getter above builds one on first read (and binds its control
-     * socket), so anything that only needs the boolean — the cache sweep has
-     * to know whether a Chromium holds its profile — must ask here instead.
-     */
+    /** Whether a window is on screen, without creating the controller: the getter above spawns it and binds the control
+     * socket on first read, so a plain boolean (cache cleanup asking whether Chromium holds the profile) asks here. */
     get detachedOpen() {
       return detached?.running === true;
     },
@@ -227,15 +189,9 @@ export function apply(ctx) {
     statusBoard,
     /** The panel's last reported palette (see /theme). */
     theme,
-    /**
-     * The capability snapshot, async because the component phase is.
-     *
-     * `component.snapshot` is the in-memory record, which starts as `absent`
-     * and is only refreshed by `status()` (it reconciles against the disk).
-     * Reading the snapshot here answered `absent` for every `/bootstrap` even
-     * when the runtime was installed and working, so the panel greyed out
-     * 独立窗口 with "没有Electron 组件" on a machine that had one.
-     */
+    /** Capability snapshot, async because the component phase hits the disk. Do not read `component.snapshot`: that is an
+     * in-memory record only `status()` refreshes against the disk, and reading it leaves machines that installed Electron
+     * reporting no Electron component forever. */
     capabilities: async () => {
       const status = await component.status();
       return probeCapabilities(ctx, {
@@ -245,30 +201,21 @@ export function apply(ctx) {
     },
     reader: createReader({
       dshHome: () => dshHome(),
-      // Live services are optional: `getService` is re-asked on every read, so
-      // a row that appears after this plugin was applied is still picked up.
+      // The live service is optional: `getService` is asked again on every read, so rows that appear only after this
+      // plugin loaded are picked up too.
       workspaceService: () => getService(ctx, "workspaceRegistry") ?? getService(ctx, "workspaces"),
       runningIds: () => runningSessionIds(ctx),
-      // The sidecar decorates the derived tree: user folders, placements and the
-      // trash index. A broken document degrades to "no folders, empty trash" in
-      // the reader rather than failing the whole listing.
+      // The sidecar adds user folders, placement and the bin index to the derived tree; broken documents degrade inside
+      // the reader to "no folders, empty bin" instead of taking the whole listing down.
       overlay: () => readOverlay(documents),
-      // Live getters, not captured strings: 数据目录 can be relocated at runtime
-      // (the migration above rebuilds `paths`), and the manifest must follow it
-      // instead of describing another directory's logs.
+      /* A getter rather than a captured string: the data directory can move at runtime (a migration rebuilds `paths`) and
+       * the manifest has to follow. */
       manifestPath: () => paths.manifest,
       manifestTmpDir: () => paths.tmpDir,
     }),
-    /**
-     * 会话内容 index: the only state the panel cannot derive from the
-     * listing. Lazy and bounded, so a panel that never searches content never
-     * reads a log.
-     *
-     * The cache file is derived and disposable, so it is keyed off the
-     * live `paths` getter rather than a snapshot taken at startup: a data
-     * directory migration moves it with everything else. It is written
-     * unconditionally.
-     */
+    /** The session content index: the only panel state that cannot be derived from a listing. Lazy and bounded, reading no
+     * log until content is searched; its cache file is disposable and rebuildable, so it follows the live `paths` and
+     * moves with the data directory. */
     content: createContentIndex({
       store: {
         get path() {
@@ -279,67 +226,38 @@ export function apply(ctx) {
         },
       },
     }),
-    /**
-     * The background half of 搜索索引设置: 允许空闲时自动建立 spends a slice
-     * of the build between requests, and 重新建立 runs the same loop on demand.
-     * One builder owns both so two builds can never read the same logs twice.
-     */
+    /** The background half of the search-index setting: "build while idle" spends a slice between requests and "rebuild"
+     * runs the same loop on demand, so two builds never read the same logs twice. */
     indexBuilder: createIndexBuilder(),
   };
 
-  /**
-   * Hand the manifest to the next start when this one ends.
-   *
-   * The wait for quiet covers normal use; this covers the process that is closed
-   * inside that window — with a minute of quiet and a ten minute cap, most closes
-   * — and would otherwise pay a full scan next time: the exact cost the manifest
-   * exists to remove. Not awaited: disposal is
-   * synchronous, and the write is atomic, so a flush that does not finish leaves
-   * the previous file rather than a broken one.
-   */
+  // Hand the manifest to the next launch on exit: that covers a process killed inside its quiet window (the usual case),
+  // which would otherwise pay one full scan next time. Not awaited — dispose is synchronous and the write atomic, so an
+  // unfinished write leaves the old file, not a broken one.
   ctx.effect?.(() => () => void api.reader.flushManifest(), "session-navigator: sessions manifest");
 
-  /**
-   * AI 字段.
-   *
-   * Deliberately *not* in the object literal above: it needs `api` itself (the
-   * reader snapshot for a session's title and log path, the annotations for its
-   * note and tags), and a literal cannot refer to the binding it is defining.
-   *
-   * `getLlm` is a getter and not a captured value for the same reason the
-   * workspace service is: the llm service may be activated after this plugin,
-   * and a plugin that resolved it once at load would answer "模型服务不可用"
-   * forever on a profile that has it.
-   */
+  /** AI fields. Kept outside the object literal above because they need `api` itself, which the literal cannot reference
+   * while it is being defined; `getLlm` is a getter for the same reason — llm may activate later. */
   api.summarizer = createSummarizer({
     getLlm: () => getService(ctx, "llm"),
-    // The GUI's own model catalogue. Reading it here means 设置页 offers the
-    // routes the rest of DSH offers — same names, same effort ids — instead of
-    // a second opinion assembled in this plugin. Optional: a profile without
-    // the session controller falls back to walking the llm registry.
+    /* Use the GUI's own model catalog: the route the settings page offers carries the same name and effort id as the rest
+     * of DSH, not a second set of this plugin's; a profile without sessionController falls back to walking the llm
+     * registry. */
     getSessionController: () => getService(ctx, "sessionController"),
-    // Both closures read `documents`, which is reassigned by a data directory
-    // migration: a captured sidecar would keep writing to the old file.
+    /* Both closures read `documents`: a migration replaces it, and a captured sidecar would keep writing the old files. */
     summaries: {
       read: () => documents.summaries.read(),
       mutate: (mutator, revision) => documents.summaries.mutate(mutator, revision),
     },
     settings: async () => normalizeSettings(await documents.settings.read()),
-    // The words this user already files sessions under: shown to the model so it
-    // reuses an existing tag instead of inventing a synonym.
+    /* The tag words this user already uses, shown to the model so it reuses old tags instead of inventing synonyms. */
     existingTags: async () => tagVocabulary(await documents.annotations.read()).map((row) => row.tag),
     session: (id) => sessionForSummary(api, id),
     log: (level, message) => log(ctx, level === "warn" ? "warn" : "info", message),
   });
 
-  /**
-   * Keep the panel in step with DSH.
-   *
-   * DSH creates, retitles, archives and runs sessions on its own; the panel is
-   * only a view of that state, so without this it kept yesterday's list, kept
-   * 进行中 on a finished turn, and needed a reopen to show a new title. Built
-   * after `api` because a structural event invalidates `api.reader`.
-   */
+  /** Make the panel follow DSH: DSH creates sessions, renames, archives and runs them itself, and without this the panel
+   * would stay on yesterday's list. Built after `api`, because structured events invalidate the reader. */
   const sync = createSessionSync({
     ctx,
     bridge,
@@ -349,37 +267,24 @@ export function apply(ctx) {
   });
   ctx.effect?.(() => () => sync.dispose(), "session-navigator: session sync");
 
-  // Two writes announce nothing, so this is the only way to hear them: 归档 /
-  // 置顶 rewrites `storages/workspace.json` without publishing (a session
-  // archived in DSH's own sidebar stayed in the panel's 未归档 group), and
-  // deleting a conversation in DSH's sidebar removes its directory without a
-  // `session/disposed` (that event belongs to the kernel; a session nobody runs
-  // never reaches it, so the panel kept a deleted row). One stat of the registry
-  // and one `readdir` of `sessions/` every few seconds cover both holes without
-  // walking the session tree.
+  // Two kinds of write send no notification and can only be heard here: archive / pin edit `storages/workspace.json`
+  // directly, and deleting a session in the DSH sidebar removes its directory without `session/disposed` (that event
+  // belongs to the kernel, which a session nobody runs never reaches). Stat the registry and `readdir` `sessions/` every
+  // few hundred milliseconds to close both gaps without walking the whole session tree.
   const storageWatch = createStorageWatch({
     dshHome: () => dshHome(),
     bridge,
     runningIds: () => runningSessionIds(ctx),
-    // The reader walks the same tree this watcher just found changed. Dropping
-    // its cache here — rather than waiting for the 1.5 s TTL — is what makes the
-    // reload this event triggers read the new layout, so a session deleted in
-    // DSH's sidebar disappears on the first push instead of the second.
+    // The reader walks exactly the tree whose change was just noticed, so its cache is dropped here (without waiting for
+    // the 1.5 s TTL) and the re-read the event triggers sees the new layout.
     invalidate: () => api.reader.invalidate(),
     log: (level, message) => log(ctx, level === "warn" ? "warn" : "info", message),
   });
   ctx.effect?.(() => () => storageWatch.dispose(), "session-navigator: storage watch");
 
-  /**
-   * 新建会话 inside a folder.
-   *
-   * DSH opens a draft at the workspace root: its sidebar has no level below a
-   * workspace, and a folder is this plugin's idea. The panel therefore asks for
-   * the intent *before* it asks DSH for the draft, and the session that appears
-   * in that workspace afterwards is filed into the folder — the only order that
-   * works, because DSH decides the session id, and a session the user opened in
-   * DSH's own sidebar must never be mistaken for the one a click just made.
-   */
+  /** "New session" inside a folder: DSH only creates drafts at a workspace root and folders are this plugin's concept, so
+   * the panel reports the intent first and then asks DSH for the draft. That order is the only one available — DSH
+   * decides the session id. */
   api.pendingDrafts = createPendingDrafts({
     readSnapshot: () => api.reader.snapshot({}),
     place: async (sessionId, parent) => {
@@ -387,10 +292,8 @@ export function apply(ctx) {
         draft.sessionPlacement ??= {};
         draft.sessionPlacement[sessionId] = parent;
       });
-      // This write answers no request the document made, so nothing announces
-      // it: the click that armed the intent is long gone, and a window in its
-      // own process never saw the fetch at all. One event, and both documents
-      // re-read the bootstrap they draw from.
+      // This write answers no request and nobody announces it: the panel that clicked the button is long gone and the
+      // detached window never sent a fetch. One event, and both documents re-read their own bootstrap.
       try {
         api.bridge.publish("sessions-changed", {
           reason: "placed",
@@ -406,20 +309,17 @@ export function apply(ctx) {
   });
   ctx.effect?.(() => () => api.pendingDrafts.dispose(), "session-navigator: pending drafts");
 
-  // A crash between "index entry written" and "payload moved" is reconciled
-  // here: the entry is promoted when its payload arrived, dropped when it did
-  // not. Best effort — a failure must never stop the plugin from serving.
+  // Repair for a crash between "index written" and "payload moved": promote when it arrived, drop it when it did not.
+  // Best effort, and a failure must not affect serving.
   reconcileTrash(api).catch(() => {});
   reconcileMoves(api).catch(() => {});
-  // 收藏 / 待办 were annotation flags before they were shortcut containers.
-  // One-way migration, idempotent, best effort: see src/host/flags.js.
+  // Favourites / todos used to be annotation marks and are now shortcut containers: a one-way, idempotent, best-effort
+  // migration, see src/host/flags.js.
   migrateFlagsToShortcuts(api, newId).catch(() => {});
 
-  // A component uninstall that could not delete its runtime (a scanner, the
-  // search indexer, a helper that had not finished exiting) left the paths on a
-  // pending list. This is the first moment they can be removed: the process that
-  // held them is the one that just exited. Best effort, and deliberately not
-  // awaited — the plugin must serve requests immediately.
+  /* Runtimes an uninstall could not delete (scanners, indexers, helpers that had not exited) stay on the pending-delete
+   * list, and the process holding them has just exited — the first moment they can go. Not awaited: the plugin has to
+   * serve requests right away. */
   component
     .sweep()
     .then((result) => {
@@ -429,14 +329,10 @@ export function apply(ctx) {
     })
     .catch(() => {});
 
-  // Declared anonymous on purpose. A route without a policy is `required`, which
-  // admits a request only with the host's own session cookie. The detached window
-  // is a separate Electron process with its own Chromium profile: the cookie is
-  // handed to the desktop shell's main process over private IPC, so that process
-  // can never present it and the page it loads was answered 401 before the handler
-  // ran. Anonymous skips only the cookie check — the host's Host/Origin fence still
-  // denies an untrusted authority first (client/connection/src/rpc-host.ts:87-90) —
-  // and cross-site writes stay refused by `assertSameOrigin` in the dispatcher.
+  // Anonymous on purpose: a route without a policy is `required` and only accepts the host's own session cookie, while the
+  // detached window is another Electron process with another Chromium profile, and that cookie lives only in the desktop
+  // main process's private IPC. Anonymous skips the cookie check alone: the Host/Origin fence
+  // (client/connection/src/rpc-host.ts:87-90) and `assertSameOrigin` still refuse untrusted origins and cross-site writes.
   const dispose = webServer.register({
     kind: "prefix",
     path: "/session-navigator/api",
@@ -448,9 +344,8 @@ export function apply(ctx) {
     ctx.effect?.(() => dispose, "session-navigator: api routes");
   }
 
-  // The helper is a child process: if the plugin is disabled or reloaded while
-  // the detached window is open, nothing else would stop it, and the window
-  // would outlive the code that owns it. `stop()` existed but was never called.
+  // The helper is a child process: nobody else stops it when the plugin is disabled or reloaded, and the window would outlive
+  // the code that owned it.
   ctx.effect?.(() => () => {
     try {
       api.detached.stop();
@@ -460,27 +355,13 @@ export function apply(ctx) {
   }, "session-navigator: detached helper");
 }
 
-/**
- * Routes whose request body is the payload, not a JSON document.
- *
- * A wallpaper is a picture or a video: base64 turns 200 MB into 270 MB, the
- * dispatcher's JSON reader caps at 8 MB, and either way the file would sit in
- * memory twice. These routes read the socket themselves and stream it to disk,
- * so this set is both the list of places where `readJsonBody` must not run and
- * the list of writes whose content type is the file's, not JSON. The same-origin
- * guard treats them accordingly; everything else about dispatch is unchanged.
- */
+/** Routes whose body is the payload: a wallpaper is an image or video, base64 would turn 200 MB into 270 MB, and the
+ * dispatcher's JSON reader caps at 8 MB. These read the socket to disk themselves, so `readJsonBody` must not run and the
+ * content type is taken from the file. */
 const RAW_BODY_ROUTES = new Set(["POST /wallpaper/custom"]);
 
-/**
- * The route table: the handlers live in src/routes/, grouped by the part of the
- * panel each serves; the keys stay "METHOD /path" without the API prefix.
- *
- * Three entries stay here on purpose: test/detached-window.test.mjs and
- * test/notes-gate.test.mjs read this file as text and pin their bodies.
- *
- * @type {Record<string, RouteHandler>}
- */
+/** The route table: handlers live in src/routes/, grouped by panel area, and a key is "METHOD /path" without the API
+ * prefix. A few must stay here because two tests read this file as text. @type {Record<string, RouteHandler>} */
 const ROUTES = {
   ...libraryRoutes,
   ...foldersRoutes,
@@ -496,37 +377,23 @@ const ROUTES = {
   ...wallpaperRoutes,
 
 
-  /**
-   * The theme DSH is using right now, as CSS custom properties.
-   *
-   * A `file://` window has no access to the app's stylesheet, so every
-   * `--dsw-alias-*` token there falls back to a hard-coded dark palette. The
-   * panel *does* see the live tokens (it is a child of the app document), so it
-   * reports them here on request and the window applies them to its own root.
-   *
-   * The token list is fixed on purpose: this route exists to theme one window,
-   * not to expose an arbitrary CSS scrape of the host UI.
-   */
+  /** The theme DSH is using right now, as CSS custom properties: a `file://` window cannot read the app's stylesheets and
+   * every `--dsw-alias-*` falls back to the hard-coded dark set; the panel is a child of the app document and sees the
+   * live tokens, so it reports them and the window applies them at its root. The token list is fixed: this route colours
+   * one window, it does not scrape the host UI's CSS. */
   "GET /theme": async (api, req) => {
     return api.theme.snapshot();
   },
 
 
-  /**
-   * Record the panel's live theme so /theme can answer for the window.
-   *
-   * Stored in memory: a theme is per-process state (DSH reloads it from its own
-   * settings on start), and persisting it would let a stale palette outlive the
-   * theme that produced it.
-   */
+  /** Record the panel's live theme for /theme to answer the window with. Memory only: the theme is process state (DSH
+   * reloads it from its own settings at start), and persisting it would let a stale palette outlive the theme that made it. */
   "POST /theme": async (api, req) => {
     const before = api.theme.snapshot();
     const next = api.theme.record(req.body ?? {});
-    // The window reads the palette once, when it loads. A flip in DSH has to be
-    // announced or a window that is already on screen keeps the old colours for
-    // as long as it stays open. Announced only when the palette really moved:
-    // the panel reports on mount and on every class/style mutation of the
-    // document element, and a repaint per report would be a round trip each.
+    /* The window reads the palette once at load, so every theme change has to be announced; otherwise open windows keep the
+     * old colours. Only a real change is announced: the panel reports on mount and on every class/style change of the
+     * document element, and repainting each time would mean a round trip each time. */
     if (!before || before.mode !== next.mode || !sameTokens(before.tokens, next.tokens)) {
       api.bridge.publish("theme-changed", { mode: next.mode });
     }
@@ -534,23 +401,11 @@ const ROUTES = {
   },
 
 
-  /**
-   * The detached window.
-   *
-   * The window is not a `file://` page with its own UI: it runs the panel's own
-   * module — this page, the shim that stands in for DSH while that module mounts,
-   * and a stylesheet that turns the floating overlay into a whole window. One UI,
-   * two surfaces.
-   *
-   * Same-origin is the point. A `file://` page cannot import the plugin's
-   * module, cannot fetch the API without a token, and gets a CSP of its own; a
-   * page served from here is the same origin as `/session-navigator/api`, so the
-   * module's existing `fetch("/session-navigator/api/…")` calls work unchanged.
-   *
-   * These are the only routes that answer with something other than the JSON
-   * envelope: each writes its own body, and `handle()` leaves a finished
-   * response alone.
-   */
+  /** The detached window runs the panel's own modules (the page, the shim that stands in for DSH, and the stylesheet that
+   * stretches the overlay to a full window) — one UI, two surfaces. Same origin is what makes it work: a `file://` page
+   * cannot import plugin modules or fetch the API with a token, while the page served here shares an origin with
+   * `/session-navigator/api`, so the modules' existing fetch calls work unchanged. These are also the only routes that do
+   * not answer with a JSON envelope. */
   "GET /ui": async (api, req, res) => serveAsset(res, UI_ASSETS.page, "text/html; charset=utf-8"),
 
   "GET /ui/window.css": async (api, req, res) => serveAsset(res, UI_ASSETS.stylesheet, "text/css; charset=utf-8"),
@@ -562,15 +417,8 @@ const ROUTES = {
   "GET /ui/client.js": async (api, req, res) => serveClientModule(res),
 
 
-  /**
-   * The build stamp of the client module currently on disk.
-   *
-   * A panel that was loaded before the plugin was updated keeps running the old
-   * module until the page reloads — and a stale panel looks exactly like a
-   * broken one: it posts to routes that behave differently and reports
-   * what the old code believed. The client compares this against the stamp
-   * baked into its own copy and offers a reload when they differ.
-   */
+  /** The build stamp of the client modules on disk: after a plugin update an old panel keeps running the old modules until
+   * it reloads, which looks the same as being broken. The client compares it with its own stamp and prompts a reload. */
   "GET /version": async () => ({ build: clientBuild(), version: pluginVersion() }),
 
   "GET /ui/react.js": async (api, req, res) => serveAsset(res, UI_ASSETS.react, "text/javascript; charset=utf-8"),
@@ -590,20 +438,9 @@ const ROUTES = {
   "GET /ui/ball-grok.png": async (api, req, res) => serveAsset(res, UI_ASSETS.ballGrok, "image/png"),
 
 
-  /**
-   * 更新说明 — what changed since the last published version, as blocks.
-   *
-   * The text comes from a document in docs/changelog/, one file per language,
-   * chosen by the language the interface is drawn in — never from a string in
-   * this plugin's source: see src/host/changelog.js for why, and
-   * src/domain/notes.js for the small subset of markdown that becomes blocks.
-   *
-   * `version` rides along so the client can decide "already read this one?"
-   * without a second request: the announcement fires at startup, and a startup
-   * that only needs to know the version should not scan sessions to learn it.
-   * `seen` is the other half of that decision — the version already delivered,
-   * recorded here rather than in the page; see src/host/notes-seen.js for why.
-   */
+  /** Update notes: the text comes from the file under docs/changelog/ picked by UI language, never from strings in the
+   * plugin source (see src/host/changelog.js; the markdown subset is src/domain/notes.js). `version` rides along so the
+   * client can judge "was this read already" without a second request, and `seen` is the other half of that judgment. */
   "GET /release-notes": async (api, req, res, query) => {
     const settings = normalizeSettings(await api.documents.settings.read());
     return {
@@ -614,26 +451,14 @@ const ROUTES = {
   },
 
 
-  /**
-   * List Electron runtimes other plugins already have, so one can be borrowed
-   * instead of downloading 150 MB again.
-   *
-   * Read-only and unauthenticated-by-nature (it is a GET behind the same origin
-   * check every other route uses): it lists directories under the DSH home and
-   * reads the version file Electron ships, nothing else.
-   */
+  /** List Electron runtimes other plugins already installed, so one can be borrowed instead of downloading 150 MB again.
+   * Read-only: it lists directories under the DSH home and reads Electron's own version file. */
   "GET /component/scan": async (api) => api.component.scan({ home: dshHome() }),
 
 
-  /**
-   * Open (or focus) the detached window.
-   *
-   * `lang` is the language the caller's DSH is drawing in. The window is a
-   * separate process on its own document, so it cannot ask DSH for that — the
-   * panel is the only side that knows, and this is the request where it says so.
-   * A code this plugin cannot draw in (or none at all) means 中文, which is also
-   * the window's own default.
-   */
+  /** Open (or focus) the detached window: `lang` is the language the calling DSH is using, and the window is another
+   * process with its own document that cannot ask DSH — only the panel knows. Unknown or absent means Chinese, which is
+   * also the window's own default. */
   "POST /detached/open": async (api, req) => {
     const status = await api.component.status();
     if (status.phase !== "ready") {
@@ -644,13 +469,9 @@ const ROUTES = {
   },
 };
 
-/**
- * Compile a route pattern into a matcher. Patterns may carry `:name` segments;
- * everything else is literal.
- *
+/** Compile a route pattern into a matcher: a `:name` segment is a parameter, everything else is literal.
  * @param {string} pattern e.g. `PATCH /folders/:id`
- * @returns {{ method: string, segments: string[], match: (path: string) => Record<string, string> | null }}
- */
+ * @returns {{ method: string, segments: string[], match: (path: string) => Record<string, string> | null }} */
 function compileRoute(pattern) {
   const [method, path] = pattern.split(" ");
   const segments = path.split("/").filter(Boolean);
@@ -669,9 +490,8 @@ function compileRoute(pattern) {
           try {
             params[expected.slice(1)] = decodeURIComponent(actual);
           } catch {
-            // `%` that is not an escape (`/folders/%zz`) throws URIError. Treat the
-            // route as unmatched: a malformed URL is a 404 from this table, not an
-            // unhandled rejection that escapes the handler's try/catch.
+            // A `%` that does not start an escape (`/folders/%zz`) throws URIError: treat it as no match, so a malformed
+            // URL is a 404 rather than an unhandled rejection escaping the handler's try/catch.
             return null;
           }
           continue;
@@ -688,13 +508,9 @@ const COMPILED = Object.entries(ROUTES).map(([pattern, handler]) => ({
   handler,
 }));
 
-/**
- * Dispatch one request against the route table.
- *
- * @param {PluginApi} api
- * @param {import("node:http").IncomingMessage} req
- * @param {import("node:http").ServerResponse} res
- */
+/** Dispatch one request through the route table.
+ * @param {PluginApi} api @param {import("node:http").IncomingMessage} req
+ * @param {import("node:http").ServerResponse} res */
 async function handle(api, req, res) {
   const route = routeOf(req.url);
   if (!route) return fail(res, 404, "bad-request", "unknown route");
@@ -716,8 +532,8 @@ async function handle(api, req, res) {
   if (!matched) return fail(res, 404, "bad-request", `no route for ${method} ${route.path}`);
 
   try {
-    // A migration rewrites every sidecar; letting a write through mid-move
-    // would either be lost in the copy or resurrect the old directory.
+    // A migration rewrites every sidecar: a write let through mid-flight is either lost in the copy or revives the old
+    // directory.
     if (api.migration && method !== "GET" && method !== "HEAD" && !route.path.startsWith("/datadir")) {
       throw codedError("migration-in-progress", "a data directory migration is running");
     }
@@ -730,15 +546,12 @@ async function handle(api, req, res) {
     }
     /** @type {any} */ (req).params = params;
     const result = await matched.handler(api, req, res, route.query);
-    // A streaming route (SSE) has already taken over the response: writing an
-    // envelope after its headers would corrupt the event stream.
+    // A streaming route (SSE) has taken over the response: writing an envelope now would corrupt the event stream.
     if (res.writableEnded || res.headersSent) return;
     ok(res, result);
     announceWrite(api, route.path, method);
-    // The panel just got what it asked for; if 允许空闲时自动建立 is on, this is
-    // the quiet moment to spend a slice of the 会话内容 index. The call
-    // is free when a slice is already queued or the switch is off — the switch
-    // itself is checked inside the builder, so no settings read happens here.
+    // The panel just got what it asked for, and with "build while idle" on this is the moment for an index slice; the
+    // switch is checked inside the builder, so no setting is read here.
     api.indexBuilder.nudge(api);
   } catch (err) {
     const code = errorCodeOf(err);
@@ -748,18 +561,9 @@ async function handle(api, req, res) {
   }
 }
 
-// `statusFor` used to be a 52-case switch here: one line per code, edited by
-// hand whenever a code was added — and the one time the line was not added, a
-// 404 was answered as a 500. The mapping is a table now (src/errors.js), where
-// a new code is one row instead of one more case, imported at the top of this
-// file so the dispatcher and the panel read the same status.
-
-// Re-exported for tests: the envelope helpers, the two halves of the revision
-// contract, and the dispatcher itself. `handle` is here because the error
-// mapping only exists on its catch path — the same throw is a 400 or a 500
-// depending on one table row — and test/routes-contract.test.mjs drives every
-// route through the real dispatcher to pin which. Everything exported is a pure
-// function of its arguments (plus a fake req/res), so testing needs no server.
+// Re-exported for tests: the envelope helpers, both halves of the revision contract, and the dispatcher itself. `handle`
+// is here because the error mapping lives only on its catch path (whether one throw is a 400 or a 500 depends on a table
+// row), and routes-contract pins every route through the real dispatcher.
 export { ROUTES, expectedRevision, handle, send, statusFor };
 
 export { announceWrite, createIndexBuilder, knownDirectory, searchSessionContent, shortcutSessionTargets };

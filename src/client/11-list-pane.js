@@ -1,12 +1,8 @@
     // ── List pane ──────────────────────────────────────────────────────────
 
-    /**
-     * A node the list draws as a container row: a workspace, the user's own
-     * folder, or a reference. Fixed views are navigation, not rows.
-     *
-     * @param {any} node
-     * @returns {boolean}
-     */
+    // A node the list draws as a container row: a workspace, the user's own folder, a reference.
+    // Fixed views are navigation, not rows.
+    /** @param {any} node @returns {boolean} */
     function isListContainer(node) {
       return (
         Boolean(node) &&
@@ -16,82 +12,41 @@
       );
     }
 
-    /**
-     * Which sessions a search may answer with: the whole library.
-     *
-     * The first cut widened the scope to the subtree of the container you stood
-     * in, which still answers "not in this folder" about a session that plainly
-     * exists two branches away — and 收藏 answered only with favorited sessions
-     * even when the title typed into the box was found elsewhere. A search box
-     * asks "where is this?", never "what is at this level", so it looks at
-     * everything unless the needle is empty (then the container lists its own
-     * rows again).
-     *
-     * 回收站 keeps its own rows: the bin is a place you are looking *at*, and a
-     * search that jumps back out of it makes 清空 impossible to aim at a subset.
-     *
-     * @param {object} input
-     * @param {string} input.needle lowercased search text, "" for none
-     * @param {string} [input.place] "all" (default) or "here"
-     * @param {string} input.scope id of the container the user stands in
-     * @param {string} input.trashScope id of 回收站
-     * @param {object[]} input.own the rows that container lists by itself
-     * @param {object[]} input.library every live session
-     * @returns {object[]}
-     */
+    // Which sessions a search may answer with: the whole library, not the subtree you stand in —
+    // a box asks "where is this?", never "what is at this level". the bin keeps its own rows: a
+    // search that jumps out of the bin makes Clear impossible to aim at a subset.
+    /** @param {object} input @param {string} input.needle lowercased, "" for none
+     * @param {string} [input.place] "all" (default) or "here" @param {string} input.scope
+     * @param {string} input.trashScope @param {object[]} input.own @param {object[]} input.library @returns {object[]} */
     function searchBaseSessions({ needle, place, scope, trashScope, own, library }) {
       if (!needle) return own;
-      // 当前目录: the user asked the box to stay where they are. It
-      // outranks everything below — including 回收站, which this only ever
+      // current folder: the user asked the box to stay where they are. It
+      // outranks everything below — including the bin, which this only ever
       // repeats, since the bin already answers with its own rows.
       if (place === "here") return own;
       if (scope === trashScope) return own;
       return library;
     }
 
-    /**
-     * The container rows a list shows, given what it is currently answering.
-     *
-     * Three questions shape the answer, and they are one function because they
-     * are one rule: *which* containers are candidates (a container's children, or
-     * — when the list is a result view rather than a place — the whole tree),
-     * which of them match the search box, and which hold at least one of the
-     * sessions the list is about to draw.
-     *
-     * A filter asks about sessions, so a folder answers it by *containing* a
-     * match: testing its name would answer a question nobody asked, and a folder
-     * whose matching sessions are all gone has nothing left to show inside it.
-     * Search widens to the whole tree because a search box that cannot find a
-     * folder three levels down is a search box that lies; 范围=全部 widens the
-     * filter for the same reason — it is a question about the library, not about
-     * the place the user happens to stand in.
-     *
-     * @param {object} input
-     * @param {object | null | undefined} input.tree
-     * @param {string} input.scope id of the node the user stands in
-     * @param {string} input.needle lowercased search text, "" for none
-     * @param {boolean} input.filterActive whether any 筛选 predicate is set
-     * @param {boolean} input.filterAll 范围=全部
-     * @param {object[]} input.sessions the rows the list is about to draw
-     * @param {boolean} [input.matchNames] false when 搜索范围 leaves 会话名 out
-     * @param {boolean} [input.local] true when 搜索位置 is 当前目录
-     * @returns {object[]}
-     */
+    // The container rows a list shows: which containers are candidates (a container's children, or
+    // the whole tree in a result view), which match the box, and which hold a row about to be
+    // drawn. A filter asks about sessions, so a folder answers by containing a match, never by name.
+    /** @param {object} input @param {object | null | undefined} input.tree @param {string} input.scope
+     * @param {string} input.needle "" for none @param {boolean} input.filterActive @param {boolean} input.filterAll
+     * @param {object[]} input.sessions @param {boolean} [input.matchNames] false when names are out; @param {boolean} [input.local] true for current folder; @returns {object[]} */
     function listContainers({ tree, scope, needle, filterActive, filterAll, sessions, matchNames = true, local = false }) {
       // The bin lists sessions only: there is no container to navigate out of.
       if (scope === FIXED.trash) return [];
       const nodes = tree?.nodes ?? {};
       const childMap = tree?.children ?? {};
-      // 当前目录 keeps the candidates local even while a needle is set: a
-      // search that promises to stay here and then lists a folder from three
-      // levels down has broken its promise, and 范围=全部 still widens the filter
-      // because that is a different question with its own switch.
+      // current folder keeps the candidates local even with a needle set: a search that promised to stay
+      // here and then listed a folder from three levels down has broken its promise.
       const wide = !local && (Boolean(needle) || (filterActive && filterAll));
       const candidates = wide
         ? Object.values(nodes)
         : (childMap[scope] ?? []).map((id) => nodes[id]);
-      // `session.home` is resolved host-side (R2), so this is a membership test
-      // against the subtree, not a second pass over the placement rules.
+      // `session.home` is resolved host-side (R2): a membership test, not a second pass over the
+      // placement rules.
       const homes = new Set();
       for (const session of sessions) if (session.home) homes.add(session.home);
       const holdsRow = (node) => {
@@ -105,10 +60,8 @@
           const haystack = `${node.name ?? ""}\n${node.path ?? ""}`.toLowerCase();
           if (!haystack.includes(needle)) return false;
         }
-        // A search that leaves 会话名 out has no name to test: the folder still
-        // earns its row when it holds one of the rows, which is how it answers a
-        // filter. Without this, 仅搜会话内容 would drop the folder that holds the
-        // very session the search found.
+        // content-only search has no name to test: the folder still earns its row when it holds one of
+        // the rows, or the search would drop the folder holding the session it just found.
         if (needle && !matchNames) return holdsRow(node);
         if (!filterActive) return true;
         if (homes.size === 0) return false;
@@ -118,29 +71,12 @@
       });
     }
 
-    /**
-     * 所有会话, cut into one band per workspace.
-     *
-     * 所有会话 is the whole library at once, and the library is not one place:
-     * DSH files every session under a workspace, so a single flat band of rows
-     * made the user read the workspace out of each row's subtitle. The band
-     * caption *is* the workspace name — the same string the tree draws for the
-     * same node — so the two surfaces answer "where does this live" the same way.
-     *
-     * Standing inside a workspace or a folder is left alone: there the list
-     * already answers "what is in here", and a caption per workspace would be
-     * one word repeated down the pane. A search or a filter is left alone too:
-     * that list answers a question about rows, not about places.
-     *
-     * Order follows the tree's own workspace order, so the bands appear in the
-     * sequence 目录 shows them; a workspace the tree does not know about (a node
-     * that is gone, a registry that has not caught up) sorts after those it
-     * knows, by name. 未分组 sinks to the bottom: it is the leftover, not a place.
-     *
-     * @param {object[]} sessions the rows the list is about to draw
-     * @param {object | null | undefined} tree
-     * @returns {Array<{ key: string, title: string, icon: string, count: number, sessions: object[] }>}
-     */
+    // all-sessions, cut into one band per workspace: the library is not one place, and a flat band made
+    // the user read the workspace out of each row's subtitle. The caption is the name the tree draws
+    // on the same node. Inside a container, searching or filtering keeps one plain band; ungrouped
+    // sinks last, and a workspace the tree cannot order sorts after the rest by name.
+    /** @param {object[]} sessions @param {object | null | undefined} tree
+     * @returns {Array<{ key: string, title: string, icon: string, count: number, sessions: object[] }>} */
     function workspaceBands(sessions, tree) {
       /** @type {Map<string, object[]>} sessionId → rows, keyed by workspaceId ("" for none) */
       const buckets = new Map();
@@ -150,9 +86,8 @@
         if (bucket) bucket.push(session);
         else buckets.set(id, [session]);
       }
-      // The tree's own order, walked the way 目录 walks it: a workspace can sit
-      // inside a user folder (drag one there and it moves), so reading only
-      // 根目录's children would order those by name instead of by placement.
+      // The tree's own order, walked the way the folder listing walks it: a workspace can sit inside a folder, so
+      // reading only root's children would order those by name instead of by placement.
       /** @type {Map<string, number>} native workspaceId → position */
       const order = new Map();
       const walk = (id) => {
@@ -170,8 +105,7 @@
       const UNKNOWN = Number.MAX_SAFE_INTEGER;
       const bands = [...buckets].map(([id, rows]) => ({
         key: id,
-        // A session with no workspace is in 未分组, and so is a workspace node the
-        // tree has already dropped: both are "nowhere", which is one word here.
+        // A session with no workspace and a workspace the tree already dropped are both "nowhere".
         title: id ? rows[0]?.workspaceTitle ?? id : T("未分组"),
         icon: id ? "monitor" : "chat",
         count: rows.length,
@@ -187,15 +121,9 @@
       return bands;
     }
 
-    /**
-     * 框选: the list could only be multi-selected one checkbox at a
-     * time. A box drag is the gesture every file manager has, and the blank
-     * space in the list is where it starts — pressing there and never moving is
-     * "a click on nothing", which clears the selection.
-     *
-     * Two pure functions so the geometry can be tested without a DOM, and one
-     * that only touches the elements it is handed.
-     */
+    // marquee: a box drag, the gesture every file manager has. The blank space starts it (pressing
+    // there and never moving is "a click on nothing", which clears the selection); the geometry is
+    // pure functions so it can be tested without a DOM, and `marqueeDrag` only touches what it is handed.
 
     /** Normalise two corners into a rectangle: dragging up-left is still a box. */
     function marqueeRect(x0, y0, x1, y1) {
@@ -207,23 +135,14 @@
       };
     }
 
-    /**
-     * The rows a box touches, in the order they were handed in.
-     *
-     * "Touches" is any overlap, not full containment: a box dragged from the
-     * first row to the third has to take all three, and demanding containment
-     * would drop the rows it only clipped. A zero-area rectangle (a click)
-     * touches nothing, which is what keeps a click from selecting whatever row
-     * its corner happened to land on.
-     *
-     * @param {{ left: number, top: number, right: number, bottom: number }} rect
-     * @param {Array<{ id: string, left: number, top: number, right: number, bottom: number }>} boxes
-     * @returns {string[]}
-     */
+    // The rows a box touches, in the order handed in. "Touches" is overlap, not containment: a box
+    // from the first row to the third takes all three. A zero-area rectangle (a click) touches
+    // nothing, which keeps a click from selecting the row its corner landed on.
+    /** @param {{ left: number, top: number, right: number, bottom: number }} rect
+     * @param {Array<{ id: string, left: number, top: number, right: number, bottom: number }>} boxes @returns {string[]} */
     function marqueeIds(rect, boxes) {
-      // A rectangle with no area is a click, not a box. It is answered here
-      // rather than by the caller so "a click selects nothing" holds for any
-      // geometry a drag could hand over.
+      // A rectangle with no area is a click, not a box — answered here so "a click selects nothing"
+      // holds for any geometry a drag could hand over.
       if (rect.right <= rect.left || rect.bottom <= rect.top) return [];
       const picked = [];
       for (const box of boxes) {
@@ -234,49 +153,29 @@
       return picked;
     }
 
-    /**
-     * Run one box drag.
-     *
-     * @param {{
-     *   event: any,
-     *   pane: any,
-     *   rect: any,
-     *   checked?: Set<string>,
-     *   canDragRow?: (id: string) => boolean,
-     *   onPick: (ids: string[] | null) => void,
-     * }} options
-     *   `pane` is the list the box lives in, `rect` the element it paints into,
-     *   and `onPick` receives the ids under the box — or null for a press that
-     *   never became one. `canDragRow` answers "would a press on this row start
-     *   a drag?" — the same question the rows ask before they set `draggable`.
-     * @returns {() => void} stops the drag, for callers that unmount mid-gesture.
-     */
+    // Run one box drag: `pane` is the list the box lives in, `rect` the element it paints into,
+    // `onPick` receives the ids under the box (null for a press that never became one), and
+    // `canDragRow` asks the rows' own "would a press here start a drag?". Returns the teardown.
+    /** @param {{ event: any, pane: any, rect: any, checked?: Set<string>, canDragRow?: (id: string) => boolean,
+     * onPick: (ids: string[] | null) => void }} options @returns {() => void} */
     function marqueeDrag({ event, pane, rect, checked, canDragRow, onPick }) {
       const stop = () => {};
-      // A press on a checkbox, a button or a resize strip belongs to that
-      // control: a box never starts there.
+      // A press on a checkbox, a button or a resize strip belongs to that control.
       if (event?.target?.closest?.("button, input, textarea, .chk, .colrsz, .twist, a, label")) return stop;
-      // 拖动要先选中: a row that would drag keeps the gesture for
-      // itself — the browser is already starting its native drag, and a box on
-      // top of it would fight for the pointer. A row that would not drag is just
-      // a surface, so the press starts a box. When the caller offers no
-      // predicate, no row can drag and every row counts as surface.
+      // drag needs the pick: a row that would drag keeps the gesture (the browser is already starting its
+      // native drag and a box on top would fight for the pointer); a row that would not is surface.
       const pressed = event?.target?.closest?.(".row[data-id]");
       const pressedId = pressed
         ? String(pressed.dataset?.id ?? pressed.getAttribute?.("data-id") ?? "")
         : "";
       if (pressedId && canDragRow?.(pressedId)) return stop;
-      // Only the primary button draws a box: the secondary one belongs to the
-      // context menu, and its mouseup must not be read as "a click on blank".
+      // Only the primary button draws a box: the secondary one belongs to the context menu.
       if (event?.button !== undefined && event.button !== 0) return stop;
       if (!pane || !rect || typeof onPick !== "function") return stop;
       event.preventDefault?.();
-      // The pane's rectangle is read again on *every* frame (see `paneBoxOf`
-      // below): a gesture outlives the layout it started in. The wheel scrolls
-      // the rows out from under the box, the edge scroll moves them, and the
-      // pane itself can be resized or pushed by an ancestor. A box built from
-      // the press-time rectangle would then draw — and hit-test — offset from
-      // the pointer by exactly that movement.
+      // The pane's rectangle is read on every frame: a gesture outlives the layout it started in
+      // (the wheel scrolls rows out from under the box, an ancestor can resize the pane), so a
+      // press-time rectangle would draw and hit-test offset from the pointer.
       const paneBoxOf = () => pane.getBoundingClientRect();
       const body = pane.querySelector?.(".listbody") ?? pane;
       // Where the list stood when the box started; see the anchor in paint().
@@ -285,13 +184,11 @@
         ? requestAnimationFrame
         : (fn) => setTimeout(() => fn(0), 16);
       const unschedule = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout;
-      // Ctrl / ⌘ adds the box to what was already checked, like every other
-      // modifying gesture in the panel; a plain drag replaces the set.
+      // Ctrl / ⌘ adds the box to what was already checked; a plain drag replaces the set.
       const base = checked && (event.ctrlKey || event.metaKey) ? new Set(checked) : null;
       const startX = event.clientX;
       const startY = event.clientY;
-      // Past the edge the list follows the pointer, so a box can reach rows that
-      // are scrolled out of sight without letting go of the mouse.
+      // Past the edge the list follows the pointer, so a box can reach rows scrolled out of sight.
       const edge = 24;
       let x = startX;
       let y = startY;
@@ -300,10 +197,8 @@
       let frame = 0;
       let lastKey = "";
 
-      // Rows move under a box that is not moving: the wheel, the scrollbar and
-      // the edge scroll all change what the box covers without a single
-      // mousemove, so the gesture repaints on scroll instead of waiting for the
-      // pointer to move again.
+      // Rows move under a box that is not moving (wheel, scrollbar, edge scroll), so the gesture
+      // repaints on scroll instead of waiting for the pointer to move again.
       const onScroll = () => {
         dirty = true;
       };
@@ -311,13 +206,9 @@
 
       const paint = () => {
         const paneBox = paneBoxOf();
-        // The anchor belongs to the *content*, not to the screen. The
-        // wheel, the scrollbar and the edge scroll all slide the rows under a
-        // pointer that never moved; a start point left at its screen position
-        // would then drag the whole selection down with the scroll instead of
-        // holding the row it started on. Undoing the scroll delta puts the press
-        // back onto that row, so what the box gains by scrolling is the rows that
-        // scrolled up under it.
+        // The anchor belongs to the *content*, not the screen: undoing the scroll delta puts the
+        // press back onto the row it started on, so what the box gains by scrolling is the rows
+        // that scrolled up under it — not the whole selection sliding down.
         const anchorX = startX - paneBox.left + (startScroll.left - (body.scrollLeft ?? 0));
         const anchorY = startY - paneBox.top + (startScroll.top - (body.scrollTop ?? 0));
         const box = marqueeRect(anchorX, anchorY, x - paneBox.left, y - paneBox.top);
@@ -329,9 +220,8 @@
         rect.style.height = Math.max(0, box.bottom - box.top) + "px";
         const boxes = [];
         for (const element of pane.querySelectorAll?.(".row[data-id]") ?? []) {
-          // Only rows that own a checkbox can join the set: a subagent row and a
-          // 特殊文件夹 draw no box, and a checked id that nothing can act on
-          // would only inflate 已选 N 项.
+          // Only rows that own a checkbox join the set: a checked id nothing can act on would only
+          // inflate "N selected".
           if (!element.querySelector?.(".chk")) continue;
           const rowBox = element.getBoundingClientRect();
           boxes.push({
@@ -345,9 +235,8 @@
         const hits = marqueeIds(box, boxes);
         const next = base ? [...new Set([...base, ...hits])] : hits;
         const key = next.join("\u0000");
-        // The pointer moves every frame; the answer only changes when the box
-        // crosses a row edge. Comparing the set keeps React out of the other
-        // 59 frames.
+        // The pointer moves every frame, the answer changes only at a row edge: comparing the set
+        // keeps React out of the other 59 frames.
         if (key === lastKey) return;
         lastKey = key;
         onPick(next);
@@ -391,12 +280,9 @@
       };
       const finish = () => {
         teardown();
-        // A press that never moved selected nothing — but only a press on the
-        // blank part of the list may say so. A press that landed on a row is
-        // that row's own click, and it arrives right after this: clearing here
-        // first turned every Ctrl+click on an unticked row into "add this one,
-        // drop the rest", because such a row is not draggable yet and its press
-        // had been taken for surface.
+        // A press that never moved selected nothing — but only on the blank part. A press that
+        // landed on a row is that row's own click, arriving right after: clearing here first turned
+        // every Ctrl+click on an unticked row into "add this one, drop the rest".
         if (!moved && !pressedId) onPick(null);
       };
 
@@ -404,26 +290,19 @@
       window.addEventListener("mousemove", move);
       window.addEventListener("mouseup", finish);
       frame = schedule(tick);
-      // Handing back the teardown rather than the mouseup handler keeps the two
-      // meanings apart: stopping a gesture early must not look like a click.
+      // Handing back the teardown rather than the mouseup handler keeps "stopped early" from
+      // looking like a click.
       return teardown;
     }
 
-    /**
-     * The search box.
-     *
-     * Calling the panel's `setQuery` on every keystroke re-renders all of it and
-     * re-runs the filter (four passes over the list) before the next key arrives —
-     * the panel owns the tree, every row and the detail pane. The box therefore
-     * holds its own draft, so the text never lags, and hands the needle to the
-     * panel once typing pauses.
-     */
+    // The search box holds its own draft and hands the needle to the panel once typing pauses
+    // (110ms): calling the panel's `setQuery` per keystroke re-renders the tree, every row and the
+    // detail pane before the next key arrives, while the text itself must never lag.
     function SearchInput({ inputRef, value, placeholder, onCommit }) {
       const [draft, setDraft] = useState(value);
       const timer = useRef(0);
-      // What the panel currently has. A value that differs came from outside the
-      // box (Escape, 上一级, a new tab) and has to be adopted; a value that matches
-      // is the echo of our own commit and must not interrupt typing.
+      // A value that differs from the panel's came from outside the box (Escape, up one level, a new tab)
+      // and must be adopted; a match is the echo of our own commit and must not interrupt typing.
       const committed = useRef(value);
       useEffect(() => {
         if (value === committed.current) return;
@@ -454,9 +333,8 @@
             commit(event.target.value);
             return;
           }
-          // Escape clears the box even while a commit is still pending. The
-          // panel closes on Escape, but it ignores keys typed into a field, so
-          // without this the first press after typing would do nothing at all.
+          // Escape clears the box even with a commit pending: the panel closes on Escape but
+          // ignores keys typed into a field, so the first press after typing would do nothing.
           if (event.key === "Escape" && (draft !== "" || committed.current !== "")) {
             event.preventDefault();
             setDraft("");
@@ -478,16 +356,14 @@
         onSelect,
         onCheck,
         onMarquee,
-        // 全选 is drawn here but Ctrl+A is claimed by the panel: the pane leaves
-        // the ids it drew in this ref so the shortcut fills the same set.
+        // select-all is drawn here but Ctrl+A is claimed by the panel: the ids this pane drew go back
+        // through this ref so the shortcut fills the same set.
         selectAllIdsRef,
-        // 全选's chord, formatted by the panel: the pane draws the label, the
-        // panel is what knows the keymap.
+        // select-all's chord, formatted by the panel: the pane draws the label, the panel knows the keymap.
         selectAllKey = "",
         checked,
         query,
-        // 搜索范围: which fields the box reads, plus the 会话内容 hits
-        // that came back from the host for the current needle.
+        // search scope: which fields the box reads, plus the content hits that came back for this needle.
         searchScopes = DEFAULT_SEARCH_SCOPES,
         contentHits,
         contentPending,
@@ -495,9 +371,8 @@
         sortDir,
         onSort,
         showArchived,
-        // The 筛选 dialog's state, already reduced to what this pane asks: is any
-        // predicate set, and is it asking about the whole library (范围=全部)
-        // rather than about the container the user stands in.
+        // The filter dialog's state, reduced to what this pane asks: is any predicate set, and is it
+        // about the whole library (scope=all) rather than this container.
         filterActive,
         filterAll,
         now,
@@ -508,7 +383,7 @@
         listRef,
         collapsed,
         onToggleChildren,
-        // 分组折叠: which bands are folded, and the button that folds one.
+        // group folding: which bands are folded, and the button that folds one.
         foldedBands = EMPTY_BANDS,
         onToggleBand,
         rename,
@@ -517,62 +392,51 @@
         onNodeContextMenu,
         clipboard,
         onDropSessions,
-        // A session dropped on a folder *inside* a workspace is filed there
-        // (a placement), not referenced: the row carries `accepts.session` and
-        // this is the call that writes it.
+        // A session dropped on a folder *inside* a workspace is filed there (a placement), not
+        // referenced: the row carries `accepts.session` and this is the call that writes it.
         onPlaceSessions,
         onDropNode,
         onDropShortcut,
         onCanAcceptNode,
         onOpenSession,
-        // 空白处 right-click: 刷新 / 粘贴 / 新建文件夹, i.e. the container's own
-        // commands. The panel builds them; the pane only forwards the event.
+        // right-click on blank space: the container's own commands. The panel builds them, the pane
+        // forwards the event.
         onBlankContextMenu,
-        // One sentence per refused drop, written to the same status bar the
-        // tree uses: a greyed row that cannot say why is only half an answer.
+        // One sentence per refused drop, in the same status bar the tree writes to.
         onHint,
       } = props;
 
-      // 分组折叠: every band caption is a button, so 所有会话 can be folded
-      // down to its workspace names. The stored key carries the scope — the same
-      // 会话 band exists in every folder, and folding one must not fold the rest.
+      // group folding: every band caption is a button. The stored key carries the scope — the same session
+      // band exists in every folder, and folding one must not fold the rest.
       const bandKey = (key) => scope + "\u0000" + key;
       const bandFolded = (key) => foldedBands.has(bandKey(key));
       const foldBand = (key) => onToggleBand?.(bandKey(key));
 
       const bodyRef = useRef(null);
       const paneRef = useRef(null);
-      // 框选: the box the drag paints into.
+      // marquee: the box the drag paints into.
       const selRectRef = useRef(null);
       const [colMode, setColMode] = useState("full");
-      // 窗格宽度 itself, not just its density: the column widths are dragged
-      // to taste, and the sum of them can outgrow the pane once the panel is
-      // narrower than the window it was laid out in (右侧栏 is the everyday
-      // case). The stored widths stay untouched; only the name column gives way.
+      // pane width itself, not just its density: the stored column widths can outgrow the pane
+      // (the side rail is the everyday case), and only the name column gives way — the stored widths stay.
       const [paneWidth, setPaneWidth] = useState(0);
       const hasSelection = checked.size > 0;
-      // 可视部分加载: a few thousand sessions is ~58k elements, and the panel
-      // rerenders on every keystroke, tick and summary tick. A row outside the
-      // viewport is therefore drawn as a placeholder — one div, exactly as tall
-      // as the row it stands for — and swapped for the real row once it comes
-      // near. The data never leaves the list: bands, counts, sorting and the
-      // check-set still see every session, only the drawing waits.
+      // visible-chunk loading: a few thousand sessions is ~58k elements and the panel rerenders on every
+      // keystroke. A row outside the viewport is a placeholder one div tall, swapped for the real
+      // row when it comes near — bands, counts, sorting and the check-set still see every session.
       const rowsMayDefer = typeof IntersectionObserver === "function";
       const [revealedIds, setRevealedIds] = useState(() => new Set());
 
-      // 多选拖动: one drag carries the whole check-set, not just the row
-      // under the pointer. It is split into the sessions a workspace can take
-      // and the containers that move as nodes, and the drop target acts on the
-      // half it can accept. The split happens here because the pane is the one
-      // place that knows both the tree and the session index.
+      // multi-select drag: one drag carries the whole check-set, split into the sessions a workspace can take
+      // and the containers that move as nodes, so a target acts on the half it accepts. The split
+      // happens here because the pane knows both the tree and the session index.
       const dragSetOf = (id) => {
         const ids = checked.has(id) && checked.size > 1 ? [...checked] : [id];
         return splitDragIds(ids, { nodes: tree?.nodes, sessionsById });
       };
 
-      // The prototype picks column density from the *list pane's* width, not
-      // the window's: the tree and detail panes are resizable, so the same
-      // viewport can need any of the three densities.
+      // Density comes from the *list pane's* width, not the window's: the other panes are
+      // resizable, so one viewport can need any of the three.
       useEffect(() => {
         const element = paneRef.current;
         if (!element || typeof ResizeObserver === "undefined") return;
@@ -585,10 +449,9 @@
         return () => observer.disconnect();
       }, []);
 
-      // One observer per pane decides when a placeholder has come close enough
-      // to be built. The root is the scrolling body, so a row is only measured
-      // against what the list actually shows, and the 800px margin means the swap
-      // happens a screen before the row is visible: scrolling never shows a seam.
+      // One observer per pane decides when a placeholder comes close enough to be built. The root
+      // is the scrolling body and the 800px margin swaps a row a screen before it is visible, so
+      // scrolling never shows a seam.
       const revealObserverRef = useRef(null);
       const watchedRef = useRef(null);
       useEffect(() => {
@@ -618,11 +481,9 @@
         };
       }, []);
 
-      // After every render, hand the observer the placeholders this render
-      // created, and forget the ones that left the document. Reading them off the
-      // DOM rather than through a ref callback is deliberate: a callback ref's
-      // identity changes on every render, so React would detach and reattach
-      // every placeholder on every keystroke.
+      // After every render, hand the observer the placeholders this render created and forget the
+      // ones that left the document. Reading them off the DOM is deliberate: a callback ref's
+      // identity changes per render, so React would reattach every placeholder on every keystroke.
       useEffect(() => {
         const observer = revealObserverRef.current;
         const body = bodyRef.current;
@@ -640,10 +501,8 @@
         }
       });
 
-      // The search box reads the fields 搜索范围 asked for. Three of them
-      // are on the rows the pane already holds; 会话内容 is not — the panel has no
-      // session text — so its hits arrive from the host index and are matched
-      // here by id.
+      // Three of search scope's fields are on the rows the pane holds; content is not (the panel has no
+      // session text), so its hits arrive from the host index and are matched here by id.
       const needle = query.trim().toLowerCase();
       const filtered = useMemo(() => {
         if (!needle) return sessions;
@@ -657,30 +516,16 @@
 
       const pinned = sorted.filter((session) => session.pinned && !session.archived);
       const normal = sorted.filter((session) => !session.pinned && !session.archived);
-      // 显示已归档的会话 is a view preference, not a deletion: with it off the
-      // rows are simply not rendered, and the status bar still counts them so
-      // the user can see that something is being hidden.
+      // show-archived is a view preference, not a deletion: with it off the rows are not
+      // rendered, and the status bar still counts them so the user sees something is hidden.
       const archived = showArchived === false ? EMPTY_LIST : sorted.filter((session) => session.archived);
 
-      // Containers shown above the sessions, split into two groups because they
-      // are two different things:
-      //
-      //   特殊文件夹 — 根目录 / 未分组 / 收藏 / 待办: views over the session set.
-      //                Fixed: no rename, no delete.
-      //   工作区与文件夹 — DSH workspaces and the user's own folders: real
-      //                containers that can be renamed, checked and moved.
-      //
-      // 特殊文件夹 hang inside 根目录 and nowhere else: they are views over the
-      // whole session set, so repeating them inside every folder would be noise.
-      //
-      // 根目录 itself is *not* in the list — you are already standing in it, and a
-      // row that navigates to where you are is a no-op that reads like a bug.
-      // The bin lists trashed sessions only: no container to navigate out of.
-      // 所有会话 is listed here too: 根目录 holds no session rows of its own, so
-      // the flat list has to be reachable as a folder from the root's list.
-      //
-      // A projected list (search, or a filter) shows results instead of a
-      // container's contents, and a fixed view is not a result.
+      // Containers above the sessions, split because they are different things: special folders (root /
+      // ungrouped / pinned / todo — fixed views, no rename, no delete) and workspaces-and-folders (real containers
+      // that can be renamed, checked and moved). Special folders hang inside root only, since repeating
+      // them in every folder is noise; root itself is not a row (you already stand in it), the bin
+      // lists trashed sessions only, and all-sessions is listed here because the root holds no session
+      // rows of its own. A projected list (search, filter) shows results, and a fixed view is not one.
       const specialNodes =
         scope !== FIXED.root || needle || filterActive
           ? []
@@ -688,20 +533,12 @@
               .map((id) => tree?.nodes?.[id])
               .filter(Boolean);
 
-      // Which containers are rows at all — a container's children, or the whole
-      // tree when the list is answering a question rather than showing a place.
-      //
-      // 收藏 / 待办 show their sessions as session rows (the flag is derived from
-      // the shortcut), so a *session* shortcut must not also be drawn as a
-      // shortcut row: one favorite would appear twice, once as a pointer and
-      // once as the thing it points at.
+      // pinned / todo show their sessions as session rows, so a *session* shortcut must not also be
+      // drawn as a shortcut row: one favorite would appear twice, as a pointer and as its target.
       const inShortcutScope = scope === FIXED.favorites || scope === FIXED.todos;
-      // A member of 收藏 / 待办 that names a folder or a workspace is drawn as that
-      // container (glyph, name, 工作区 / 文件夹 tag, no 快捷方式), which is why the
-      // row carries the target's fields and only keeps its own id: the id is the
-      // shortcut, so 移出收藏 has something to delete and the original container
-      // is never touched. A pointer whose target is gone is dropped, exactly like
-      // the tree drops it.
+      // A pinned / todo member naming a folder or workspace is drawn as that container (glyph, name,
+      // tag, no shortcut), so the row carries the target's fields and keeps only its own id: remove-from-pinned
+      // deletes the shortcut and the original is untouched. A dead pointer is dropped, as the tree does.
       const asMember = (node) => {
         if (!inShortcutScope || node?.kind !== "shortcut") return node;
         const target = shortcutTarget(node, tree);
@@ -721,10 +558,9 @@
         tree,
         scope,
         needle,
-        // 搜索范围 decides whether a folder's *name* can match. With 会话名 off the
-        // folder has to hold a matched row instead (see listContainers).
+        // names off: the folder has to hold a matched row instead (see listContainers).
         matchNames: searchScopes.name,
-        // 搜索位置 decides whether a folder from elsewhere may appear at all.
+        // the search location decides whether a folder from elsewhere may appear at all.
         local: searchScopes.place === "here",
         filterActive,
         filterAll,
@@ -734,14 +570,9 @@
         .map(asMember)
         .filter(Boolean);
 
-      /**
-       * One nested entry: the row itself, or the placeholder that holds its place.
-       *
-       * A selected row and a row under an open rename editor are always real — a
-       * highlight or a caret cannot be drawn on a div that is not there — and so
-       * is everything when the environment has no IntersectionObserver, which is
-       * any test harness and any browser old enough to lack it.
-       */
+      // One nested entry: the row, or the placeholder that holds its place. A selected row and one
+      // under an open editor are always real (a highlight or a caret cannot be drawn on a div that
+      // is not there), as is everything without an IntersectionObserver.
       const rowOf = (entry) => {
         const id = entry.session.id;
         const editing = rename?.kind === "session" && rename.id === id && rename.surface !== "tree";
@@ -775,57 +606,42 @@
       // Subagent sessions follow their parent instead of sitting beside it.
       const rowsOf = (list) => nestSessions(list, collapsed).map(rowOf);
 
-      /**
-       * Rows for a list of container nodes, wired to the right id space.
-       *
-       * A workspace row is also a drop target: dragging session rows onto it is
-       * the pointer gesture for 跨工作区移动, and it goes through the same
-       * `onDropSessions` the clipboard paste uses. `highlight` is the native
-       * drag-and-drop cue browsers already implement, so no custom overlay is
-       * needed.
-       */
+      // Rows for container nodes, wired to the right id space. A workspace row is also a drop target
+      // (cross-workspace move) through the same `onDropSessions` the paste uses; `highlight` is the browser's
+      // own native cue, so no custom overlay is needed.
       const containerRows = (nodes) =>
         nodes.map((node) => {
           const mapped = node.mapped ?? null;
           const isWorkspace = node.type === "workspace" && !mapped;
-          // A shortcut's menu acts on the reference, so it gets its own kind —
-          // ContainerRow uses the same rule, and the two must agree or the row
-          // renders one thing and the menu does another. A mapping is a third
-          // kind: it reads as the container and acts on the membership.
+          // A shortcut's menu acts on the reference, a mapping reads as the container and acts on
+          // the membership — ContainerRow uses the same rule, and the two must agree.
           const kind = mapped ? "mapping" : isWorkspace ? "workspace" : node.kind === "shortcut" ? "shortcut" : "folder";
           const isShortcut = kind === "shortcut";
           const entityId = isWorkspace ? node.workspaceId ?? node.id : node.id;
-          // A workspace is always editable (the default one included); only a
-          // fixed view is not. This is the list's copy of ContainerRow's rule, and
-          // the two must agree: a disagreement renders the pencil, sets the rename
-          // state on click, and then refuses to hand the editor down — exactly
-          // "点了编辑按钮却不弹出输入框".
+          // A workspace is always editable (the default one included); only a fixed view is not.
+          // This is the list's copy of ContainerRow's rule: a disagreement renders the pencil, sets
+          // the rename state and then refuses the editor — "clicked edit but no input appeared".
           const editable = mapped ? false : isWorkspace ? true : node.kind === "folder";
           return h(ContainerRow, {
             key: node.id,
             node,
             tree,
-            // A shortcut to a session points outside the tree; the row still has
-            // to find it to show a name and a glyph.
+            // A shortcut to a session points outside the tree; the row still finds it for a name.
             sessionOf: (id) =>
               sessionsById?.get?.(id) ?? sessions.find((session) => session.id === id) ?? null,
             pinned: Boolean(tree?.pins?.[node.id]),
-            // The badge belongs to the container the row stands for, not to the
-            // membership node — a pointer has no sessions of its own.
+            // The badge belongs to the container the row stands for — a pointer has none of its own.
             count: tree?.counts?.[mapped ? mapped.openId : node.id] ?? 0,
-            // Selected means "picked in this list", which is what makes the
-            // detail pane describe this container; the scope is only where the
-            // user currently stands (they may have selected without entering).
+            // Selected means "picked in this list", which is what makes the detail pane describe
+            // this container; the scope is only where the user stands.
             selected: selected === node.id || scope === node.id,
             checked: checked.has(node.id),
             onCheck,
             onSelect,
             onOpen: onOpenWorkspace,
             onOpenShortcut,
-            // The rename state may carry either id space: a workspace is
-            // addressed by its native id in one place and by its tree node id
-            // (w-…) in another, and a mismatch here opens an editor the row then
-            // refuses to draw.
+            // The rename state may carry either id space (native id here, `w-…` there); a mismatch
+            // opens an editor the row refuses to draw.
             rename:
               editable &&
               (rename?.id === entityId || rename?.id === node.id) &&
@@ -834,54 +650,43 @@
                 ? rename
                 : null,
             onBeginRename: onBeginRename && editable ? (id) => onBeginRename(kind, id, "list") : undefined,
-            // The row's own editor commits through here; the panel stays the
-            // only writer of a name, which is what undo and the refresh rely on.
+            // The row's own editor commits through here: the panel stays the only writer of a name.
             onRename: onRename ? (renameKind, id, value) => onRename(renameKind, id, value) : undefined,
-            // A shortcut is not editable (no rename, no checkbox) but it still
-            // needs its menu — 跳转到原位置 / 移除快捷方式. Refusing the handler for
-            // every non-editable row leaves those rows dead on right-click.
+            // A shortcut is not editable but still needs its menu (jump to original / remove shortcut);
+            // refusing the handler for every non-editable row leaves them dead on right-click.
             onNodeContextMenu:
               onNodeContextMenu && (editable || isShortcut || Boolean(mapped)) ? onNodeContextMenu : undefined,
-            // Three session targets, one rule: `node.accepts.session` is the
-            // host's answer, so a folder that sits inside a workspace takes the
-            // rows for 存放 while a folder outside every workspace takes nothing —
-            // the reference below is what it offers instead.
+            // `node.accepts.session` is the host's answer: a folder inside a workspace takes the rows
+            // for filing, one outside every workspace takes nothing and offers a reference instead.
             dropTarget:
               isWorkspace && onDropSessions && node.workspaceId
                 ? (ids, copy) => onDropSessions(ids, node.workspaceId, copy)
                 : !isWorkspace && !mapped && node.accepts?.session && onPlaceSessions
                   ? (ids) => onPlaceSessions(ids, node.id)
                   : null,
-            // A session dropped on a *folder* that is not part of a workspace (or
-            // on 收藏 / 待办) leaves a reference there: a session belongs to a
-            // workspace, so such a folder can only ever hold a pointer to it.
+            // A session dropped on a folder outside any workspace (or on pinned / todo) leaves a
+            // reference: a session belongs to a workspace, so such a folder can only hold a pointer.
             onDropShortcut:
               onDropShortcut && !isWorkspace && !mapped && !node.accepts?.session
                 ? (ids) => onDropShortcut(node.id, ids)
                 : undefined,
-            // Containers are drop targets too: a folder or workspace dragged
-            // from the tree (or from this very list) lands here through the same
+            // Containers are drop targets too: a folder or workspace lands here through the same
             // `moveNodeTo` the tree uses, so both surfaces share one rule set.
             canAcceptNode: onCanAcceptNode && !mapped ? () => onCanAcceptNode(node.id) : undefined,
             onDropNode: onDropNode && !mapped ? (targetId, sourceIds) => onDropNode(targetId, sourceIds) : undefined,
-            // One sentence per row per hover, in the status bar the rest of the
-            // panel already writes to.
+            // One sentence per row per hover, in the status bar the panel already writes to.
             onRefuse: typeof onHint === "function" ? (message) => onHint(message) : undefined,
-            // Same rule as a session row: dragging one ticked container takes the
-            // whole tick-set with it.
+            // Same rule as a session row: dragging one ticked container takes the whole tick-set.
             dragSet: dragSetOf(node.id),
           });
         });
 
-      // Group order: 置顶, 特殊文件夹, 文件夹, 工作区, 会话, then 已归档 sinks last.
-      // Workspaces and folders are separate groups on purpose — they are
-      // different objects with different owners, and mixing them made a folder
-      // look like a workspace with the wrong icon. Folders come first because
-      // they are the user's own containers (and the thing 新建文件夹 just made).
+      // Group order: pinned, special folders, folders, workspaces, sessions, then archived sinks last. Workspaces and
+      // folders stay separate — different objects, different owners — and folders come first as the
+      // user's own containers (and what new-folder just made).
       const groups = [];
-      // 置顶 is one band for sessions *and* containers: a pinned folder is as
-      // much "at the top" as a pinned session, and two separate pinned groups
-      // would make the user look in two places for the same idea.
+      // pinned is one band for sessions *and* containers: two pinned groups would make the user look
+      // in two places for the same idea.
       const pinnedContainers = containerNodes.filter((node) => tree?.pins?.[node.id]);
       const pinnedTotal = pinned.length + pinnedContainers.length;
       if (pinnedTotal > 0) {
@@ -902,19 +707,12 @@
           rows: bandFolded("special") ? null : containerRows(specialNodes),
         });
       }
-      // While searching, workspaces and folders are listed together under one
-      // 搜索结果 caption: a query is about finding a thing, not about which kind
-      // of thing it turned out to be. A filter is the same kind of list — the
-      // answer to "which of these match" — so it borrows the shape, and the
-      // caption says which question produced it.
-      // Pinned containers are already in the 置顶 band; repeating them below
-      // would show one folder twice in one list.
+      // Searching lists workspaces and folders together under one caption (a query is about finding
+      // a thing, not about its kind); a filter borrows the shape. Pinned containers are already in
+      // pinned — repeating them would show one folder twice in one list.
       const unpinnedContainers = containerNodes.filter((node) => !tree?.pins?.[node.id]);
-      // A shortcut carries `type: "shortcut"`, so neither the 文件夹 nor the
-      // 工作区 bucket below would claim it — and a row that no group renders is
-      // exactly "新建的快捷方式…主列表没有任何显示". References get their own
-      // band instead of being folded into the type they point at, because the
-      // shortcut is the row that lives *here*.
+      // A shortcut carries `type: "shortcut"`, so neither bucket below claims it, and a row no group
+      // renders is "the new shortcut … shows nothing in the main list". References get their own band.
       const shortcuts = unpinnedContainers.filter((node) => node.kind === "shortcut");
       const workspaces = unpinnedContainers.filter((node) => node.type === "workspace");
       const folders = unpinnedContainers.filter((node) => node.type === "folder");
@@ -927,9 +725,8 @@
           rows: bandFolded("found") ? null : containerRows(containerNodes),
         });
       } else {
-        // 文件夹 first, then 工作区: folders are the user's own containers and the
-        // thing they just created, so they belong where the eye lands first.
-        // Workspaces are DSH's registry and read as a reference list below them.
+        // folders first, then workspaces: the user's own containers where the eye lands first, DSH's
+        // registry below them.
         if (folders.length > 0) {
           groups.push({
             key: "folders",
@@ -958,11 +755,8 @@
           });
         }
       }
-      // 所有会话 is cut by workspace (see workspaceBands): the flat band made every
-      // row repeat its workspace in the subtitle, and the caption is the name the
-      // tree already uses. Anywhere else — inside a container, or answering a
-      // search or a filter — the list is already about a place or a question, so
-      // it keeps one 会话 band.
+      // all-sessions is cut by workspace (see workspaceBands); anywhere else — inside a container, or
+      // answering a search or a filter — the list is already about a place or a question.
       const byWorkspace = scope === FIXED.all && !needle && !filterActive;
       if (normal.length > 0) {
         if (byWorkspace) {
@@ -994,12 +788,9 @@
           rows: bandFolded("archived") ? null : rowsOf(archived),
         });
       }
-      // 窗格宽度：列宽是拖出来存的，合计不一定塞得进现在的窗格——右侧栏
-      // 里列表只有六百多像素，full 档的 748px 会让行比视图还宽，横向滚动一
-      // 出现，表头（不滚）和行（滚了）就错开。所以名字列让出超出的那截：
-      // 勾选 32、行右内边距 12、表头左右 32 是固定开销，其余可见列按 colMode
-      // 照算，名字列留 110 的下限；拖出来的宽度仍原样存在设置里，窗格一变宽
-      // 就回来。全选那一行、表头和行都只认 --w-name，所以它们一起让。
+      // Pane width: the stored column widths are dragged by hand and need not fit the
+      // pane now — in the side rail the full widths make a row wider than the view, and
+      // horizontal scroll leaves the header still while rows move. The name column yields (floor 110; checkbox 32, row padding 12, header sides 32 are fixed).
       const LIST_CHECK_WIDTH = 32;
       const LIST_ROW_PADDING = 12;
       const LIST_HEADER_CHROME = 32;
@@ -1029,22 +820,11 @@
         "--w-status": `${colWidths.status}px`,
       };
 
-      // 全选: the header box speaks for exactly the rows this view lists — the
-      // ones 筛选 and 搜索 left on screen, not the whole scope. Three states, so a
-      // half-filled list says so instead of looking unchecked, and so a click
-      // that completes a partial selection stays possible.
-      //
-      // Those rows are not only sessions. A folder, a workspace and a reference
-      // each carry a box of their own and each can be deleted or moved in bulk,
-      // so a 全选 that filled the sessions and skipped the containers above them
-      // made the user tick every folder by hand — the one thing 全选 exists to
-      // avoid. The list is the only place that knows which containers it drew
-      // (search, 筛选 and 显示已归档 all change the answer), so the ids are
-      // gathered here and handed back to the panel through the ref, which is how
-      // Ctrl+A ends up filling the same set as the box.
-      // Only the containers that draw a box: 文件夹, 工作区, 收藏. A 特殊文件夹 is
-      // fixed (no box, no rename), and checking one would put 回收站 in a set that
-      // 删除 and 拖动 read as targets.
+      // select-all speaks for exactly the rows this view lists (what filter and search left on screen), and
+      // those rows include containers: a box that filled sessions and skipped the folders above them
+      // made the user tick each by hand. Three states, so a half-filled list says so; the ids go
+      // back through the ref, which is how Ctrl+A fills the same set. Only folders / workspaces / pinned
+      // draw a box — a special folder is fixed, and the bin in the set would be a target for delete.
       const boxed = (node) => node.kind === "folder" || node.kind === "workspace" || node.kind === "shortcut";
       const drawn = [...pinned, ...normal, ...archived];
       const headIds = [...containerNodes.filter(boxed).map((node) => node.id), ...drawn.map((session) => session.id)];
@@ -1118,16 +898,13 @@
           {
             className: "listbody" + (hasSelection ? " has-sel" : ""),
             ref: bodyRef,
-            // 框选 starts on the space between rows and on any row
-            // that is not picked; a press on a picked row belongs to
-            // its own drag, and a press on a control inside one is that
-            // control's own.
+            // marquee starts on the space between rows and on any row not picked; a press on a
+            // picked row belongs to its own drag, one on a control inside it to that control.
             onMouseDown: onMarquee
               ? (event) => onMarquee(event, paneRef.current, selRectRef.current)
               : undefined,
-            // A row stops its own contextmenu, so this only fires on the space
-            // between rows, on a band caption or on the empty state — which is
-            // exactly what 空白处 means here.
+            // Rows stop their own contextmenu, so this fires on the space between them, on a band
+            // caption or on the empty state — exactly what blank space means here.
             onContextMenu: onBlankContextMenu
               ? (event) => {
                   event.preventDefault();
@@ -1165,8 +942,8 @@
                     {
                       type: "button",
                       className: "grp" + (folded ? " folded" : ""),
-                      // The caption *is* the control, and it says its state out
-                      // loud: a chevron next to a bare word is a guess.
+                      // The caption *is* the control and says its state out loud: a chevron next to
+                      // a bare word is a guess.
                       "aria-expanded": folded ? "false" : "true",
                       title: folded ? T("展开此分组") : T("折叠此分组"),
                       onClick: () => foldBand(group.key),
@@ -1176,12 +953,11 @@
                     h("span", { className: "gtitle" }, group.title),
                     h("span", { className: "gcount" }, formatCount(group.count)),
                   ),
-                  // A folded band builds no rows at all: collapsing a 500-row list
-                  // must not cost the same as showing it.
+                  // A folded band builds no rows: collapsing a 500-row list must not cost what
+                  // showing it does.
                   folded ? null : group.rows,
                 );
               }),
         ),
       );
     }
-

@@ -1,30 +1,16 @@
 /**
- * 更新说明 — a release-note document, turned into blocks the settings window can
- * draw.
- *
- * The notes are a *document*, not strings in this bundle: the maintainer edits
- * docs/changelog/<language>.md, the host reads it per open, and the page draws
- * whatever it finds.
- * That is the whole point — rewording a release note must not need a code change,
- * and a panel that survived an update must not keep showing words that were
- * replaced after it was built.
- *
- * The subset accepted here is deliberately small (headings, bullets, numbered
- * lists, rules, bold, code). Anything else stays a paragraph, so an unfamiliar
- * line still shows up as text instead of vanishing from the dialog.
+ * Update notes — split one release-note document into the blocks the settings window can draw. The document
+ * is not a string in the bundle: the maintainer edits `docs/changelog/<language>.md` and the host reads it on
+ * every open, so wording changes need no build and the panel never shows stale copy.
  */
 
-/** Past this the file is not a release note. Refuse rather than ship a megabyte
- *  of prose to a settings window. */
+/** Past this the file is not a release note: refuse rather than ship a megabyte to a settings window. */
 export const NOTES_MAX_BYTES = 200_000;
 
 const HEADING = /^(#{1,6})\s+(.*)$/;
 
-/**
- * The ways a release-note document introduces itself, one per language this
- * plugin speaks. The colon is required: a body line that merely starts with
- * "Release notes" is prose, and taking it as the title would swallow it.
- */
+/** One title prefix per language the plugin speaks; the colon is required, or a body line
+ * merely starting with "Release notes" would be swallowed as the title. */
 const TITLE = /^(?:更新说明|更新說明|Release notes|リリースノート|更新情報|업데이트 안내|Versionshinweise|Notes de version|Notas de la versión|Notas da versão|Примечания к выпуску)\s*[:：]/i;
 const RULE = /^(?:={3,}|-{3,}|\*{3,})$/;
 const BULLET = /^[*+-]\s+(.*)$/;
@@ -51,12 +37,8 @@ export function notesRuns(text) {
 }
 
 /**
- * Parse a release-note document.
- *
- * The first line is taken as the title when it introduces the document in one of
- * the languages it ships in (`更新说明：…`, `Release notes: …`, `更新情報：…`) —
- * the dialog prints the version it is running in its own header, so repeating it
- * as body text would read as a mistake.
+ * Parse a release-note document; the first line is the title when it introduces the document in one of the
+ * shipped languages (the localized "update notes:" / "release notes:" prefixes).
  *
  * @param {string} markdown
  * @returns {{ title: string, blocks: any[] }}
@@ -82,7 +64,6 @@ export function parseNotes(markdown) {
       flush();
       continue;
     }
-    // The document's own title, once, at the very top.
     if (!blocks.length && !title && !paragraph && !HEADING.test(line) && TITLE.test(line)) {
       title = line;
       continue;

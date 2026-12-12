@@ -1,18 +1,6 @@
 /**
- * DSH's dialog primitives, as the host lends them, for the render smoke test.
- *
- * The stub keeps the contract SeModal relies on — Modal with {open, onClose,
- * title, description, footer, children}, RiskConfirmation with the
- * acknowledgement pair — and renders real elements, so an assertion can see
- * which layer drew a dialog exactly as the app's own components would. The
- * plugin resolves this package through `require`; a host without it must fall
- * back rather than throw, which the dialog check exercises by deleting the two
- * members from the stub.
- *
- * It takes React rather than importing it so the smoke test keeps its own stub:
- * the bundle is compiled against a fake react, and nothing here should reach the
- * real one.
- *
+ * DSH's dialog primitives as the host lends them: Modal and RiskConfirmation stubs that
+ * render real elements (a host without the package falls back, as the dialog check shows).
  * @param {{ createElement: (type: any, props: any, ...children: any[]) => any }} React
  */
 export function dialogPrimitives(React) {

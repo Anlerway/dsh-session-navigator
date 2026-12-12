@@ -1,46 +1,17 @@
-    // ── 使用引导 (first run) ────────────────────────────────────────────────
-    // A new install — and any install upgrading from a build that had no tour —
-    // is asked the three questions that decide where the plugin lives: 默认打开
-    // 方式, 入口位置 and whether it takes the left sidebar over. It then shows
-    // the one thing the settings page cannot show (where the switch hides in the
-    // host's own 工作区 header) and offers the 透明校正 that only matters over a
-    // wallpaper.
-    //
-    // The tour asks and gets out of the way: every answer is written the moment
-    // it is clicked, so 跳过引导 never loses a choice already made, and the only
-    // thing 完成 does is record that this version has been seen.
+    // ── first-run tour ─────────────────────────────────────────────────────
+    // A new install — and any install upgrading from a build without a tour — is asked the three questions that decide where the plugin lives (default open mode, entry, whether it takes the left sidebar over), then shown the one thing the settings page cannot show (where the switch hides in DSH's own workspace header) and offered the dim correction that only matters over a wallpaper.
+    // The tour asks and gets out of the way: every answer is written the moment it is clicked, so skipping never loses a choice already made, and finishing only records that this version has been seen.
 
-    /**
-     * The version this tour belongs to.
-     *
-     * Recorded as `shell.guide.seen` in the settings document (see
-     * src/domain/settings.js). A document written before the key existed reads
-     * as "", so both a fresh install and a 1.2.x upgrade see the tour once; a
-     * later build raising this number asks again, which is the only way a new
-     * first-run question can be introduced without a second settings page.
-     */
+    /** The version this tour belongs to, recorded as `shell.guide.seen` (src/domain/settings.js): a document written before the key existed reads as "", so a fresh install and a 1.2.x upgrade both see the tour once, and a later build raising this number asks again — the only way a new first-run question can arrive without a second settings page. */
     const GUIDE_VERSION = "1.3.0";
 
-    /**
-     * 遮罩拉满: the scrim's ceiling, repeated from MAX_DIM in
-     * src/domain/settings.js. The client bundle cannot import the domain module,
-     * and the tour writes the number rather than asking for "the maximum" —
-     * the host clamps it anyway.
-     */
+    /** The scrim's ceiling, repeated from MAX_DIM in src/domain/settings.js because the client bundle cannot import the domain module; the host clamps it anyway. */
     const GUIDE_DIM = 0.8;
 
     /** The steps, in the order they are walked. */
     const GUIDE_STEPS = Object.freeze(["welcome", "open", "entry", "sidebar", "switch", "dim"]);
 
-    /**
-     * Is `seen` older than `current`? A dotted-numeric compare small enough to
-     * read: anything that is not a number counts as 0, and missing parts are 0,
-     * so "1.3" < "1.3.1" and a hand-edited "abc" < every real version.
-     *
-     * @param {string} seen
-     * @param {string} current
-     * @returns {boolean}
-     */
+    /** Is `seen` older than `current`? A dotted-numeric compare: anything that is not a number counts as 0 and missing parts are 0, so "1.3" < "1.3.1" and a hand-edited "abc" < every real version. @param {string} seen @param {string} current @returns {boolean} */
     function guideVersionLess(seen, current) {
       const parts = (value) =>
         String(value ?? "")
@@ -61,46 +32,18 @@
       return false;
     }
 
-    /**
-     * Offer the tour, or leave the user alone.
-     *
-     *   - `offer` — nothing recorded, or a version older than this build's:
-     *     both are "this install has never been walked through".
-     *   - `idle` — this version or a newer one was already finished.
-     *
-     * @param {string} seen
-     * @returns {"offer" | "idle"}
-     */
+    /** Offer the tour, or leave the user alone: `offer` when nothing is recorded or the recorded version is older than this build's (both mean the install has never been walked through), `idle` when this version or a newer one was already finished. @param {string} seen @returns {"offer" | "idle"} */
     function guideDecision(seen) {
       const recorded = String(seen ?? "").trim();
       if (!recorded) return "offer";
       return guideVersionLess(recorded, GUIDE_VERSION) ? "offer" : "idle";
     }
 
-    /**
-     * The tour layer: whether it is on screen, and whether this page load has
-     * already asked about it.
-     *
-     * Module scope for the same reason as `notesLayer`: the layer is mounted
-     * with the sidebar entry, which the host remounts on every layout switch, and
-     * a tour the user closed must not come back on the next render. `open` is
-     * also what the panel's keyboard guard reads.
-     *
-     * `settled` is the hand-off the notes are waiting for: it flips once the tour
-     * has made up its mind — closed by the user, decided there is nothing to ask,
-     * or given up on a settings read that failed. Until then the notes stay quiet,
-     * because the answer "show it" may still be in flight.
-     */
+    /** The tour layer: on screen, already asked this page load, and whether the notes' hand-off has settled.
+     * Module scope for the same reason as `notesLayer`: the layer is mounted with the sidebar entry, which DSH remounts on every layout switch, and a tour the user closed must not come back on the next render; `open` is also what the panel's keyboard guard reads. `settled` gates the notes — it flips once the tour has made up its mind (closed by the user, nothing to ask, or a settings read that failed), until when the answer "show it" may still be in flight. */
     const guideLayer = { open: false, asked: false, settled: false };
 
-    /**
-     * How long after startup the tour appears.
-     *
-     * Shorter than the notes' 3 s: this one is a question, not an announcement,
-     * and it is the first thing a new user should see. The host's own shell, the
-     * sidebar and the entry still land in the first second, so it waits just
-     * long enough not to paint over a window that is still assembling.
-     */
+    /** How long after startup the tour appears: shorter than the notes' 3 s, because this is a question rather than an announcement, and the host's own shell, the sidebar and the entry still land in the first second, so it waits just long enough not to paint over a window that is still assembling. */
     const GUIDE_DELAY_MS = 1400;
 
     /** One settings write, fire-and-forget by the caller's choice. */
@@ -108,15 +51,7 @@
       return apiSend("PUT", "/settings", patch, { ifMatch: false });
     }
 
-    /**
-     * 如何切换, drawn rather than photographed.
-     *
-     * A screenshot would go stale the moment the host moves its header, and it
-     * would be ten files for ten languages. The picture is the point — the tour
-     * has to show *where* the switch sits — so it is drawn from the same tokens
-     * as the panel and labelled by the same dictionary.
-     *
-     */
+    /** How to switch, drawn rather than photographed: a screenshot would go stale the moment the host moves its header and would be ten files for ten languages, and the picture is the point (the tour has to show *where* the switch sits), so it is drawn from the panel's own tokens and labelled by the same dictionary. */
     function GuideSwitchArt() {
       const dot = (number) => h("span", { className: "se-guide-art-dot" }, number);
       return h(
@@ -157,7 +92,7 @@
       return h("span", { className: "se-guide-line", style: { width } });
     }
 
-    /** The host's 工作区 rail, drawn small: a caption bar and a few rows. */
+    /** The host's workspace rail, drawn small: a caption bar and a few rows. */
     function guideRail(rows) {
       return h(
         "div",
@@ -189,17 +124,7 @@
       return h("div", { className: "se-guide-win" + (extra ? " " + extra : "") }, h("span", { className: "se-guide-win-bar" }));
     }
 
-    /**
-     * The picture for each step.
-     *
-     * Drawn, never photographed: a screenshot is one file per theme and would go
-     * stale the first time the host moves a button, and a picture that carries
-     * words would need ten of it. Shapes plus the labels the step already owns
-     * say the same thing in the reader's own language and follow the accent.
-     *
-     * @param {{ step: string, picked: { open: string, entry: string,
-     *   sidebar: string, dim: number } }} props
-     */
+    /** The picture for each step: drawn, never photographed, because a screenshot is one file per theme, goes stale the first time the host moves a button, and a picture carrying words would need ten of them. Shapes plus the labels the step already owns say the same thing in the reader's language and follow the accent. @param {{ step: string, picked: { open: string, entry: string, sidebar: string, dim: number } }} props */
     function GuideScene({ step, picked }) {
       if (step === "switch") return h(GuideSwitchArt);
       if (step === "welcome") {
@@ -306,7 +231,7 @@
           ),
         );
       }
-      // 透明校正 — the same panel over the same wallpaper, twice.
+      // The dim correction: the same panel over the same wallpaper, twice.
       const clean = picked.dim >= GUIDE_DIM;
       return h(
         "div",
@@ -338,13 +263,7 @@
       );
     }
 
-    /**
-     * One answer in a tour step: a card the user presses, which writes itself
-     * immediately.
-     *
-     * @param {{ active: boolean, title: string, hint?: string, busy?: boolean,
-     *   onPick: () => void }} props
-     */
+    /** One answer in a tour step: a card the user presses, which writes itself immediately. @param {{ active: boolean, title: string, hint?: string, busy?: boolean, onPick: () => void }} props */
     function GuideChoice({ active, title, hint, busy, onPick }) {
       return h(
         "button",
@@ -365,13 +284,7 @@
       );
     }
 
-    /**
-     * The tour itself.
-     *
-     * @param {{
-     *   initial: { open: string, entry: string, sidebar: string, dim: number },
-     *   onClose: () => void }} props
-     */
+    /** The tour itself. @param {{ initial: { open: string, entry: string, sidebar: string, dim: number }, onClose: () => void }} props */
     function GuideWizard({ initial, onClose }) {
       const [index, setIndex] = useState(0);
       const [picked, setPicked] = useState(initial);
@@ -380,13 +293,7 @@
       const step = GUIDE_STEPS[index];
       const total = GUIDE_STEPS.length;
 
-      /**
-       * Write one answer.
-       *
-       * The local copy follows the store only after the write lands, so a failed
-       * save shows the error and leaves the previous choice standing instead of
-       * claiming a state the document does not have.
-       */
+      /** Write one answer: the local copy follows the store only after the write lands, so a failed save shows the error and leaves the previous choice standing instead of claiming a state the document does not have. */
       const choose = useCallback(
         async (field, value) => {
           setBusy(field);
@@ -526,7 +433,7 @@
             h(GuideScene, { step, picked }),
           );
         }
-        // 透明校正 — the only step whose answer is a number, not a word.
+        // The only step whose answer is a number, not a word.
         return h(
           "div",
           null,
@@ -608,18 +515,7 @@
       );
     }
 
-    /**
-     * 使用引导, mounted with the sidebar entry (see FooterAction): the tour is
-     * about the plugin, not about the panel, so it has to land at startup for a
-     * user who has never opened the explorer at all.
-     *
-     * The decision rides on one small settings read — the same document the
-     * launch path already fetches — and a failed read is silent: a startup modal
-     * about a broken settings file would be worse than the silence, and nothing
-     * is recorded, so the next launch asks again.
-     *
-     * @param {{ t: (key: string, params?: any) => string }} props
-     */
+    /** The tour, mounted with the sidebar entry (see FooterAction): it is about the plugin, not the panel, so it has to land at startup for a user who never opened the explorer at all. Decision rides on one small settings read and a failed read is silent — a startup modal about a broken settings file would be worse than the silence. @param {{ t: (key: string, params?: any) => string }} props */
     function GuideGate() {
       const [setup, setSetup] = useState(null);
 
@@ -656,14 +552,7 @@
         };
       }, []);
 
-      /**
-       * Close the tour and record this version.
-       *
-       * 跳过引导 and 完成 land here alike: the tour is a one-time offer, and a
-       * user who skipped it asked not to be asked again. The write is
-       * fire-and-forget — a failure only costs one more offer on the next launch,
-       * which is not worth a message.
-       */
+      /** Close the tour and record this version: skipping and finishing land here alike, because the tour is a one-time offer and a user who skipped asked not to be asked again; the write is fire-and-forget, since a failure only costs one more offer on the next launch. */
       const close = useCallback(() => {
         guideLayer.open = false;
         guideLayer.settled = true;

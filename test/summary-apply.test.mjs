@@ -1,8 +1,7 @@
 // The apply route is the only place the plugin writes into somebody else's
-// document, and it has three different meanings (rename, append to the note,
-// merge some tags). These tests drive the real route handler against in-memory
-// sidecars, which is the only way to catch a wiring mistake that `node --check`
-// cannot see.
+// document, with three meanings (rename, append to the note, merge tags). These
+// tests drive the real route handler against in-memory sidecars, which is the
+// only way to catch a wiring mistake `node --check` cannot see.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -76,8 +75,7 @@ test("only the tags the user ticked are merged, and they join the library", asyn
   assert.deepEqual(result.tags, ["会话"]);
   const document = await annotations.read();
   assert.deepEqual(document.sessions.s1.tags, ["会话"]);
-  // The library is what the next run is shown: a tag the user accepted has to
-  // be in it, otherwise the model invents it again next time.
+  // The library is what the next run is shown: a tag the user accepted must be in it, or the model invents it again.
   assert.deepEqual(document.tags, ["会话"]);
   const stored = normalizeSummaries(await api.documents.summaries.read());
   assert.equal(stored.sessions.s1.applied.tags, true);

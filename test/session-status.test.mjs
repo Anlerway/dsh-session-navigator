@@ -1,17 +1,7 @@
 /**
- * Session states across two processes.
- *
- * The panel knows which session is running, which one waits for an approval and
- * which finished unread — it reads `uiSession.sessionStatus`. The detached window
- * does not: it is a second Electron process, its `uiSession` is the shim's stub,
- * and a BroadcastChannel never leaves the process it was created in. The badges
- * therefore only ever appeared in the panel.
- *
- * What both surfaces do share is the Host, so the rows travel there: the page
- * announces them (`session-status`), the route rebuilds the array before fanning
- * it out, and the window reads the Host's copy on its own beat.
- *
- *   node --test test/session-status.test.mjs
+ * Session states across two processes: the panel reads `uiSession.sessionStatus`
+ * and the detached window cannot (its `uiSession` is a stub, and a
+ * BroadcastChannel never leaves its process), so rows travel through the Host.
  */
 
 import test from "node:test";
@@ -80,8 +70,7 @@ test("an announcement goes out on the bus the window can hear", async () => {
 
 test("nothing is announced before the first snapshot", () => {
   const { api, fetch } = load();
-  // A window asks for the rows; this document has never had them (the service
-  // was injected after it loaded), so it answers nothing instead of 「全部空闲」.
+  // A window asks for rows this document never had (the service was injected after it loaded), so it answers nothing rather than "all idle".
   assert.equal(api.publishStatusSnapshot(), false);
   assert.deepEqual(fetch.calls, []);
 });
@@ -90,8 +79,7 @@ test("a repaint that changed nothing is not announced twice", async () => {
   const { api, fetch } = load();
   const rows = api.statusRowsOf(new Map([["session-approval", waitingForApproval]]));
   assert.equal(api.publishStatusSnapshot(rows), true);
-  // The same snapshot arrives again from the other publishing path — the hook
-  // and the apply-level subscription both fire. The bus holds only 64 commands.
+  // The same snapshot arrives again from the other publishing path — the hook and the apply-level subscription both fire. The bus holds only 64 commands.
   assert.equal(api.publishStatusSnapshot(api.statusRowsOf(new Map([["session-approval", waitingForApproval]]))), false);
   assert.equal(api.publishStatusSnapshot(), false, "a later request is answered from the stored rows, not re-sent as news");
   await new Promise((resolve) => setImmediate(resolve));
@@ -110,9 +98,9 @@ test("an ask is answered even when the answer has not changed", async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(fetch.calls.filter((call) => call.url.endsWith("/bridge/commands")).length, 1);
 
-  // A window that just opened asks for the rows it was never told about. The
-  // announcement that carried them may already have aged out of the 30 s bus,
-  // so the answer has to leave even though nothing changed since the last one.
+  // A window that just opened asks for rows it was never told about; the
+  // announcement may have aged out of the 30 s bus, so the answer has to leave
+  // even though nothing changed since the last one.
   assert.equal(api.publishStatusSnapshot(undefined, true), true);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(fetch.calls.filter((call) => call.url.endsWith("/bridge/commands")).length, 2);
@@ -141,8 +129,7 @@ test("a state that ends clears itself out of the window", () => {
   const { api } = load();
   api.applyPeerStatus([{ id: "session-approval", running: true, pending: "approval", completed: false }]);
   assert.equal(api.peerStatus.get("session-approval").pendingInteraction, "approval");
-  // The next snapshot simply does not contain it — that is how the badge goes
-  // away again, with no tombstone to misunderstand.
+  // The next snapshot simply does not contain it — that is how the badge goes away again, with no tombstone to misunderstand.
   api.applyPeerStatus([]);
   assert.equal(api.peerStatus.size, 0);
 });

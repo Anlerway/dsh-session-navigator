@@ -1,21 +1,7 @@
 /**
- * The hooks the panel destructures must actually return what it asks for.
- *
- * The panel is one function spread over several `src/client/` fragments, and
- * the state it uses was carved into hooks (13b–13h). Nothing checks the seam:
- * `const { renameEntity } = useRenameEditor(...)` is ordinary JavaScript, so a
- * hook that forgets a key still parses, still builds, and only fails when the
- * panel is finally drawn — which is what happened: `renameEntity` stayed inside
- * `useRenameEditor`, the list rows kept taking it as `onRename`, and opening
- * the panel produced "ReferenceError: renameEntity is not defined" behind the
- * `.se-crash` box. Every test passed, because no test opened the panel.
- *
- * The check here is textual on purpose: the fragments are concatenated into one
- * factory scope at build time, so "declared in another fragment" and "returned
- * by the hook" are the only two facts that decide whether the name resolves.
- * Reading the sources keeps this test honest without teaching it to evaluate
- * the bundle — a bundle-level test would need the host's data before the panel
- * draws the rows that use these callbacks.
+ * The hooks the panel destructures must return what it asks for: `renameEntity`
+ * once stayed inside `useRenameEditor`, so the first render threw a
+ * ReferenceError behind `.se-crash` while every test passed. Checked textually.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -47,8 +33,7 @@ function returnedKeys(source, hook) {
   const start = source.indexOf("function " + hook + "(");
   if (start < 0) return null;
   const rest = source.slice(start);
-  // The first top-level `return {` after the declaration is the hook's own;
-  // these hooks return once, at the end.
+// The first top-level `return {` after the declaration is the hook's own; these hooks return once, at the end.
   const match = /^ {6}return \{([\s\S]*?)\};$/m.exec(rest);
   if (!match) return null;
   return match[1]
@@ -100,9 +85,8 @@ test("every hook returns the names its callers destructure", () => {
 
 test("names the panel hands to onRename are declared before use", () => {
   // The panel passes the same rename function to the detail title row, the list
-  // rows and the tree rows. If a fragment names it without the destructuring
-  // above, the panel dies on first render; this pins the specific symbol so the
-  // failure reads as a sentence instead of a browser stack.
+  // rows and the tree rows. A fragment naming it without the destructuring above
+  // dies on first render; this pins the symbol so it reads as a sentence.
   const declared = new Set();
   for (const { source } of fragments) {
     for (const match of source.matchAll(/const \{([^}]+)\} = (use[A-Z]\w*)\(/g)) {
@@ -113,8 +97,7 @@ test("names the panel hands to onRename are declared before use", () => {
   const used = [];
   for (const { name, source } of fragments) {
     for (const match of source.matchAll(/onRename: ([A-Za-z_$][\w$]*)/g)) {
-      // `onRename: onRename` is a row forwarding the prop it was handed; only a
-      // different name is a lookup in the panel's own scope.
+  // `onRename: onRename` is a row forwarding the prop it was handed; only a different name is a lookup in the panel's own scope.
       if (match[1] === "onRename") continue;
       used.push({ file: name, symbol: match[1] });
     }

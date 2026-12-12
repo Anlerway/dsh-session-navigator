@@ -1,53 +1,28 @@
-// 路由组 tools（8 条）
+// routes group tools (8 routes)
 import { describeDataDir, inspectDataDir, migrateDataDir } from "../host/datadir.js";
 import { installInput } from "../routes/shared.js";
 
 export const toolsRoutes = {
 
-
-  /**
-   * Where the data lives right now, and what is in it.
-   *
-   * The settings page shows this before offering a migration, so a user can see
-   * how large a move would be and whether the environment overrides the
-   * location (a `DSH_SE_DATA_DIR` override makes a migration pointless).
-   */
+  /** Where the data lives now and what is in it. The settings page shows this before offering a migration, so the user sees how big a move would be and whether the env var overrides the location (`DSH_SE_DATA_DIR` makes a migration pointless). */
   "GET /datadir": async (api) => describeDataDir(api),
 
-
-  /**
-   * Pre-flight for a migration: validate the target and report the plan
-   * without touching anything.
-   */
+  /** Migration preflight: validate the destination, report the plan, change nothing. Failure code bad-request. */
   "POST /datadir/inspect": async (api, req) => inspectDataDir(api, req.body?.target),
 
-
-  /**
-   * Move the data directory. Blocks other writes for the duration (step 3 of
-   * the seven-step flow in 实现粗规划.md §5.5).
-   */
+  /** Move the data directory. Blocks other writes while it runs (step 3 of the seven-step flow in the planning notes, section 5.5). */
   "POST /datadir/migrate": async (api, req) => migrateDataDir(api, req.body ?? {}),
 
-
-  /**
-   * Component status: what the settings page polls.
-   *
-   * Polling, not SSE: the only live number is a download percentage, and the one
-   * page that shows it is open for seconds at a time. A push stream nothing ever
-   * subscribed to was pure surface.
-   */
+  /** Component status: what the settings page polls. Polling instead of SSE because the only live number is the download percentage and the page showing it is open for seconds; a push stream nobody subscribed to is surface for nothing. */
   "GET /component/status": async (api) => api.component.status(),
 
-
-  /** Start (or resume) the component install. */
+  /** Start or resume the component install. Failure code bad-request. */
   "POST /component/install": async (api, req) => api.component.install(installInput(req.body)),
 
-
-  /** Cancel an in-flight install, keeping the partial download for a resume. */
+  /** Cancel an install in progress, keeping the bytes for a resume. */
   "POST /component/cancel": async (api) => api.component.cancel(),
 
-
-  /** Delete the component. Refuses while the detached window is running. */
+  /** Remove the component. Refused while the detached window runs. */
   "POST /component/remove": async (api) =>
     api.component.remove({
       closeHelper: async () => {
@@ -56,7 +31,6 @@ export const toolsRoutes = {
       },
     }),
 
-
-  /** Retry after an error; an existing .part resumes instead of restarting. */
+  /** Retry after an error; an existing .part is resumed instead of restarted. */
   "POST /component/retry": async (api, req) => api.component.install(installInput(req.body)),
 };

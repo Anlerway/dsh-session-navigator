@@ -1,7 +1,7 @@
 /**
- * 快捷键 on the settings page: the group draws every command with the chord it
- * actually answers, and the two buttons do what they say — one records a new
- * chord, the other drops every override.
+ * The shortcuts group on the settings page: it draws every command with the
+ * chord it actually answers, and the two buttons do what they say — one records
+ * a new chord, the other drops every override.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -15,11 +15,7 @@ const keymapGroup = (tree) =>
 const chipsOf = (tree) => collect(keymapGroup(tree), byClass("se-key-chip"));
 const headsOf = (tree) => collect(keymapGroup(tree), byClass("se-key-head"));
 
-/**
- * The two groups ship folded: a settings page that opens with twelve chips on it
- * reads as a spreadsheet, so the rows wait for a heading click. Every assertion
- * about a chip therefore has to open the groups first.
- */
+/** The two groups ship folded — a page opening with twelve chips reads as a spreadsheet — so every assertion about a chip opens the groups first. */
 const expandAll = async (tree, driver, api, t) => {
   for (const head of headsOf(tree)) {
     if (head.props["aria-expanded"] !== true) head.props.onClick();
@@ -37,21 +33,19 @@ test("快捷键 lists every command with the chord it answers", async () => {
   const expanded = await expandAll(tree, driver, api, t);
   const chips = chipsOf(expanded);
   assert.equal(chips.length, 12, "four panel commands and eight actions");
-  // 打开面板 comes first, so the panel group opens with the way in.
+  // The open-panel command comes first, so the panel group opens with the way in.
   assert.equal(textOf(chips[0]), "Ctrl+Shift+E");
   assert.equal(textOf(chips[1]), "Esc");
   assert.equal(textOf(chips[3]), "Shift+D", "在独立窗口中打开 is a panel command");
   assert.equal(textOf(chips[4]), "Ctrl+Shift+N", "新建文件夹 is the first action");
-  // Every chip names its command for a screen reader, so the row is not a wall
-  // of bare chord text.
+  // Every chip names its command for a screen reader, so the row is not a wall of bare chord text.
   assert.match(chips[0].props["aria-label"], /setKeysActPanelOpen/);
   assert.match(chips[1].props["aria-label"], /setKeysActPanelClose/);
 });
 
 test("每个分组自己折起来，点标题才展开那一组", async () => {
   const { tree, driver, api, t } = await renderSettings();
-  // Only 面板功能 is opened here: its four commands appear, the eight actions stay
-  // folded, so the heading — not the page — decides how tall the group is.
+  // Only the panel group is opened here: its four commands appear, the eight actions stay folded, so the heading decides the height.
   headsOf(tree)[0].props.onClick();
   const opened = await driver.settle(() => page(driver, api, t));
   assert.deepEqual(headsOf(opened).map((head) => head.props["aria-expanded"]), [true, false]);
@@ -71,9 +65,9 @@ test("a recorded chord shows in place of the default", async () => {
 test("a chord that collides with an earlier command is shown as lost, not as bound", async () => {
   const { tree, driver, api, t } = await renderSettings({ keys: { "session.rename": "mod+e" }, interpolate: true });
   const chips = chipsOf(await expandAll(tree, driver, api, t));
-  // 面板 keeps Ctrl+E because it comes first in the catalog…
+  // The panel command keeps Ctrl+E because it comes first in the catalog…
   assert.ok(chips.map(textOf).includes("Ctrl+E"));
-  // …and 重命名 goes dark with the reason on its title.
+  // …and rename goes dark with the reason on its title.
   const rename = chips.find((chip) => chip.props["aria-label"].startsWith("setKeysActSessionRename"));
   assert.ok(rename, "the row is still drawn");
   assert.equal(textOf(rename), "setKeysUnbound");
@@ -98,8 +92,7 @@ test("恢复默认 writes an empty override map and the page goes back to the de
   await new Promise((resolve) => setTimeout(resolve, 10));
   const write = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.ok(write, "the click writes immediately");
-  // The whole map, not one key: a per-key merge could unbind but never restore
-  // a default the user never touched.
+  // The whole map, not one key: a per-key merge could unbind but never restore a default the user never touched.
   assert.deepEqual(write.body, { keys: { bindings: {} } });
 
   const after = await driver.settle(() => page(driver, api, t));

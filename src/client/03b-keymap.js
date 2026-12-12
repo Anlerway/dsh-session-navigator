@@ -1,14 +1,8 @@
     // ── Keymap ─────────────────────────────────────────────────────────────
-    // 快捷键 — the panel's one list of bindable commands, and the chord grammar
-    // the settings page edits. The host's authority on the same table is
-    // src/domain/keymap.js; this is its client-side twin because the bundle is a
-    // single factory with no imports, and a settings page that could not draw a
-    // chip before the first round trip would be worse than the duplication.
-    // test/keymap-client.test.mjs compares the two tables and their grammar case
-    // by case, so the pair cannot drift in silence.
-    //
-    // A chord is written `[mod+][ctrl+][alt+][shift+]<key>`, where `mod` is the
-    // platform's primary modifier: ⌘ on macOS, Ctrl everywhere else.
+    // The panel's one list of bindable commands, and the chord grammar the settings page edits. Its
+    // authority is src/domain/keymap.js; this client-side twin exists because the bundle is a single
+    // factory with no imports, and test/keymap-client.test.mjs compares the two tables case by case.
+    // A chord is `[mod+][ctrl+][alt+][shift+]<key>`, `mod` being ⌘ on macOS and Ctrl elsewhere.
 
     const KEYMAP_GROUPS = ["panel", "action"];
 
@@ -131,8 +125,8 @@
       Equal: "=",
     };
 
-    // Bare keys: the ones that cannot be typed into a field, plus the `t` / `w`
-    // / `1`–`9` this panel has always answered.
+    // Bare keys: the ones that cannot be typed into a field, so a chord of one key stays bindable
+    // (`isBindableChord` also admits a bare letter or digit).
     const KEYMAP_BARE_KEYS = [
       "Escape",
       "Tab",
@@ -171,12 +165,8 @@
       return null;
     }
 
-    /**
-     * Canonical chord text, or null when the text is not a chord.
-     *
-     * @param {any} text
-     * @returns {string | null}
-     */
+    /** Canonical chord text, or null when the text is not a chord.
+     * @param {any} text @returns {string | null} */
     function normalizeChord(text) {
       if (typeof text !== "string") return null;
       const trimmed = text.trim();
@@ -216,22 +206,9 @@
       return /^[a-z0-9]$/.test(key);
     }
 
-    /**
-     * The chord a keyboard event spells, or null for a press that is not one.
-     *
-     * @param {any} event
-     * @param {boolean} mac
-     * @returns {string | null}
-     */
-    /**
-     * The key a physical key names, for a press that carries no character.
-     *
-     * `event.key` is the character the layout produces — unless there is none:
-     * an IME that is composing reports `Process`, a dead key reports `Dead`, and
-     * some layouts report nothing at all. `event.code` still names the physical
-     * key (`KeyE`, `Digit1`, `F2`), and without this second question a shortcut
-     * could not be recorded while a Chinese IME was on.
-     */
+    /** The key a physical key names, for a press that carries no character: a composing IME reports
+     * `Process` and a dead key `Dead`, while `event.code` still names the key (`KeyE`, `Digit1`) —
+     * without this a shortcut could not be recorded while a Chinese IME was on. */
     function keymapKeyFromCode(code) {
       if (typeof code !== "string" || code === "") return null;
       if (KEYMAP_CODE_KEYS[code]) return KEYMAP_CODE_KEYS[code];
@@ -242,6 +219,7 @@
       return null;
     }
 
+    /** The chord a keyboard event spells, or null for a press that is not one. */
     function chordFromEvent(event, mac) {
       if (!event) return null;
       const raw = typeof event.key === "string" ? event.key : "";
@@ -250,9 +228,8 @@
       if (KEYMAP_NAMED_KEYS[lower]) key = KEYMAP_NAMED_KEYS[lower];
       else if (/^f([1-9]|1[0-9]|2[0-4])$/.test(lower)) key = lower.toUpperCase();
       else if (/^[a-z0-9]$/.test(lower)) key = lower;
-      // Shift turns `1` into `!`, and a modifier pressed on its own (`ShiftLeft`)
-      // names no key at all; `code` answers for the first and stays null for the
-      // second.
+      // Shift turns `1` into `!` and a modifier pressed on its own names no key at all; `code`
+      // answers for the first and stays null for the second.
       if (!key) key = keymapKeyFromCode(event.code);
       if (!key) return null;
       const primary = mac ? event.metaKey === true : event.ctrlKey === true;
@@ -266,17 +243,9 @@
       return [...KEYMAP_MODIFIERS.filter((mod) => mods.has(mod)), key].join("+");
     }
 
-    /**
-     * The bindings in force for one settings document, and the collisions in it.
-     *
-     * Catalog order decides ties (see src/domain/keymap.js): the first command to
-     * claim a keystroke keeps it and later ones are reported, never silently
-     * firing whichever listener ran first.
-     *
-     * @param {any} overrides the document's `keys.bindings`
-     * @param {boolean} mac
-     * @returns {{ map: Record<string, string | null>, resolved: Record<string, string | null>, conflicts: any[] }}
-     */
+    /** The bindings in force for one settings document, and the collisions in it; catalog order decides
+     * ties (src/domain/keymap.js), so the first command to claim a keystroke keeps it, later ones are
+     * reported. @param {any} overrides `keys.bindings` @param {boolean} mac @returns {{ map: Record<string, string | null>, resolved: Record<string, string | null>, conflicts: any[] }} */
     function keymapBindings(overrides, mac) {
       const source = overrides && typeof overrides === "object" ? overrides : {};
       const map = {};
@@ -322,19 +291,9 @@
       return [...parts.map((mod) => labels[mod]), KEYMAP_KEY_LABELS[key] ?? key.toUpperCase()].join(mac ? "" : "+");
     }
 
-    /**
-     * The command this keystroke runs, out of the commands this surface handles.
-     *
-     * `only` is what makes two dispatchers coexist: the panel answers the panel's
-     * commands and the clipboard hook answers cut / copy / paste, so a chord that
-     * belongs to the other surface is neither claimed nor swallowed here.
-     *
-     * @param {any} event
-     * @param {Record<string, string | null>} map resolved bindings
-     * @param {string[]} only the command ids this surface handles
-     * @param {boolean} mac
-     * @returns {string} the command id, or "" for no match
-     */
+    /** The command this keystroke runs, or "". `only` is what makes two dispatchers coexist — the panel
+     * answers its own commands, the clipboard hook cut / copy / paste. @param {any} event
+     * @param {Record<string, string | null>} map @param {string[]} only @param {boolean} mac @returns {string} */
     function keymapHit(event, map, only, mac) {
       const pressed = resolveChord(chordFromEvent(event, mac), mac);
       if (!pressed) return "";

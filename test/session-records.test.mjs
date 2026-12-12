@@ -1,19 +1,7 @@
 /**
- * Tests for the records this plugin keeps *about* a session.
- *
- *   node --test test/session-records.test.mjs
- *
- * DSH owns the log; this plugin owns a few opinions about it — tags, a note, the
- * AI summary the user paid for, a virtual placement, a 快捷方式, the cached
- * transcript. Those records are invisible until they are wrong, which is exactly
- * why they need tests:
- *
- *   - 永久删除 must take them with the payload, in the same call;
- *   - 清理缓存 must collect the ones whose session no longer exists at all,
- *     which no other code path would ever revisit.
- *
- * The fake api is the same thin one the trash tests use: a home, a data
- * directory and a scripted reader, because everything interesting is on disk.
+ * The records this plugin keeps *about* a session — tags, a note, the AI summary, a placement, a
+ * shortcut, the cached transcript — while DSH owns the log. Permanent delete must take them with
+ * the payload in the same call, and Clear cache the ones whose session no longer exists.
  */
 
 import test from "node:test";
@@ -39,14 +27,7 @@ function idFactory(seed) {
   return () => `${seed}${++n}`;
 }
 
-/**
- * Write a session log with a real header frame and one event frame.
- *
- * @param {string} home
- * @param {string} project
- * @param {string} sessionId
- * @returns {Promise<string>} the session directory
- */
+/** Write a session log with a real header frame and one event frame; returns the session directory. */
 async function writeSession(home, project, sessionId) {
   const dir = join(home, "sessions", project, sessionId);
   await mkdir(dir, { recursive: true });
@@ -61,12 +42,7 @@ async function writeSession(home, project, sessionId) {
   return dir;
 }
 
-/**
- * A content index that only remembers which ids it holds.
- *
- * The real one is tested in content-index.test.mjs; here the question is whether
- * purge asks it to forget, and whether the flush follows.
- */
+/** A content index that only remembers which ids it holds: the question here is whether purge asks it to forget and whether the flush follows (the real one is in content-index.test.mjs). */
 function fakeContent(ids = []) {
   /** @type {Set<string>} */
   const held = new Set(ids);
@@ -120,12 +96,7 @@ async function sandbox() {
   };
 }
 
-/**
- * Put one of everything on the two ids, so a sweep has something to keep and
- * something to drop.
- *
- * @param {any} api
- */
+/** Put one of everything on the two ids, so a sweep has something to keep and something to drop. */
 async function seedRecords(api) {
   await api.documents.annotations.mutate((draft) => {
     draft.sessions.s1 = { tags: ["release"], note: "the one to keep", favorite: true, todo: false };

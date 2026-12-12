@@ -1,29 +1,7 @@
 /**
- * dsh-session-navigator — trash rules.
- *
- * Deleting a session moves its whole session directory out of DSH's sessions
- * tree and into `<dataDir>/trash/<trashId>/`, exactly like dropping a file in
- * the recycle bin. Restoring moves the same directory back. Nothing is copied,
- * nothing is rewritten, and no DSH storage file is touched behind the kernel's
- * back — a trashed session is simply *not there* any more, which is why DSH and
- * this plugin agree about it without any coordination.
- *
- * Because the payload is gone, the session header is gone too, so the listing
- * cannot describe a trashed session from DSH's data any more. The index entry
- * therefore carries a small snapshot: title, cwd, workspace and size at the
- * moment of deletion. That is the one place this plugin duplicates a native
- * attribute, and it is deliberate (实现粗规划.md §5.2 allows it): without the
- * snapshot the recycle bin would be a list of opaque ids.
- *
- * The entry also records where the payload came from, so restore can put it
- * back. The restore ladder, in order:
- *
- *   1. `original`    the recorded project directory (recreated when missing)
- *   2. `workspace`   a project directory that still holds the same workspace
- *   3. `ungrouped`   any existing project directory, so the session reappears
- *                     under 未分组 instead of being lost
- *
- * Pure: paths and shapes only, no I/O. `src/host/trash.js` does the moving.
+ * Trash rules: deleting moves the session directory whole into `<dataDir>/trash/<trashId>/` and restoring
+ * moves it back — no copy, no rewrite, so DSH and this plugin need no coordination. The index snapshots
+ * title/cwd/workspace/size and the origin; restore lands original → workspace → ungrouped.
  */
 
 import { basename, dirname, join, resolve } from "node:path";
@@ -32,16 +10,13 @@ import { codedError } from "../store/sidecar.js";
 /** Prefix of a trash payload directory name. */
 const TRASH_ID_PREFIX = "t-";
 
-/**
- * Shape of a payload directory name: `t-<base36 time>-<suffix>`, all lowercase
- * alphanumerics. The id is read back from `trash/index.v1.json`, which is plain
- * JSON on disk — a hand edit must not be able to point a recursive delete at
- * `..\..\..\Documents`, so the id is validated instead of trusted.
- */
+// Read back from trash/index.v1.json, which is plain JSON on disk: a hand edit must not be
+// able to point a recursive delete at `..\..\..\Documents`, so the id is validated, not trusted.
 const TRASH_ID_PATTERN = /^t-[a-z0-9]+-[a-z0-9]+$/;
 
 /**
- * Where a payload directory lives inside the data directory.
+ * Where a payload directory lives inside the data directory; throws `trash-not-found` for a
+ * malformed id or one that resolves outside `paths.trashDir`.
  *
  * @param {{ trashDir: string }} paths
  * @param {string} trashId
@@ -85,20 +60,17 @@ export function trashEntryOf(session, options) {
   return {
     sessionId: id,
     trashId: options.trashId,
-    // Snapshot, not a mirror: these four fields describe the session as it was
-    // when it went to the bin, because the payload is no longer readable.
+    // Snapshot, not a mirror: the payload is no longer readable, so these describe
+    // the session as it was when it went to the bin.
     title: session.displayTitle ?? session.title ?? basename(dirname(logPath)) ?? id,
     cwd: typeof session.cwd === "string" ? session.cwd : null,
     workspaceId: session.workspaceId ?? null,
     workspaceTitle: session.workspaceTitle ?? null,
     sizeBytes: Number.isFinite(session.sizeBytes) ? session.sizeBytes : null,
     createdAt: Number.isFinite(session.createdAt) ? session.createdAt : null,
-    // Provenance: everything restore needs to put the payload back.
+    // Provenance: what restore needs to put the payload back, plus the delegation chain the bin
+    // index is now the only record of — without it, restoring a parent never reaches the child.
     originalLogPath: logPath,
-    // The parent a subagent was delegated from, or null for a standalone
-    // session. A binned session leaves DSH's snapshot, so the bin index is the
-    // only place restore/purge can learn the delegation chain from — without
-    // this, restoring a parent never reached the child binned with it.
     parentSession: typeof session?.parentSession === "string" ? session.parentSession : null,
     deletedAt: Number.isFinite(options.deletedAt) ? options.deletedAt : Date.now(),
   };
@@ -115,18 +87,16 @@ export function originalDirOf(entry) {
 }
 
 /**
- * The project directory a payload came from (`<sessions>/<project>/`).
- *
  * @param {object} entry
- * @returns {string}
+ * @returns {string} the project directory a payload came from (`<sessions>/<project>/`)
  */
 export function originalProjectDirOf(entry) {
   return dirname(originalDirOf(entry));
 }
 
 /**
- * Where restore should drop the payload: the project directory plus the
- * session directory name it had before.
+ * Where restore should drop the payload: the project directory plus the session
+ * directory name it had before.
  *
  * @param {object} entry
  * @param {string} projectDir
@@ -137,12 +107,9 @@ export function restoreTargetOf(entry, projectDir) {
 }
 
 /**
- * A session-shaped object for the trash scope.
- *
- * Trashed payloads have no header any more, so the merged view cannot produce
- * one. Everything the list and the detail pane read is filled in from the
- * entry; everything DSH owns (archive, pin, running, stats) is false or null,
- * because it genuinely is unknown while the payload is in the bin.
+ * A session-shaped object for the trash scope: the list and detail pane read it, so the
+ * fields they need are filled from the entry; everything DSH owns is false/null because
+ * the payload is gone.
  *
  * @param {object} entry
  * @returns {object}

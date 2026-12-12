@@ -1,22 +1,7 @@
 /**
- * What the panel reports, not just what the Host stores.
- *
- * The detached window paints itself from `/theme`, so two things have to hold on
- * the *reporting* side, and both did not:
- *
- * 1. DSH declares its palette on `body`, not on `<html>`, and `apply()` reports
- *    before the panel is mounted — so reading `documentElement` (or the shell
- *    that does not exist yet) yields nothing, the Host stores an empty palette,
- *    and the window keeps its hard-coded fallback accent.
- *
- * 2. `--dsw-alias-*` values are *references* into DSH's own palette
- *    (`--dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50)`). The
- *    window has no `--dsw-static-*` stylesheet, so a verbatim copy resolves to
- *    nothing there — and a property that resolves to nothing is invalid, which
- *    a `var(--token, fallback)` consumer cannot fall back from.
- *
- * test/theme.test.mjs pins the Host's filtering; this file pins the panel's
- * reading and resolution.
+ * The reporting side of `/theme`: DSH declares its palette on `body`, so reading
+ * `documentElement` stored nothing and the window kept its fallback accent, and
+ * `--dsw-alias-*` references resolve to nothing without DSH's stylesheet.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -31,11 +16,7 @@ function styled(map) {
   };
 }
 
-/**
- * Load the bundle against one document surface.
- *
- * @param {{ shell?: Record<string, string>|null, body?: Record<string, string>, root?: Record<string, string> }} surfaces
- */
+/** Load the bundle against one document surface. @param {{ shell?: Record<string, string>|null, body?: Record<string, string>, root?: Record<string, string> }} surfaces */
 function load(surfaces) {
   const fetch = recordingFetch();
   const shell = surfaces.shell === null ? null : { style: {} };
@@ -110,8 +91,7 @@ test("a self-referential palette cannot spin", async () => {
 });
 
 test("before the shell mounts the body palette is read, not the empty root", async () => {
-  // DSH keeps its palette on <body>: <html> answers nothing, and that is where
-  // the pre-mount report used to read from.
+  // DSH keeps its palette on <body>: <html> answers nothing, and that is where the pre-mount report used to read from.
   const { test: surface, fetch } = load({
     shell: null,
     body: { "--dsw-alias-label-primary": "#f5f6f7" },

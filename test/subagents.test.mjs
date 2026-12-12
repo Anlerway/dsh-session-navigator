@@ -1,16 +1,7 @@
 /**
- * dsh-session-navigator — 子智能体的绑定规则.
- *
- * The module answers three questions, and every one of them is a route's guard:
- *
- *   isBound          — may this session be operated on alone? (never, for a child)
- *   descendantsOf    — which sessions leave with this one? (the whole chain)
- *   withDescendants  — the cascade a bin write actually applies
- *   boundIds         — which of these ids the standalone routes must refuse
- *
- * A fork is the trap in all of them: it carries `parentSession` and is seeded
- * from another session, but it is a session of its own. The tests pin that
- * difference, because reading `parentSession` alone would bind every fork.
+ * Subagent binding rules, one per route guard: isBound, descendantsOf,
+ * withDescendants, boundIds. The trap is the fork: it carries `parentSession` and is
+ * seeded, yet it is a session of its own — reading that field alone binds every fork.
  */
 
 import test from "node:test";
@@ -46,15 +37,14 @@ test("descendantsOf walks the whole chain, parents before children", () => {
   ];
   assert.deepEqual(descendantsOf(sessions, "p1"), ["c1", "c2", "g1", "g2"]);
   assert.deepEqual(descendantsOf(sessions, "c1"), ["g1", "g2"]);
-  // A leaf, an unknown id, and a fork with children: all answer empty.
   assert.deepEqual(descendantsOf(sessions, "g2"), []);
   assert.deepEqual(descendantsOf(sessions, "nope"), []);
   assert.deepEqual(descendantsOf([...sessions, session("f1", { parentSession: "p1" })], "f1"), []);
 });
 
 test("descendantsOf survives a cycle in the data instead of hanging", () => {
-  // A hand-edited header can point a child at its own descendant. The walk has
-  // to terminate: a route that hangs is worse than a route that answers short.
+  // A hand-edited header can point a child at its own descendant: the walk has
+  // to terminate, because a hanging route is worse than a short answer.
   const sessions = [session("a"), child("b", "a"), child("a", "b")];
   const found = descendantsOf(sessions, "a");
   assert.deepEqual(found, ["b"]);
@@ -62,7 +52,6 @@ test("descendantsOf survives a cycle in the data instead of hanging", () => {
 
 test("withDescendants expands parents, dedupes, and drops unknown ids", () => {
   const sessions = [session("p1"), child("c1", "p1"), child("g1", "c1"), session("p2")];
-  // A parent pulls its chain in.
   assert.deepEqual(withDescendants(sessions, ["p1"]), ["p1", "c1", "g1"]);
   // Input order is kept, and a child named twice appears once.
   assert.deepEqual(withDescendants(sessions, ["p2", "p1", "c1"]), ["p2", "p1", "c1", "g1"]);

@@ -1,17 +1,7 @@
 /**
- * Tests for the Electron component.
- *
- *   node --test test/component.test.mjs
- *
- * The runtime is 110 MB and needs a network, so these tests never touch the
- * real Electron release. They pin the parts that decide whether a user ends up
- * with a working runtime or a corrupt one:
- *
- *   - the path layout and the marker rule ("ready" is files on disk, nothing else);
- *   - the state machine's transitions, including cancel and remove;
- *   - the downloader's resume and "server ignored Range" handling;
- *   - checksum refusal *before* extraction;
- *   - an interrupted install leaving a previous runtime untouched.
+ * The Electron component. The runtime is 110 MB and needs a network, so nothing here touches the
+ * real release: what is pinned is the path layout and the "ready means files on disk" marker, the
+ * state machine with cancel and remove, resume with an ignored Range, and a refused checksum.
  */
 
 import { spawnSync } from "node:child_process";
@@ -45,11 +35,7 @@ async function sandbox() {
   return { root, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
-/**
- * An Electron tree shaped the way a plugin that downloaded its own copy leaves
- * one: the platform executable, `resources/` and the `version` file Electron's
- * zip ships. Nothing here is a real executable — the tests never spawn it.
- */
+/** An Electron tree shaped the way a plugin that downloaded its own copy leaves one: the platform executable, `resources/` and the `version` file Electron's zip ships; nothing here is a real executable. */
 async function fakeRuntime(root, { version = "44.0.0" } = {}) {
   const paths = borrowedPaths(root, process.platform);
   await mkdir(dirname(paths.binary), { recursive: true });
@@ -136,11 +122,7 @@ test("the progress writer throttles but never drops a flushed phase", async () =
 
 // ── downloader ──────────────────────────────────────────────────────────────
 
-/**
- * A tiny HTTP server whose behaviour each test controls.
- *
- * @param {(req, res) => void} handler
- */
+/** A tiny HTTP server whose behaviour each test controls. */
 async function serve(handler) {
   const server = createServer(handler);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

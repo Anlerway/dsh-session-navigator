@@ -1,26 +1,7 @@
 /**
- * dsh-session-navigator — minimal zstd frame scanner.
- *
- * DSH stores a session log as a *concatenation of independent zstd frames* —
- * one frame per appended batch of JSONL events. To read just the session header
- * we must find the boundary of frame #1 without decompressing (or even reading)
- * the rest of a file that can be several megabytes.
- *
- * `node:zlib` can decompress a single frame (`zstdDecompressSync`) but cannot
- * tell us where that frame ends, hence this scanner. It implements only the
- * parsing needed to *skip* a frame: magic, frame header, block loop, checksum.
- * It deliberately does not decode literals/sequences, and it never guesses — a
- * truncated file yields `tornStart` instead of a bogus frame boundary.
- *
- * Frame layout (RFC 8878 §3.1):
- *   magic      4 bytes  LE 0xFD2FB528
- *   descriptor 1 byte   [FCS flag:2][single segment:1][unused:1][reserved:1][checksum:1][dict id flag:2]
- *   window    0|1|2|4    omitted when single-segment
- *   dict id   0|1|2|4    size from the descriptor's low 2 bits
- *   fcs       0|1|2|4|8  size from the descriptor's high 2 bits (bit pattern, not a byte count)
- *   blocks    3-byte header each: [last:1][type:2][size:21], then payload
- *                          raw → size bytes, rle → 1 byte, compressed → size bytes
- *   checksum  0|4 bytes
+ * Minimal zstd frame scanner: DSH stores a session log as a concatenation of independent
+ * zstd frames (one per appended batch) and `node:zlib` cannot tell where a frame ends, so
+ * this parses only enough to *skip* one; a truncated file yields `tornStart`, never a guess.
  */
 
 import { open, readFile } from "node:fs/promises";
@@ -31,14 +12,10 @@ const ZSTD_MAGIC = 0xfd2fb528;
 /** Default number of bytes read to locate/decompress the first frame. */
 const HEAD_BYTES = 256 * 1024;
 
-/**
- * Parse one frame starting at `offset`.
- *
- * @param {Buffer} buf
- * @param {number} offset
- * @returns {{ end: number } | { torn: true, reason: string }}
- *   `end` is the offset just past the frame (exclusive).
- */
+// Frame layout (RFC 8878 §3.1): magic(4) — descriptor(1) — window(0|1|2|4) — dict id(0|1|2|4)
+// — fcs(0|1|2|4|8, size from the descriptor's high 2 bits) — blocks(3-byte header + payload,
+// raw/rle/compressed) — checksum(0|4).
+/** Parse one frame at `offset`; `end` is the offset just past it (exclusive). @param {Buffer} buf @param {number} offset @returns {{ end: number } | { torn: true, reason: string }} */
 function frameAt(buf, offset) {
   const start = offset;
   if (buf.length - offset < 4) return { torn: true, reason: "magic" };
@@ -84,17 +61,9 @@ function frameAt(buf, offset) {
   return { end: offset, size: offset - start };
 }
 
-/**
- * Enumerate frame boundaries in a buffer.
- *
- * A trailing partial frame is reported as `tornStart` and is *not* included in
- * `frames`: the producer may still be appending, and a half-written frame is
- * normal, not corruption.
- *
- * @param {Buffer} buf
- * @param {{ limit?: number }} [options] stop after this many complete frames
- * @returns {{ frames: Array<{ start: number, end: number }>, tornStart: number | null, tornReason: string | null }}
- */
+/** Enumerate frame boundaries; a trailing partial frame is reported as `tornStart` and left out of `frames`, because a half-written frame is normal, not corruption.
+ * @param {Buffer} buf @param {{ limit?: number }} [options] stop after this many complete frames
+ * @returns {{ frames: Array<{ start: number, end: number }>, tornStart: number | null, tornReason: string | null }} */
 export function scanZstdFrames(buf, options = {}) {
   const limit = options.limit ?? Number.POSITIVE_INFINITY;
   /** @type {Array<{ start: number, end: number }>} */
@@ -110,25 +79,13 @@ export function scanZstdFrames(buf, options = {}) {
   return { frames, tornStart: null, tornReason: null };
 }
 
-/**
- * Decompress exactly one frame.
- *
- * @param {Buffer} buf
- * @param {{ start: number, end: number }} frame
- * @returns {Buffer}
- */
+/** Decompress exactly one frame. @param {Buffer} buf @param {{ start: number, end: number }} frame @returns {Buffer} */
 export function decompressFrame(buf, frame) {
   return decompressSlice(buf.subarray(frame.start, frame.end));
 }
 
-/**
- * Decompress one zstd frame contained in `slice`.
- *
- * Split out so tests can feed a hand-built frame without a scanner.
- *
- * @param {Buffer} slice
- * @returns {Buffer}
- */
+/** Decompress one zstd frame contained in `slice`; split out so tests can feed a hand-built frame without a scanner.
+ * @param {Buffer} slice @returns {Buffer} */
 function decompressSlice(slice) {
   const zstd = typeof globalThis?.process?.getBuiltinModule === "function"
     ? globalThis.process.getBuiltinModule("node:zlib")
@@ -142,14 +99,8 @@ function decompressSlice(slice) {
   return decompress(slice);
 }
 
-/**
- * Read the first frame of a zstd file without loading the whole file when its
- * first frame ends inside `headBytes`.
- *
- * @param {string} filePath
- * @param {number} [headBytes]
- * @returns {Promise<{ text: string, bytes: number, torn: boolean }>}
- */
+/** Read the first frame of a zstd file without loading the whole file when that frame ends inside `headBytes`.
+ * @param {string} filePath @param {number} [headBytes] @returns {Promise<{ text: string, bytes: number, torn: boolean }>} */
 async function readFirstFrameText(filePath, headBytes = HEAD_BYTES) {
   const handle = await open(filePath, "r");
   try {
@@ -183,12 +134,7 @@ async function readFirstFrameText(filePath, headBytes = HEAD_BYTES) {
   }
 }
 
-/**
- * Read the first frame of a zstd file and parse its first JSONL line.
- *
- * @param {string} filePath
- * @returns {Promise<any>} the parsed first record
- */
+/** Read the first frame of a zstd file and parse its first JSONL line. @param {string} filePath @returns {Promise<any>} the parsed first record */
 export async function readFirstRecord(filePath) {
   const { text } = await readFirstFrameText(filePath);
   const line = text.split("\n", 1)[0];

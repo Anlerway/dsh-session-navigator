@@ -1,12 +1,7 @@
 /**
- * Tests for the sidecar store and the two rule modules that mutate it.
- *
- *   node --test test/store.test.mjs
- *
- * The store is exercised against a real temporary directory (not a mock), because
- * the properties worth pinning down — atomic replace, revision guard, serialized
- * writes, corrupt-file recovery — are properties of the filesystem interaction
- * and would be invisible in a mock.
+ * The sidecar store against a real temporary directory (not a mock): atomic
+ * replace, the revision guard, serialized writes and corrupt-file recovery are
+ * properties of the filesystem interaction, invisible in a mock.
  */
 
 import test from "node:test";
@@ -133,8 +128,7 @@ test("a corrupt document is quarantined and replaced by an empty one", async () 
     });
     const value = await doc.read();
     assert.deepEqual(value.folders, {});
-    // Quarantine, not `.tmp`: `.tmp` is swept on every start, so parking the
-    // bytes there deleted the copy that exists to be recovered.
+// Quarantine, not `.tmp`: `.tmp` is swept on every start, which would delete the copy that exists to be recovered.
     const quarantined = (await readdir(box.paths.quarantine)).filter((name) => name.includes("corrupt"));
     assert.equal(quarantined.length, 1);
     assert.equal((await readdir(box.paths.tmpDir)).length, 0);
@@ -223,8 +217,7 @@ test("a patch merges into the existing annotation and stamps updatedAt", () => {
 });
 
 test("an annotation does not carry 收藏 or 待办", () => {
-  // Both facts live in the tree as shortcuts. A copy here would be read by
-  // nobody, and a click against it would report a change that never showed.
+// Both facts live in the tree as shortcuts; a copy here would be read by nobody and would report a change that never showed.
   const document = { sessions: {} };
   assert.equal(patchAnnotation(document, "s1", { favorite: true, todo: true }, 1), null);
   assert.deepEqual(Object.keys(document.sessions), []);
@@ -277,10 +270,10 @@ test("createFolder validates its parent and appends after existing siblings", ()
   const id2 = createFolder(draft, { name: "归档" }, tree2, () => `id${(counter += 1)}`);
   assert.equal(draft.folders[id2].order, 1);
 
-  // 文件夹可以随意组合：a folder may be created inside a workspace…
+// A folder may be created inside a workspace…
   const inWorkspace = createFolder(draft, { name: "工作区内的文件夹", parent: "w-wa" }, tree2, () => `id${(counter += 1)}`);
   assert.equal(draft.folders[inWorkspace].parent, "w-wa");
-  // …but never inside a 特殊文件夹, which is a view rather than a directory.
+// …but never inside a special folder, which is a view rather than a directory.
   assert.throws(() => createFolder(draft, { name: "x", parent: FIXED_NODES.favorites }, tree2, () => "nope"), /不能放文件夹/);
   assert.throws(() => createFolder(draft, { name: "   " }, tree2, () => "nope"), /required/);
   assert.throws(() => createFolder(draft, { name: "x".repeat(100) }, tree2, () => "nope"), /longer than/);
@@ -303,10 +296,9 @@ test("moveNode refuses a cycle even when the caller's tree is stale", () => {
     placement: {},
     workspaceOrder: {},
   };
-  // Two moves that arrive together are both checked against the tree as it was
-  // before either landed: A into B passes, then B into A passes too, and the
-  // stored result is a cycle. The check inside the mutation sees the draft the
-  // second move is about to extend, which is what refuses it.
+  // Two moves checked against the same tree: A into B passes, then B into A
+  // passes too, and the stored result is a cycle. The mutation re-checks the
+  // draft the second move extends, which is what refuses it.
   assert.throws(() => moveNode(draft, "d-a", "d-b"), /inside itself/);
   assert.throws(() => moveNode(draft, "d-a", "d-a"), /inside itself/);
   assert.equal(draft.folders["d-a"].parent, FIXED_NODES.root);
@@ -317,8 +309,7 @@ test("a duplicate folder name is numbered among its siblings and order keeps cou
   const tree = treeWith();
   const first = createFolder(draft, { name: "工作" }, tree, () => "1");
   assert.equal(draft.folders[first].name, "工作");
-  // 新建文件夹 twice in the same place must produce two folders, not an error:
-  // the second one numbers itself, and the stored name is the one to report.
+  // A new folder twice in the same place yields two folders: the second numbers itself, and the stored name is the one to report.
   const second = createFolder(draft, { name: " 工作 " }, tree, () => "2");
   assert.equal(draft.folders[second].name, "工作（1）");
   const third = createFolder(draft, { name: "工作" }, tree, () => "2b");
@@ -426,7 +417,6 @@ test("deleting a root-level folder sends its references to 收藏, not to the ro
   const tree = treeWith({ folders: draft.folders, shortcuts: draft.shortcuts });
   assert.deepEqual(tree.children["d-a"], ["s-r"]);
   deleteFolder(draft, "d-a", tree, { liftContents: true });
-  // 根目录 holds directories only, so a reference lifted there would be a row
-  // nobody renders and no command can remove.
+// The root holds directories only, so a reference lifted there would be a row nobody renders and no command removes.
   assert.equal(draft.shortcuts["s-r"].parent, FIXED_NODES.favorites);
 });

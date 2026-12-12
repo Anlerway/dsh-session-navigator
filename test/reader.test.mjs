@@ -1,14 +1,7 @@
 /**
- * Tests for the snapshot pipeline: what callers share and what they must not.
- *
- *   node --test test/reader.test.mjs
- *
- * Two properties are pinned here. The sidecar overlay is read on every call —
- * it can change without a reader epoch bump, because a document write is not a
- * session event, and a snapshot reused across calls would then answer with the
- * tree from before that write. And the tree is derived on first read: the
- * summary poll and the per-session lookups only want the session list, and the
- * tree is the expensive half of a large one.
+ * The snapshot pipeline: what callers share and what they must not. The sidecar
+ * overlay is re-read on every call (a document write bumps no epoch), and the tree
+ * is built on first read because the summary poll only wants the session list.
  */
 
 import test from "node:test";
@@ -20,13 +13,7 @@ import { zstdCompressSync } from "node:zlib";
 
 import { createReader } from "../src/sources/reader.js";
 
-/**
- * Write a session log whose first frame is a header.
- *
- * @param {string} dshHome
- * @param {string} id
- * @returns {Promise<string>} the log path
- */
+/** Write a session log whose first frame is a header. */
 async function writeSession(dshHome, id) {
   const dir = join(dshHome, "sessions", "proj", id);
   await mkdir(dir, { recursive: true });
@@ -36,11 +23,7 @@ async function writeSession(dshHome, id) {
   return path;
 }
 
-/**
- * @param {string} dshHome
- * @param {{ trashed: Set<string> }} state read at overlay time, so a test can
- *   change it between two snapshots
- */
+/** `state` is read at overlay time, so a test can change it between snapshots. */
 function makeReader(dshHome, state) {
   return createReader({
     dshHome: () => dshHome,
@@ -66,8 +49,8 @@ test("a snapshot reads the overlay as it is at call time", async () => {
       ["s-1"],
     );
 
-    // Trashing writes a document, not a session: no epoch bump and no header
-    // change, so a snapshot cached across calls would still show the row.
+    // Trashing writes a document, not a session: no epoch bump and no header change,
+    // so a snapshot cached across calls would still show the row.
     state.trashed = new Set(["s-1"]);
     const second = await reader.snapshot();
     assert.deepEqual(second.sessions, []);

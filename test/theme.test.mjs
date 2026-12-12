@@ -1,11 +1,7 @@
 /**
- * Tests for src/host/theme.js — the live palette the detached window follows.
- *
- * Two properties matter. The store must hand back exactly the tokens the window
- * can use (no more), and every value must be safe to hand to
- * `style.setProperty`: a theme token arrives over HTTP, and a value that can
- * break out of a declaration or fetch a URL would turn "theme sync" into an
- * injection channel.
+ * src/host/theme.js — the live palette the detached window follows. The store hands back
+ * exactly the tokens the window may use, each safe for `style.setProperty`: a palette
+ * value that escapes a declaration or fetches a URL would make theme sync an injection point.
  */
 import test from "node:test";
 import assert from "node:assert/strict";

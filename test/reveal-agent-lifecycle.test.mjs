@@ -1,23 +1,7 @@
 /**
- * The reveal agent must not outlive the work it was warmed for.
- *
- * PowerShell is started once and kept warm because `Add-Type` costs about a
- * second per reveal (see src/host/reveal-agent.js). That child is a daemon, and
- * a daemon with piped stdio holds the event loop open: any process that merely
- * answered `GET /library` — which warms the agent — would sit there after its
- * last test, its last request, its last line of output.
- *
- * This is not hypothetical. `test/routes-contract.test.mjs` calls every read
- * route, so it warmed the agent; on a machine with koffi installed the native
- * reveal path answers first and the warm-up never runs, but in a clean checkout
- * (and on CI, which installs no optional dependencies) it ran, the child kept
- * the pipes open, and the whole suite stalled at test 453 until the runner was
- * killed. The fix is one unref per handle; this file is what notices if it is
- * ever removed.
- *
- * The check is a real child process rather than an inspection of the agent's
- * internals: the failure being pinned is "Node never exits", and only a real
- * process exhibits it.
+ * The warm PowerShell child (see src/host/reveal-agent.js) is a daemon, and a
+ * daemon with piped stdio holds the event loop open: a process that merely answered
+ * GET /library would never exit. One unref per handle keeps the suite from stalling.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -42,7 +26,7 @@ test("a warmed reveal agent does not keep its parent process alive", { skip: !wi
       `import { warmRevealAgent } from ${JSON.stringify(AGENT)};`,
       `warmRevealAgent("Write-Output '#R:none#'");`,
       `console.log("warmed");`,
-      // No process.exit on purpose: the point is that the event loop drains.
+    // No process.exit: the check is that the event loop drains on its own.
     ].join("\n"),
     "utf8",
   );

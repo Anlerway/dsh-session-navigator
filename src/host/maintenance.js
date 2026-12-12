@@ -1,35 +1,7 @@
 /**
- * dsh-session-navigator — what "清理缓存" is allowed to delete.
- *
- * The plugin has no cache directory of its own. What it does accumulate is:
- *
- *   - in-memory answers (the session walk, log facts, the four sidecar
- *     documents) — dropped by invalidation, which costs a re-read and nothing
- *     else;
- *   - `.tmp/` leftovers from atomic writes interrupted by a crash;
- *   - partial browser-component downloads (`component/download/`) and staging
- *     trees from a cancelled install, which are the only *large* files this
- *     plugin ever writes;
- *   - `sessions-manifest.v1.json` and the 会话内容 index: both are read off the
- *     logs, so keeping them is an optimisation and dropping them costs one scan;
- *   - the detached window's Chromium profile (`detached/chromium/<hash>/`): a
- *     browser cache by another name, rebuilt on the next launch, and the tens of
- *     megabytes nobody would otherwise notice;
- *   - orphaned per-session records — annotations, AI summaries, a virtual
- *     placement, shortcuts — whose session no longer exists. These free no bytes
- *     (the sidecars stay); they are swept because nothing else ever revisits a
- *     key it has no session for, and a leftover row is visible as a bug on the
- *     annotations page. See `./session-records.js`.
- *
- * It deliberately does not touch:
- *
- *   - `quarantine/` — those are the user's own bytes, parked because a document
- *     could not be parsed. Deleting them is data loss dressed as maintenance;
- *   - DSH's own projection cache (`<dshHome>/storages/session_projcache`) —
- *     not this plugin's to clear, and DSH would rebuild it anyway;
- *   - the helper's profile *while the window is open*: a live Chromium holds
- *     those files, and half a deletion leaves a profile no one can use;
- *   - the session store itself.
+ * What Clear cache may delete: in-memory answers (by invalidation), `.tmp/`, component downloads
+ * and staging, the manifest, the session-content index, the detached Chromium profile and orphaned
+ * records; never `quarantine/`, DSH's projection cache, a live helper profile or the store.
  */
 
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -43,18 +15,10 @@ import { recordCount, sweepOrphanSessionRecords } from "./session-records.js";
 /** Phases in which the component owns its download directory. */
 const COMPONENT_BUSY = new Set(["downloading", "verifying", "extracting"]);
 
-/**
- * Bytes under a directory, without following anything clever.
- *
- * A failure to stat one entry is not a failure to clean: the walk is only used
- * to report how much space came back.
- *
- * @param {string} dir
- * @returns {number}
- */
+/** Bytes under a directory, without following anything clever; a failed stat is not a failed clean, since the walk only reports space. @param {string} dir @returns {number} */
 export function sizeOf(dir) {
   if (!dir || !existsSync(dir)) return 0;
-  // A single file is a legitimate subject too — 清除数据 measures the four
+  // A single file is a legitimate subject too — Clear data measures the four
   // sidecars before deleting them, and a walk over a file finds nothing.
   try {
     const stat = statSync(dir);
@@ -89,12 +53,7 @@ export function sizeOf(dir) {
   return total;
 }
 
-/**
- * Empty one directory, keeping the directory itself.
- *
- * @param {string} dir
- * @returns {{ removed: number, bytes: number }}
- */
+/** Empty one directory, keeping the directory itself. @param {string} dir @returns {{ removed: number, bytes: number }} */
 export function emptyDir(dir) {
   const bytes = sizeOf(dir);
   let removed = 0;
@@ -116,16 +75,7 @@ export function emptyDir(dir) {
   return { removed, bytes };
 }
 
-/**
- * Drop the plugin's in-memory caches.
- *
- * The session walk and the sidecars both memoise, so a clear that only deleted
- * files would leave every list answering from memory until the process
- * restarted — the opposite of what the button promises.
- *
- * @param {any} api
- * @returns {string[]} the caches that were dropped
- */
+/** Drop the plugin's in-memory caches; a clear that only deleted files would leave every list answering from memory. @param {any} api @returns {string[]} the caches that were dropped */
 export function invalidateMemory(api) {
   const dropped = [];
   try {
@@ -168,9 +118,8 @@ export async function clearCaches(api) {
   const dataDir = typeof api?.dataDir === "string" ? api.dataDir : "";
   const caches = invalidateMemory(api);
 
-  // Atomic-write leftovers. `cleanTmp` knows which names are ours (and rescues
-  // `.corrupt-*` into `quarantine/` instead of deleting them), so this is the
-  // same sweep every start does.
+  // Atomic-write leftovers: `cleanTmp` knows which names are ours and rescues
+  // `.corrupt-*` into `quarantine/` rather than deleting them.
   const tmpDir = api?.paths?.tmpDir ?? join(dataDir, ".tmp");
   const tmpBefore = sizeOf(tmpDir);
   const tmpRemoved = cleanTmp(dataDir);
@@ -195,8 +144,7 @@ export async function clearCaches(api) {
       const status = await api?.component?.status?.();
       phase = typeof status?.phase === "string" ? status.phase : "";
     } catch {
-      // An unreadable component record says nothing about the files; treating
-      // it as busy is the safe direction, because the files may be in use.
+      // An unreadable component record is treated as busy: the files may be in use.
       phase = "extracting";
     }
     if (COMPONENT_BUSY.has(phase)) {
@@ -216,10 +164,8 @@ export async function clearCaches(api) {
     }
   }
 
-  // 会话内容索引缓存. Derived from the logs like everything else here,
-  // so this button takes it too — the dedicated 删除索引缓存 exists because a
-  // user may want to free that one file without sweeping the rest. The index in
-  // memory goes with it, and the next 会话内容 search rebuilds from the logs.
+  // The session-content index cache, derived from the logs like everything else here;
+  // Delete index cache frees that one file without the rest; the next search rebuilds it.
   let content = { freedBytes: 0 };
   try {
     if (typeof api?.content?.clear === "function") {
@@ -230,17 +176,13 @@ export async function clearCaches(api) {
     /* an index that cannot be dropped still answers from memory */
   }
 
-  // 会话清单. Headers and projection facts, all re-derivable from the logs, and
-  // the biggest thing the plugin itself writes after the component. Reading it
-  // is what lets a start skip decoding every file, so deleting it is a real
-  // trade: one full scan later for the bytes back now.
+  // The session manifest: re-derivable from the logs, and the biggest thing the plugin writes;
+  // deleting it trades one full scan later for the bytes back now.
   let manifest = { removed: 0, bytes: 0 };
   const manifestPath = typeof api?.paths?.manifest === "string" ? api.paths.manifest : "";
   const manifestBytes = sizeOf(manifestPath);
   if (manifestBytes > 0) {
-    // The mirror has to let go first: a quiet-window write that is already armed,
-    // or the flush on the way out, would put the file straight back and hand the
-    // user the bytes they just freed.
+    // The mirror has to let go first, or an armed quiet-window write puts the file back.
     try {
       api?.reader?.forgetManifest?.();
     } catch {
@@ -255,25 +197,18 @@ export async function clearCaches(api) {
     }
   }
 
-  // 独立窗口那台 Chromium 的 profile. A browser cache under another name:
-  // Cache / GPUCache / Code Cache / Local Storage, all rebuilt on the next
-  // launch, and the one directory here that reaches tens of megabytes. Window
-  // geometry lives in `detached/window.json`, so nothing the window has to
-  // remember is in it.
+  // the detached window's Chromium profile: a browser cache under another name, tens of
+  // megabytes, rebuilt on the next launch; window geometry lives in window.json.
   let profile = { removed: 0, bytes: 0 };
   const profileRoot = dataDir ? join(dataDir, "detached", "chromium") : "";
   if (profileRoot && existsSync(profileRoot)) {
-    // A running Chromium holds its own profile open. Deleting it from under a
-    // live window leaves a half-written directory the next launch cannot use,
-    // so an open window makes this one item wait — the cheapest correct answer.
-    // The question is asked of `detachedOpen`, not `detached`: the controller
-    // is built on first read (and binds its control socket), and a cache clear
-    // is no reason to hand the user a helper they never opened.
+    // A running Chromium holds its profile open, so an open window makes this item wait;
+    // the question goes to `detachedOpen`, since building the controller binds a socket.
     let windowOpen = false;
     try {
       windowOpen = api?.detachedOpen === true;
     } catch {
-      // Unreadable state cannot prove the window is closed, so it waits too.
+      /** Unreadable state cannot prove the window is closed, so it waits too. */
       windowOpen = true;
     }
     if (windowOpen) {
@@ -290,20 +225,9 @@ export async function clearCaches(api) {
     }
   }
 
-  // 孤儿记录: annotations / AI summaries / sessionPlacement / shortcuts whose
-  // session does not exist any more. No bytes come back — the sidecars stay — so
-  // this item frees nothing and is listed for a different reason: those records
-  // are invisible until they are wrong. A session deleted by DSH itself, by an
-  // earlier build, or by anything that never told this plugin leaves a row on the
-  // annotations page that cannot be opened, and the bin is the only other place
-  // that would ever look at that key.
-  //
-  // "Exists" means live *or* in the bin: a trashed session is not gone, and its
-  // annotation is what keeps the bin row readable.
-  //
-  // The 会话内容 index is not swept here. Its own sync drops entries whose session
-  // left the listing, and the clear above deletes the whole file when the user
-  // wants those bytes back.
+  // Orphan records: annotations / summaries / placements / shortcuts whose session is gone.
+  // No bytes come back — they are swept because a leftover row is invisible until it is
+  // wrong; "exists" means live *or* in the bin. The session-content index has its own sync.
   /** @type {{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }} */
   let orphans = { annotations: [], summaries: [], placements: [], shortcuts: [] };
   try {
@@ -322,9 +246,7 @@ export async function clearCaches(api) {
       if (recordCount(orphans) > 0) caches.push("orphan-records");
     }
   } catch {
-    // A sidecar that cannot be rewritten (a locked file, a corrupt one parked in
-    // quarantine) must not fail the whole clear: the bytes below are already
-    // freed and the sweep is retried on the next press.
+    // A sidecar that cannot be rewritten must not fail the whole clear; retried next press.
     skipped.push("orphan-records");
   }
 

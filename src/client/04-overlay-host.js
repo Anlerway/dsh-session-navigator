@@ -1,13 +1,7 @@
     // ── Live session updates (Host → this document) ──────────────────────
-    /**
-     * DSH's own changes, pushed by the Host.
-     *
-     * `sessions-changed` arrives on the same bus as the window's commands, with
-     * `{ reason, reasons, refresh, structural, running }` (see
-     * src/host/session-sync.js). Two documents need it — the panel and the
-     * detached window — and both mount the same Panel component, so the channel
-     * lives at module scope: one bridge subscription, any number of panels.
-     */
+    /** DSH's own changes, pushed by the Host. `sessions-changed` arrives on the same bus as the window's
+     * commands with `{ reason, reasons, refresh, structural, running }` (src/host/session-sync.js), and since
+     * both documents mount the same Panel the channel lives at module scope: one subscription, many panels. */
     const liveSubscribers = new Set();
 
     /** @param {any} payload */
@@ -21,10 +15,7 @@
       }
     }
 
-    /**
-     * @param {(payload: any) => void} listener
-     * @returns {() => void} unsubscribe
-     */
+    /** @param {(payload: any) => void} listener @returns {() => void} unsubscribe */
     function subscribeLiveUpdates(listener) {
       liveSubscribers.add(listener);
       return () => {
@@ -32,25 +23,14 @@
       };
     }
 
-    /**
-     * Re-stamp `running` on a bootstrap payload, keeping every other field.
-     *
-     * A badge flip is the one change that must not cost a filesystem walk: the
-     * Host sends the live set with the event, so the rows it names are patched in
-     * place. Rows are replaced rather than mutated because the list renders from
-     * their identity, and `view.live` / `view.trashed` share those very objects
-     * — all three are re-stamped together so no surface keeps the old answer.
-     *
-     * @param {any} data the bootstrap payload
-     * @param {Set<string>} running
-     * @returns {any}
-     */
+    /** Re-stamp `running` on a bootstrap payload, keeping every other field: a badge flip must not cost a
+     * filesystem walk, so rows are replaced rather than mutated (the list renders from identity) across
+     * `sessions`, `trashed` and all three lists in `view`. @param {any} data @param {Set<string>} running @returns {any} */
     function withRunning(data, running) {
       if (!data || !(running instanceof Set)) return data;
       const patch = (session) =>
         session && session.running !== running.has(session.id) ? { ...session, running: running.has(session.id) } : session;
-      // Identity is preserved when nothing flipped, so a status event that does
-      // not touch this listing costs no render at all.
+      // Identity is preserved when nothing flipped, so an unrelated status event costs no render.
       const patchList = (list) => {
         if (!Array.isArray(list)) return list;
         let changed = false;
@@ -74,50 +54,19 @@
       return { ...data, sessions, trashed, view };
     }
 
-    /**
-     * Make DSH's own sidebar converge after a write DSH did not perform.
-     *
-     * The plugin relocates payloads and edits the durable stores behind DSH's
-     * back, so DSH emits nothing: no `session/disposed`, no `api-session/*`.
-     * The sidebar therefore keeps listing a conversation whose log went to 回收站,
-     * keeps missing one that was restored, and keeps a moved row on its old
-     * directory — the "移动后会话在 DSH 不显示" report — until the app restarts
-     *.
-     *
-     * `sessions.refresh()` is DSH's own baseline pull
-     * (`ClientSessions.refresh` → `refreshList`, documented as "Refresh the
-     * real Session baseline, reusing an in-flight pull"), and it is the only
-     * official one available to a client plugin. `workspaces.refresh()` was
-     * called here too and never existed: `WorkspaceController` has no such
-     * method (`@deepseek-ai/dsh-api-workspace-controller`, client service),
-     * because **grouping is pushed, not pulled** — the
-     * Host's `WorkspaceFeed` listens for `domain/changed` and forwards an
-     * upsert frame carrying `sessionIds` to every connected client. Our moves
-     * write through `attachSession` / `detachSession`
-     * (src/host/move.js:408,413), so they emit that event themselves and a moved
-     * session changes group without anyone asking for it.
-     *
-     * The pull is repeated because `session.list` answers from the projection
-     * checkpoint, which a write publishes a moment after it returns: a baseline
-     * taken in the same tick can still carry the pre-move directory.
-     *
-     * Module scope, not the panel's: a row menu and the header menu delete
-     * sessions too, and they are not rendered by the panel.
-     *
-     * @param {{ removed?: string[] }} [options] sessions a trash write took out
-     *   of DSH's tree; when DSH's own removal frame covers them, no baseline is
-     *   pulled at all (see {@link applyDshRemovals})
-     */
+    /** Make DSH's own sidebar converge after a write DSH did not perform: the plugin edits payloads behind
+     * DSH's back, so it emits nothing and a trashed, restored or moved row lingers until a restart.
+     * @param {{ removed?: string[] }} [options] ids a trash write took out (see {@link applyDshRemovals}) */
     async function refreshDshViews(options = {}) {
       const removed = Array.isArray(options.removed) ? options.removed : [];
-      // A delete has an exact answer, and asking for the whole baseline to learn
-      // it is what loses neighbouring rows.
+      // `sessions.refresh()` (`ClientSessions.refresh` → `refreshList`) is the only official pull a client
+      // plugin has, and it repeats (projection checkpoint); grouping is pushed. Module scope, not the panel's,
+      // because the row and header menus delete too — and a delete gets an exact answer, never a re-pull.
       if (removed.length > 0 && applyDshRemovals(removed)) return;
       const pull = async () => {
         const sessions = serviceOf("sessions");
         const refresh = serviceProperty("sessions", "refresh");
-        // A rejected pull is DSH's own business (offline transport, superseded
-        // generation); the write the caller asked for already landed.
+        // A rejected pull is DSH's own business (offline transport, superseded generation); the write landed.
         await Promise.resolve(typeof refresh === "function" ? refresh.call(sessions) : undefined).catch(() => {});
       };
       await pull();
@@ -129,34 +78,14 @@
       }, 900);
     }
 
-    /**
-     * Apply DSH's own per-session removal frames instead of pulling its list.
-     *
-     * `ClientSessions.handleSessionRemoved` is the frame DSH itself applies when
-     * the Host disposes a session: it records `{ kind: "remove", sessionId }` on
-     * the list snapshot (dropping that one row), ends the session's residency and
-     * prunes its engagement. It is documented as the entry point for a
-     * "remotely forwarded Session removal", which is exactly what a delete in
-     * this plugin is — the Host never emits `session/disposed` for a session the
-     * kernel did not dispose, and emits nothing at all for one that was cold.
-     *
-     * A delete must not become a baseline pull. `sessions.refresh()` merges the
-     * server's answer as a **new baseline**, and that merge drops every identity
-     * the answer does not name — including the placeholder row of a session this
-     * client is in the middle of creating. One delete followed by a pull is
-     * therefore enough to lose an unrelated conversation from the sidebar, which
-     * then refuses to open at all (`sessions.retain: unknown session`) until the
-     * app restarts: the "删了 A，切到 B 就没了" report.
-     *
-     * @param {string[]} ids sessions the Host actually took out of its tree
-     * @returns {boolean} whether DSH's own frame existed and was applied
-     */
+    /** Apply DSH's own per-session removal frames instead of pulling its list: a delete must not become a
+     * baseline pull — `refresh()` merges a **new baseline** and drops every identity it does not name, such as
+     * the placeholder of a session being created. @param {string[]} ids @returns {boolean} */
     function applyDshRemovals(ids) {
       if (windowHost()) return false;
       const sessions = serviceOf("sessions");
-      // `sessions` is optional, so on 0.3.0 it arrives as a guard: reading the
-      // method on it throws, and `typeof sessions?.x` does not protect us —
-      // `serviceProperty` is the read that answers null instead.
+      // `sessions` is optional, so on 0.3.0 it arrives as a guard: reading a method throws, and
+      // `typeof sessions?.x` does not protect us — `serviceProperty` is the read that answers null.
       const handleSessionRemoved = serviceProperty("sessions", "handleSessionRemoved");
       if (typeof handleSessionRemoved !== "function") return false;
       const removed = new Set();
@@ -171,32 +100,14 @@
           /* a refusing frame leaves the row to the next baseline pull */
         }
       }
-      // The row is half the job: the main view can be standing on the session
-      // that just left, and a view holding a dead id turns the next click into
-      // "会话无效" (see {@link dropRemovedMainView}).
+      // The row is half the job: a main view holding the dead id turns the next click into "session invalid".
       if (applied) dropRemovedMainView(removed);
       return applied;
     }
 
-    /**
-     * Let go of the main view when the session it was showing has just left.
-     *
-     * `uiWorkspace.archiveSession` already does this after archiving
-     * (`uiworkspace/lib/client.js:1544-1547`): `if (this.mainReference?.sessionId
-     * === sessionId) this.clearMain()`. What `clearMain` does is the whole
-     * requirement - drop the reference, empty the persisted selection
-     * (`dsh.sessions.current`), release the view - so the next navigation does
-     * not start from an id DSH can no longer retain: that is the "删完再切换，
-     * 打开会话显示无效" half of the report.
-     *
-     * Only the *current* session needs it. Deleting some other row must leave
-     * the open conversation exactly where it is, which is what
-     * dsh-session-manager's `test/client-delete-navigation.test.mjs` pins down
-     * for the same reason.
-     *
-     * @param {Set<string>} removed ids the removal frames accepted
-     * @returns {boolean} whether the main view was released
-     */
+    /** Let go of the main view when the session it showed has just left: `uiWorkspace.archiveSession` calls
+     * `clearMain` for the same reason (`uiworkspace/lib/client.js:1544-1547`) — navigation must never start
+     * from an id DSH cannot retain. @param {Set<string>} removed @returns {boolean} */
     function dropRemovedMainView(removed) {
       const uiWorkspace = serviceOf("uiWorkspace");
       if (typeof uiWorkspace?.clearMain !== "function") return false;
@@ -216,18 +127,9 @@
       }
     }
 
-    /**
-     * The sessions a trash write actually took out of DSH's tree.
-     *
-     * `/trash` answers with the ids it moved (`trashed`) and the ones it refused
-     * (`skipped`). Only the first list left DSH's store, so only it may be
-     * dropped from DSH's sidebar; a write that threw never reaches here.
-     *
-     * @param {string} path the endpoint the write used
-     * @param {any} body what the write asked for
-     * @param {any} result what the Host answered with (`{ trashed, skipped, errors }`)
-     * @returns {string[]} ids to remove from DSH's list
-     */
+    /** The sessions a trash write actually took out of DSH's tree: `/trash` answers the ids it moved
+     * (`trashed`) and the refused ones (`skipped`), and only the first list left DSH's store — a write that
+     * threw never reaches here. @param {string} path @param {any} body @param {any} result @returns {string[]} */
     function removedIdsOf(path, body, result) {
       if (path !== "/trash") return [];
       if (Array.isArray(result?.trashed)) return result.trashed.filter((id) => typeof id === "string" && id);
@@ -235,33 +137,17 @@
       return (Array.isArray(body?.ids) ? body.ids : []).filter((id) => typeof id === "string" && id && !skipped.has(id));
     }
 
-    /**
-     * Whether this document is able to ask DSH for a fresh session list.
-     *
-     * Only the document DSH rendered owns a `sessions` service worth calling.
-     * The window's shim answers `refresh` with an empty function — it has no
-     * baseline of its own to re-pull — so asking "is there a refresh?" is not
-     * enough out there: it would say yes and then do nothing. That asymmetry is
-     * why deleting in the detached window left DSH's own sidebar stale while the
-     * same delete in the panel refreshed it.
-     *
-     * @returns {boolean}
-     */
+    /** Whether this document is able to ask DSH for a fresh session list: only the document DSH rendered owns
+     * a `sessions` service worth calling — the window's shim answers `refresh` with an empty function, so
+     * "is there a refresh?" would say yes and do nothing, leaving DSH's sidebar stale. @returns {boolean} */
     function canRefreshDsh() {
       if (windowHost()) return false;
       return typeof serviceProperty("sessions", "refresh") === "function";
     }
 
-    /**
-     * Ask the Host to hand a command to the DSH page.
-     *
-     * Fire-and-forget, like every bridge command: the write that prompted it has
-     * already landed, and a refused or lost command costs a stale sidebar until
-     * the next one.
-     *
-     * @param {string} kind
-     * @param {any} [payload]
-     */
+    /** Ask the Host to hand a command to the DSH page. Fire-and-forget, like every bridge command: the write
+     * that prompted it already landed, and a lost command costs a stale sidebar until the next one.
+     * @param {string} kind @param {any} [payload] */
     function sendBridgeCommand(kind, payload) {
       try {
         return fetch(API + "/bridge/commands", {
@@ -275,18 +161,9 @@
       }
     }
 
-    /**
-     * Make DSH's own session list catch up after a write this document made.
-     *
-     * The panel can pull the baseline itself. A detached window cannot — its
-     * `sessions` service is the shim's empty stub — and a BroadcastChannel does
-     * not leave the process, so the ask has to travel through the Host bridge to
-     * the document that can. Without this hop, deleting in the window left DSH's
-     * sidebar listing a conversation whose log was already gone.
-     *
-     * @returns {Promise<void>} resolves once the pull this document could do is
-     *   done; the bridge hop is fire-and-forget, so a window resolves at once
-     */
+    /** Make DSH's own session list catch up after a write this document made: the panel can pull the baseline,
+     * a detached window cannot (shim stub) and a BroadcastChannel does not leave the process, so the ask
+     * travels through the Host bridge. @param {{ removed?: string[] }} [options] @returns {Promise<void>} */
     function requestDshRefresh(options = {}) {
       const removed = Array.isArray(options.removed) ? options.removed.filter((id) => typeof id === "string" && id) : [];
       if (canRefreshDsh()) return refreshDshViews({ removed });
@@ -294,19 +171,9 @@
       return Promise.resolve();
     }
 
-    /**
-     * A trash / restore write, followed by DSH's own pull.
-     *
-     * The bin moves payloads between this plugin and the session store; DSH
-     * never hears about it (nothing emits `session/disposed`, because the kernel
-     * did not do it), so without the pull its sidebar keeps a conversation whose
-     * log went to 回收站, or keeps missing one that came back.
-     *
-     * @param {"POST" | "DELETE"} method
-     * @param {string} path
-     * @param {any} [body]
-     * @param {{ ifMatch?: boolean }} [options]
-     */
+    /** A trash / restore write, followed by DSH's own pull: the bin moves payloads between this plugin and the
+     * store and DSH never hears of it (no `session/disposed`), so its sidebar would keep the old row.
+     * @param {"POST" | "DELETE"} method @param {string} path @param {any} [body] @param {{ ifMatch?: boolean }} [options] */
     async function binWrite(method, path, body, options) {
       const result = await apiSend(method, path, body, options);
       await requestDshRefresh({ removed: removedIdsOf(path, body, result) });
@@ -314,16 +181,9 @@
     }
 
     // ── Overlay host ──────────────────────────────────────────────────────
-    // The sidebar has `overflow: hidden`, so a panel rendered inside the footer
-    // slot would be clipped. Render into a fixed layer appended to <body>
-    // instead.
-    //
-    // 900 sits *below* DSH's 1000 dialog tier on purpose. Dialogs are the app's
-    // own Modal now (see dshPrimitives below), and that primitive portals to
-    // <body> with a fixed 1000: a panel parked above it would paint its own
-    // mask over the question it just asked. Everything the panel draws — the
-    // scrim, the shell, the context menu — lives inside this one stacking
-    // context, so they keep their order relative to each other either way.
+    // The sidebar has `overflow: hidden`, so the panel renders into a fixed layer on <body>. 900 sits *below*
+    // DSH's 1000 dialog tier on purpose: a panel above it would paint its mask over the question it just asked.
+    // Everything the panel draws lives inside this one stacking context, so the order holds either way.
     let overlayRootElement = null;
     function getOverlayRoot() {
       if (typeof document === "undefined" || !document.body) return null;
@@ -345,16 +205,9 @@
       return overlayRootElement;
     }
 
-    /**
-     * Resolve `createPortal` defensively.
-     *
-     * The shared `react` the module loader hands out is a thin re-export: it
-     * carries the hooks but not always the DOM renderer, and `react-dom` is not
-     * guaranteed to be listed as a resolvable module for a plugin. Every source
-     * the reference plugin uses is tried in turn; if none resolves we fall back
-     * to rendering in place, which still works (the panel is fixed-position) but
-     * would be clipped by the sidebar's `overflow: hidden`.
-     */
+    /** Resolve `createPortal` defensively: the shared `react` is a thin re-export that carries the hooks but
+     * not always the DOM renderer, and `react-dom` is not guaranteed resolvable for a plugin. Every known
+     * source is tried; if none resolves, rendering in place still works but is clipped by `overflow: hidden`. */
     let cachedCreatePortal;
     function getPortalFn() {
       if (cachedCreatePortal !== undefined) return cachedCreatePortal;
@@ -383,18 +236,10 @@
     }
 
     let ballRootElement = null;
-    /**
-     * The ball cannot live in the panel's overlay root: that root is a
-     * click-through layer (`pointer-events: none`) parked at 900 so the panel
-     * never steals presses from DSH, and a child inherits the click-through
-     * unless every part of it opts back in. It also cannot beat DSH's own
-     * dialogs from inside a 900 context, no matter what z-index the button
-     * carries.
-     *
-     * So the ball gets its own fixed layer with the tier dsh-pet uses for its
-     * floating chrome (2147483000). The layer itself stays click-through; the
-     * ball is the one element that sets pointer-events: auto.
-     */
+    // The ball cannot live in the panel's overlay root: that layer is click-through (`pointer-events: none`)
+    // at 900 so the panel never steals presses, and it cannot beat DSH's dialogs from inside a 900 context.
+    // So the ball gets its own fixed layer at the tier dsh-pet uses (2147483000); the layer stays
+    // click-through and the ball is the one element that sets pointer-events: auto.
     function getBallRoot() {
       if (typeof document === "undefined" || !document.body) return null;
       const alive = ballRootElement && document.body.contains?.(ballRootElement);
@@ -429,16 +274,9 @@
       return createPortal(node, root);
     }
 
-    /**
-     * Portal a fragment into the overlay root.
-     *
-     * The panel is two siblings — the scrim and the shell — and the scrim has to
-     * paint *behind* the shell without being inside it. Wrapping both in a
-     * fragment keeps that relationship while still using a single portal.
-     *
-     * @param {any[]} children
-     * @returns {any}
-     */
+    /** Portal a fragment into the overlay root: the panel is two siblings — scrim and shell — and the scrim
+     * paints *behind* the shell without being inside it, which one fragment keeps while using a single portal.
+     * @param {any[]} children @returns {any} */
     function portalFragment(children) {
       const root = getOverlayRoot();
       const createPortal = getPortalFn();
@@ -449,25 +287,9 @@
     }
 
     // ── DSH's own dialog primitives ───────────────────────────────────────
-    /**
-     * The app's dialog kit, when this host ships it.
-     *
-     * A question drawn by DSH — not by the plugin — brings what a lookalike
-     * cannot: the app's mask, its focus trap, its Escape handling, its stacking
-     * over every surface including this panel, and the app's own warning layout
-     * for destructive actions. `require` is the module loader's resolver and
-     * the primitives package is in its shim table
-     * (`@deepseek-ai/dsh-client-ui-primitives`), so this resolves from inside a
-     * plugin factory without a dependency of our own.
-     *
-     * Resolution happens once and the answer is cached either way. A host
-     * without the package must fall back to the plugin's local layer on *every*
-     * render rather than pay a throw per dialog, and a dialog is never allowed
-     * to take the panel down with it — a missing kit is an answer, not an
-     * error.
-     *
-     * @returns {any | null} the kit, or null when this host cannot lend one
-     */
+    /** The app's dialog kit, when this host ships it: a question drawn by DSH brings what a lookalike cannot —
+     * mask, focus trap, Escape handling, stacking over this panel. `require` resolves the shim table's
+     * `@deepseek-ai/dsh-client-ui-primitives`; cached either way. @returns {any | null} the kit, or null */
     let cachedPrimitives;
     function dshPrimitives() {
       if (cachedPrimitives !== undefined) return cachedPrimitives;
@@ -482,4 +304,3 @@
       }
       return cachedPrimitives;
     }
-

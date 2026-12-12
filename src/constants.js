@@ -1,33 +1,18 @@
-/**
- * dsh-session-navigator — shared constants.
- *
- * Kept in one module because both halves reason about the same strings: the
- * client fetches `API_PREFIX`, the host registers a route table under it, and
- * the ids of the fixed tree nodes appear in both.
- */
+/** Shared constants: the client needs `API_PREFIX`, the host registers its routes under it, and fixed tree node ids appear on both sides. */
 
 /** HTTP prefix the host registers on `ctx.webServer`. */
 export const API_PREFIX = "/session-navigator/api";
 
-/** Plugin id, as used by DSH's loader and the client module loader. */
+/** Plugin id: used by DSH's loader and its client module loader. */
 export const PLUGIN_ID = "dsh-session-navigator";
 
-/**
- * The public project page.
- *
- * One constant because three places need the same string: the update check
- * (which derives the GitHub API URL from it), the settings page's Star / Issue
- * entries, and the README. A hard-coded second copy is how a project link rots.
- */
+/** Public project page: the update check derives its GitHub API URL from it, and the settings page's Star / Issue links and the README point at it; a second hardcoded copy would be a project link that rots. */
 export const REPO_URL = "https://github.com/Anlerway/dsh-session-navigator";
 
-/**
- * Ids of the fixed tree nodes. They never move and never get deleted; the rest
- * of the tree is user content.
- */
+/** Fixed tree node ids: never moved, never deleted; the rest of the tree is user content. */
 export const FIXED_NODES = Object.freeze({
   root: "f-root",
-  /** 所有会话 — every live session, read-only. 根目录 itself holds no sessions. */
+  /** All sessions — every live session, read-only; the root node itself holds no sessions. */
   all: "f-all",
   favorites: "f-favorites",
   todos: "f-todos",
@@ -35,5 +20,5 @@ export const FIXED_NODES = Object.freeze({
   ungrouped: "f-ungrouped",
 });
 
-/** Prefix used for the node ids DSH's own workspaces are projected onto. */
+/** Id prefix used when DSH's own workspaces are projected into nodes. */
 export const WORKSPACE_NODE_PREFIX = "w-";

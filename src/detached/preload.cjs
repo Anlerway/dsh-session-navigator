@@ -1,17 +1,7 @@
-// session-navigator detached — preload.
-//
-// The page is the plugin's own module, served by the Host on the Host's origin,
-// so it reaches the API with ordinary `fetch` and needs no help from here. What
-// a page cannot do for itself is drive the frame:
-//
-//   se.window(action)  → minimize | maximize | close | focus | state
-//                        returns { maximized }, so the page can label its own
-//                        maximise button and re-read it after a resize
-//   se.detached        → true, so the page knows it is this window
-//
-// That is the whole bridge. In particular there is no API proxy: the renderer
-// talks to 127.0.0.1 over the same origin as the page, and the Host token never
-// has a reason to cross into it.
+// session-navigator detached — preload: the page is the plugin's own module and shares the Host's origin, so
+// a plain `fetch` is enough; this file only adds the one thing the page cannot do itself — drive the window.
+// `se.window(action)` (minimize|maximize|close|focus; `state` only queries) returns { maximized }, and
+// `se.detached` is true. No API proxying, and the Host token never crosses into the page.
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("se", {

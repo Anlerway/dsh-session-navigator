@@ -1,16 +1,4 @@
-/**
- * dsh-session-navigator — the browser-component state machine.
- *
- * One instance per plugin instance. It owns the component directory, the
- * single-flight lock and the persisted state; the HTTP routes and the settings
- * page are thin shells over this class.
- *
- * The lock matters: `install`, `cancel` and `remove` all mutate the same
- * directory, and two concurrent clicks would otherwise interleave a delete with
- * an extract. Every mutation goes through `run()`, which rejects with
- * `component-busy` instead of queueing — a user who clicked twice wants the
- * second click ignored, not executed later.
- */
+/** dsh-session-navigator - the state machine of the browser component. One per plugin instance: it owns the component directory, the single-flight lock and the persisted state, and the HTTP routes and the settings page are thin shells on top of it. The lock matters: `install`, `cancel` and `remove` change the same directory, and two concurrent clicks would interleave a delete with an extraction; every change goes through `run()`, which reports `component-busy` instead of queueing. */
 
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -43,16 +31,11 @@ import {
 import { borrowedPaths, inspectBorrowed, scanBorrowedRuntimes } from "./borrow.js";
 import { createProgressWriter, emptyState, readState, writeState } from "./state.js";
 
-/** One hour is far longer than a 110 MB download over any usable link. */
+/** An hour is far longer than a 110MB download over any sane link. */
 const INSTALL_TIMEOUT_MS = 60 * 60 * 1000;
 
-/**
- * A short, collision-resistant stamp for a runtime directory name.
- *
- * Lowercase hex so it survives the `^runtime-[a-z0-9-]+$` check in state.js.
- *
- * @returns {string}
- */
+/** The short stamp used in runtime directory names (with a random suffix). Lowercase hex, which satisfies the `^runtime-[a-z0-9-]+$` check in state.js.
+ * @returns {string} */
 function newRuntimeStamp() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -64,9 +47,7 @@ function newRuntimeStamp() {
 export function createComponentManager(dataDir, options = {}) {
   const paths = componentPaths(dataDir);
   const ctx = options.ctx ?? null;
-  // Injection points for tests: a local mirror that serves a tiny fixture zip.
-  // Production always uses the pinned release; nothing in the settings path can
-  // reach these.
+  // Injection point for tests: a local mirror serving one small sample zip. Production always uses the pinned release, and nothing reachable from the settings page gets here.
   const mirrorOverride = Array.isArray(options.mirrors) && options.mirrors.length > 0 ? options.mirrors : null;
   const pinnedOverride = options.pinned && typeof options.pinned === "object" ? options.pinned : null;
   /** @type {Promise<any> | null} */
@@ -82,7 +63,7 @@ export function createComponentManager(dataDir, options = {}) {
       try {
         listener({ ...state });
       } catch {
-        /* a broken subscriber must not stop the state machine */
+        /** A broken subscriber must not be able to stall the state machine */
       }
     }
   };
@@ -98,11 +79,8 @@ export function createComponentManager(dataDir, options = {}) {
     write: (next) => persist(next),
   });
 
-  /**
-   * Run one mutation under the lock.
-   *
-   * @param {() => Promise<any>} task
-   */
+  /** Run one change under the lock.
+   * @param {() => Promise<any>} task */
   async function run(task) {
     if (busy) throw codedError("component-busy", "the Electron component is already being changed");
     busy = (async () => task())();
@@ -113,16 +91,9 @@ export function createComponentManager(dataDir, options = {}) {
     }
   }
 
-  /**
-   * The runtime directory the current state points at.
-   *
-   * A record without `runtimeName` predates versioned runtimes; it is treated as
-   * the legacy `runtime/` so an existing install keeps working across the
-   * upgrade instead of being reported missing.
-   *
+  /** The runtime directory the current state points at. A record without `runtimeName` predates versioned runtimes and is treated as the old `runtime/`, so an old install keeps working after an upgrade.
    * @param {any} snapshot
-   * @returns {ReturnType<typeof componentPaths>}
-   */
+   * @returns {ReturnType<typeof componentPaths>} */
   function pathsFor(snapshot) {
     if (typeof snapshot?.runtimeName === "string" && snapshot.runtimeName) {
       return runtimePaths(dataDir, snapshot.runtimeName);
@@ -130,23 +101,10 @@ export function createComponentManager(dataDir, options = {}) {
     return paths;
   }
 
-  /**
-   * Reconcile the stored state with the disk.
-   *
-   * A `ready` record whose marker or binary is gone is `absent` again (someone
-   * deleted the directory, or a half-finished remove dropped the marker); a
-   * record whose runtime is intact is `ready`. This is the only place readiness
-   * is decided.
-   *
-   * A leftover runtime directory with no state pointing at it is *not* adopted:
-   * it is debris from a failed or superseded install, and adopting it would let
-   * an unverified tree become the live runtime.
-   */
+  /** Reconcile the stored state against the facts on disk: a `ready` record whose marker or executable is gone drops back to `absent`, an intact one stays `ready`, and readiness is decided only here. A leftover runtime directory that no state points at is **not** adopted - it is the remains of a failed or superseded install, and adopting it would turn an unverified tree into a live runtime. */
   async function reconcile() {
     const raw = await readState(paths.state);
-    // A borrowed runtime has none of our files to look at: readiness is
-    // "the other plugin's Electron is still there", and there is no marker to
-    // check because this plugin never writes into that tree.
+    // A borrowed runtime has none of our files to look at: ready means the Electron of the other plugin is still there, and there is no marker to check because this plugin does not write into that tree.
     if (typeof raw.borrowed === "string" && raw.borrowed) {
       const probe = await inspectBorrowed(raw.borrowed).catch(() => null);
       if (probe) {
@@ -161,12 +119,7 @@ export function createComponentManager(dataDir, options = {}) {
         };
         return state;
       }
-      // The owning plugin upgraded, moved, or removed its runtime. Forgetting
-      // the path is the honest answer: the component is simply not installed any
-      // more, and the settings page offers both a download and a fresh scan.
-      // `source` goes with it: it names where the bytes came from, and after this
-      // there are none. `remove()` reaches the same shape through `emptyState()`,
-      // so a degraded record and a forgotten one are indistinguishable on disk.
+      // The main plugin was upgraded, moved, or deleted its own runtime. Forgetting the path is the honest answer: the component is simply not installed, and the settings page offers download and rescan together. `source` is cleared along with it - it says where the bytes came from and there are no bytes now; `remove()` reaches the same shape through `emptyState()`, so a degraded record and a forgotten one are indistinguishable on disk.
       state = {
         ...raw,
         phase: "absent",
@@ -197,8 +150,7 @@ export function createComponentManager(dataDir, options = {}) {
       return state;
     }
     if (raw.phase === "ready") {
-      // The record says ready but the bytes are gone. Same shape as the degrade
-      // above, `source` included: "reuse" describes a tree that no longer exists.
+      // The record says ready but the bytes are gone: the same shape as the downgrade above, and `source` goes too - the tree reuse describes no longer exists.
       state = { ...raw, phase: "absent", electronVersion: null, error: null, runtimeName: null, source: null };
       await writeState(paths.state, dataDir, state).catch(() => {});
       return state;
@@ -207,15 +159,8 @@ export function createComponentManager(dataDir, options = {}) {
     return state;
   }
 
-  /**
-   * Delete runtime directories no state points at.
-   *
-   * Best effort by design: a directory Windows still has a handle on is skipped
-   * and retried on the next call. This is how a versioned runtime keeps the
-   * install path working even when the previous one cannot be removed.
-   *
-   * @param {string | null} keep
-   */
+  /** Delete runtime directories no state points at. Deliberately best effort: a directory Windows still holds is skipped and retried on the next call - that is how versioned runtimes work, and the install path stays usable while an old one cannot be deleted.
+   * @param {string | null} keep */
   async function sweepRuntimes(keep) {
     let entries;
     try {
@@ -238,11 +183,8 @@ export function createComponentManager(dataDir, options = {}) {
     return blocked;
   }
 
-  /**
-   * Every runtime directory currently on disk.
-   *
-   * @returns {Promise<string[]>}
-   */
+  /** Every runtime directory that exists on disk right now.
+   * @returns {Promise<string[]>} */
   async function findRuntimes() {
     try {
       const entries = await readdir(paths.root, { withFileTypes: true });
@@ -254,27 +196,13 @@ export function createComponentManager(dataDir, options = {}) {
     }
   }
 
-  /**
-   * The pending-cleanup list.
-   *
-   * A delete can still be blocked: a virus scanner, the search indexer, a helper
-   * that has not finished exiting. Rather than ask the user to run a script, the
-   * leftover paths are recorded here and swept on the next start — by then the
-   * handles are gone, because the process that held them is the one starting up.
-   *
-   * Runtimes installed by this build keep nothing back (the one file Windows would
-   * never release is not installed at all), so in practice this list only ever
-   * holds a transient lock, or a runtime from an older version.
-   *
-   * @returns {Promise<string[]>}
-   */
+  /** The cleanup list. Deletion can still be blocked (antivirus, the search indexer, a helper that has not exited), so those paths are recorded here and swept on the next start, when the handles died with the process that held them. A runtime installed by this build hides nothing, so in practice this only holds a transient lock or a runtime an older version left behind.
+   * @returns {Promise<string[]>} */
   async function readPending() {
     try {
       const parsed = JSON.parse(await readFile(paths.pending, "utf8"));
       if (!Array.isArray(parsed?.paths)) return [];
-      // Only paths this plugin could have recorded: the list is plain JSON on
-      // disk, and `sweepPending` deletes recursively. Anything outside
-      // `component/` is dropped here rather than deleted at startup.
+      // Only paths this plugin could have recorded are accepted: the list is a plain JSON file on disk and `sweepPending` deletes recursively, so anything outside `component/` is dropped here instead of being deleted at startup.
       return parsed.paths.filter(
         (value) => typeof value === "string" && isInside(value, paths.root),
       );
@@ -298,16 +226,8 @@ export function createComponentManager(dataDir, options = {}) {
     await rename(temp, paths.pending);
   }
 
-  /**
-   * Delete what a previous uninstall could not, then forget it.
-   *
-   * Runs on every start, before anything else looks at the component. A path
-   * that still cannot be deleted stays on the list for the next start; nothing
-   * here throws, because a leftover directory must never stop the plugin from
-   * serving.
-   *
-   * @returns {Promise<{ removed: string[], remaining: string[] }>}
-   */
+  /** Delete what the last uninstall could not delete, then forget it. Runs on every start, before anything looks at the component; a path that still cannot be deleted stays on the list for the next start and nothing here throws - a leftover directory must not stop the plugin from serving.
+   * @returns {Promise<{ removed: string[], remaining: string[] }>} */
   async function sweepPending() {
     const pending = await readPending();
     if (pending.length === 0) return { removed: [], remaining: [] };
@@ -320,9 +240,7 @@ export function createComponentManager(dataDir, options = {}) {
         removed: false,
         leftover: [target],
       }));
-      // A directory counts as handled once everything except the old Electron
-      // bundle is gone: retrying that one file would keep this list alive for
-      // the life of the install, and it is 111 KB of nothing.
+      // Everything but the old Electron bundle is gone, so the directory counts as handled: retrying forever for that one file would keep the list alive until the install finishes, and it is 111KB of nothing.
       if (result.removed) removed.push(target);
       else if (result.leftover.every(isKnownUnremovable)) removed.push(target);
       else remaining.push(target);
@@ -331,33 +249,15 @@ export function createComponentManager(dataDir, options = {}) {
     return { removed, remaining };
   }
 
-  /**
-   * Whether a path is the fallback app Electron's official zip ships.
-   *
-   * This build strips `resources/default_app.asar` on install, so the only ones
-   * that exist belong to runtimes published by an earlier version — and those are
-   * deletable, because nothing in DSH opens them. The check stays as a floor: if
-   * one survives for some other reason (a scanner holding it, a second DSH instance
-   * mid-upgrade), an uninstall should still count as done rather than leaving the
-   * sweep list alive forever.
-   *
+  /** Whether this path is the fallback app of the official Electron zip: this build strips it at install time, so whatever survives was left by an older version, and failing to delete it counts as done.
    * @param {string} path
-   * @returns {boolean}
-   */
+   * @returns {boolean} */
   function isKnownUnremovable(path) {
     return /[\\/]resources[\\/]default_app\.asar$/i.test(String(path));
   }
 
-  /**
-   * A runtime directory that is complete and can be adopted without downloading.
-   *
-   * Uninstalling the component and installing it again must not cost 150 MB:
-   * the bytes are still on disk whenever the delete was blocked, and they are
-   * exactly the runtime this build pins. The marker is the proof that the tree
-   * was fully published, and the binary's presence is the proof it is usable.
-   *
-   * @returns {Promise<string | null>} the runtime directory name
-   */
+  /** A runtime directory complete enough to adopt without downloading. Uninstalling and installing again should not cost 150MB: when the delete fails the bytes are still on disk, and they are exactly the runtime this build pins. The marker proves the tree was published completely, the executable proves it is usable.
+   * @returns {Promise<string | null>} the runtime directory name */
   async function adoptableRuntime() {
     for (const dir of await findRuntimes()) {
       const name = dir.slice(paths.root.length + 1);
@@ -369,56 +269,35 @@ export function createComponentManager(dataDir, options = {}) {
 
   return {
     paths,
-    /**
-     * The Electron binary of the *installed* runtime, if any.
-     *
-     * `paths.binary` is the un-stamped default
-     * (`component/runtime/electron.exe`), but every real install publishes into
-     * a stamped directory (`component/runtime-<stamp>/`). Handing the default to
-     * the launcher spawns a path that does not exist, and the failure looks
-     * like "the window never opens" because the child exits before it can
-     * report anything.
-     */
+    /** Path of the Electron executable of the installed runtime, if any. `paths.binary` is the unstamped default (`component/runtime/electron.exe`), while real installs publish into a stamped directory (`component/runtime-<stamp>/`); handing the default to the launcher spawns a path that does not exist, which only looks like the window never opening. */
     get binary() {
       if (typeof state.borrowed === "string" && state.borrowed) return borrowedPaths(state.borrowed).binary;
       return pathsFor(state).binary;
     },
-    /**
-     * App directory to hand Electron as a path argument.
-     *
-     * Only a borrowed runtime needs one: an owned runtime carries the app at
-     * `resources/app`, which Electron finds on its own, whereas a borrowed tree
-     * belongs to another plugin and must not be written to.
-     *
-     * @returns {string | null}
-     */
+    /** The app directory handed to Electron as a path argument. Only a borrowed runtime needs it: an own runtime has its app in `resources/app` where Electron finds it, and a borrowed tree belongs to another plugin and must not be written into.
+     * @returns {string | null} */
     get appDir() {
       return typeof state.borrowed === "string" && state.borrowed ? paths.helperApp : null;
     },
     get dataDir() {
       return dataDir;
     },
-    /** The last known state, without touching the disk. */
+    /** The last known state, without touching disk. */
     get snapshot() {
       return { ...state };
     },
-    /** Subscribe to state changes (the SSE route and the settings poller). */
+    /** Subscribe to state changes (the SSE route and the poller of the settings page). */
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
 
-    /**
-     * The payload every component route returns.
-     *
-     * @returns {Promise<object>}
-     */
+    /** The payload every component route returns.
+     * @returns {Promise<object>} */
     async status() {
       const current = await reconcile();
       const active = pathsFor(current);
-      // Never measure a borrowed tree: walking another plugin's ~400 MB runtime
-      // on every status poll costs real I/O and the number would be theirs, not
-      // ours, so the settings page shows the path instead of a size.
+      // Never measure a borrowed tree: walking someone else 400MB runtime on every status poll is real I/O, and the number is theirs, so the settings page shows the path instead of the size.
       const sizeBytes = current.phase === "ready" && !current.borrowed
         ? await directorySize(active.runtime).catch(() => 0)
         : 0;
@@ -426,52 +305,32 @@ export function createComponentManager(dataDir, options = {}) {
       const pending = await readPending();
       return {
         ...current,
-        // A download interrupted by a restart reports what it already has, so
-        // the retry button can say 续传 instead of 重新下载.
+        // A download interrupted by a restart reports the bytes it already has, so the retry button says resume instead of download again.
         receivedBytes: current.phase === "downloading" || current.phase === "error" ? partial : current.receivedBytes,
         sizeBytes,
         approxDownloadBytes: RUNTIME_SIZE_APPROX.downloadBytes,
         approxDiskBytes: RUNTIME_SIZE_APPROX.diskBytes,
         canRemove: current.phase === "ready",
-        // Leftovers a previous uninstall could not delete. They are swept on
-        // the next start; the UI only mentions them so the disk usage makes
-        // sense.
+        // Leftovers the last uninstall could not delete. The next start sweeps them; the UI mentions them only so the disk usage adds up.
         pendingCleanup: pending.length,
       };
     },
 
-    /**
-     * Find Electron runtimes other plugins have already installed.
-     *
-     * Read-only by construction: it lists directories and reads the version file
-     * Electron ships, never opens a `.asar` and never writes. It also runs
-     * outside the single-flight lock, so a scan works while a download is in
-     * progress — the two touch unrelated resources.
-     *
+    /** Find an Electron runtime another plugin has already installed. Read-only: list directories, read version files, never open `.asar`, never write; it does not take the single-flight lock either.
      * @param {{ home?: string }} [input] the DSH home to scan; omit to skip
-     * @returns {Promise<{ home: string | null, candidates: object[], current: object }>}
-     */
+     * @returns {Promise<{ home: string | null, candidates: object[], current: object }>} */
     async scan(input = {}) {
       const home = typeof input.home === "string" && input.home.trim() !== "" ? input.home : null;
       const candidates = home ? await scanBorrowedRuntimes({ home, skip: [dataDir] }) : [];
       return { home, candidates, current: await this.status() };
     },
 
-    /**
-     * Install the runtime.
-     *
-     * `{ borrowed }` points the component at a runtime another plugin installed
-     * instead of downloading one; everything else is the download path.
-     *
+    /** Install the runtime. `{ borrowed }` points the component at a runtime another plugin installed instead of downloading; anything else goes down the download path.
      * @param {{ source?: "mirror" | "github", borrowed?: string }} [input]
-     * @returns {Promise<object>} the final status
-     */
+     * @returns {Promise<object>} the final status */
     async install(input = {}) {
       return run(async () => {
-        // Borrowing is decided before the "already ready" short-circuit:
-        // switching to a runtime another plugin owns is exactly what a user does
-        // after their own tree failed, so a ready-but-broken install must not be
-        // able to block it.
+        // A borrow has to be decided before the already-ready short circuit: switching to the runtime of another plugin is exactly what one does after one own tree breaks, so a ready but broken install must not block it.
         if (typeof input.borrowed === "string" && input.borrowed.trim() !== "") {
           const target = resolve(input.borrowed.trim());
           if (isInside(target, dataDir)) {
@@ -484,8 +343,7 @@ export function createComponentManager(dataDir, options = {}) {
           if (!probe) {
             throw codedError("component-borrow-invalid", `${target} is not an Electron runtime this plugin can start`);
           }
-          // The app stays ours, so the borrowed tree is never written to. The
-          // launcher passes this directory on the command line instead.
+          // The app is still ours, so the borrowed tree is never written; the launcher passes this directory on the command line instead.
           await writeHelperApp(paths.helperApp);
           await progress.flush({
             ...emptyState(),
@@ -506,16 +364,10 @@ export function createComponentManager(dataDir, options = {}) {
           throw codedError("component-download-failed", `no pinned checksum for ${asset}`);
         }
 
-        // Before downloading anything, try to adopt a runtime that is already
-        // on disk: an uninstall whose delete was blocked leaves a complete,
-        // verified tree behind, and asking the user to download 150 MB again
-        // for bytes that are still there would be indefensible.
+        // Try to adopt a runtime already on disk before downloading: the uninstall that could not delete anything left a complete, verified tree, and making someone download 150MB again for bytes that are already there does not add up.
         const adoptable = await adoptableRuntime();
         if (adoptable) {
-          // A runtime from an earlier build carries Electron's `default_app.asar`
-          // and no app directory. Writing ours here means the adopted tree starts
-          // the window exactly like a fresh install would, and the bundled app
-          // becomes dead weight this build never opens.
+          // A runtime installed by an older version carries the `default_app.asar` of Electron and no app directory. Writing ours in makes the adopted tree open a window exactly like a fresh install, and the bundled app becomes a weight this build never opens.
           await installHelperApp(runtimePaths(dataDir, adoptable).runtime);
           await progress.flush({
             ...state,
@@ -538,8 +390,7 @@ export function createComponentManager(dataDir, options = {}) {
           throw codedError("component-disk-full", `not enough free space: need about ${Math.round(needed / 1024 / 1024)} MB`);
         }
 
-        // MIRRORS are {id,label,prefix}; the asset name has to be appended.
-        // A test may pass plain strings, so both shapes are accepted.
+        // MIRRORS entries are {id,label,prefix} and the asset name has to be appended here; a test may pass a plain string, so both shapes are accepted.
         const mirrors = mirrorOverride ?? MIRRORS;
         const ordered = source === "github" ? [...mirrors].reverse() : [...mirrors];
         const urls = ordered.map((mirror) => {
@@ -585,21 +436,16 @@ export function createComponentManager(dataDir, options = {}) {
           await verifyZip(paths.part, digest);
 
           await progress.flush({ ...state, phase: "extracting" });
-          // A staging directory from an interrupted install may still hold a
-          // locked bundle; it is emptied rather than trusted to be gone.
+          // The staging left by an interrupted install may still have the bundle locked: empty it instead of trusting that it is gone.
           await removeTree(paths.staging).catch(() => {});
           await extractZip(paths.part, paths.staging, undefined, { signal: controller.signal });
           if (!(await exists(binaryPathOf(paths.staging)))) {
             throw codedError("component-extract-failed", "the archive did not contain the Electron binary");
           }
-          // The app Electron runs lives in the runtime itself, so it is written
-          // before the publish rename: a runtime on disk is always complete.
+          // The app Electron runs lives inside the runtime, so it is written before the publishing rename: the runtime on disk is always complete.
           await installHelperApp(paths.staging);
 
-          // Publish into a *fresh* runtime directory and point the state at it.
-          // Overwriting a fixed path would need a rename over a directory that
-          // Windows may have open (EPERM), and a failed rename would leave the
-          // install half-applied. A new name always succeeds.
+          // Publish into a new runtime directory and then point the state at it. Overwriting a fixed path means renaming onto a directory Windows may have open (EPERM), and a failure leaves half an install behind; a new name always succeeds.
           const stamp = newRuntimeStamp();
           const published = runtimePaths(dataDir, `runtime-${stamp}`);
           await publishRuntime(paths.staging, published.runtime, published.marker);
@@ -611,9 +457,7 @@ export function createComponentManager(dataDir, options = {}) {
           await rm(paths.part, { force: true });
           await rm(paths.partMeta, { force: true });
 
-          // Old runtimes are swept now that the new one is live. Whatever a
-          // scanner or a not-quite-exited helper still holds goes on the pending
-          // list and is retried on the next start instead of failing the install.
+          // Once the new one is live, sweep the old runtimes. Those still held by antivirus or by a helper that has not exited go to the cleanup list and are retried on the next start instead of failing the install.
           const blocked = await sweepRuntimes(published.runtimeName);
           if (blocked && blocked.length > 0) {
             await writePending([...(await readPending()), ...blocked]).catch(() => {});
@@ -649,25 +493,18 @@ export function createComponentManager(dataDir, options = {}) {
       });
     },
 
-    /**
-     * Cancel an in-flight install. The `.part` file is kept for a resume.
-     *
-     * @returns {Promise<object>}
-     */
+    /** Cancel the install in progress. The `.part` file stays for the resume.
+     * @returns {Promise<object>} */
     async cancel() {
       controller?.abort();
-      // The installer observes the abort and writes `absent` itself; this wait
-      // only makes the HTTP response reflect the settled state.
+      // The installer observes the abort itself and writes `absent`; waiting here only makes the HTTP response reflect the settled state.
       if (busy) await busy.catch(() => {});
       return this.status();
     },
 
-    /**
-     * Remove the component. Refuses while the detached helper is running.
-     *
+    /** Uninstall the component. Refused while the detached window is still open.
      * @param {{ closeHelper?: () => Promise<boolean> }} [input]
-     * @returns {Promise<object>}
-     */
+     * @returns {Promise<object>} */
     async remove(input = {}) {
       return run(async () => {
         await reconcile();
@@ -675,45 +512,26 @@ export function createComponentManager(dataDir, options = {}) {
           const closed = await input.closeHelper();
           if (!closed) throw codedError("component-in-use", "close the detached window before removing the component");
         }
-        // A borrowed runtime is not ours to delete: forgetting the path is the
-        // whole uninstall. The owning plugin keeps its files, and anything this
-        // plugin already has on disk (a partial download, a failed runtime) is
-        // left exactly as it was for a later install to adopt.
+        // A borrowed runtime is not ours to delete: forgetting the path is the whole uninstall. The main plugin keeps its files, and whatever is already on the disk of this plugin (a partial download, a failed runtime) is left for a later install to adopt.
         if (state.borrowed) {
           await rm(paths.helperApp, { recursive: true, force: true }).catch(() => {});
           await persist(emptyState());
           return { ...(await this.status()), leftover: false };
         }
 
-        // Give the OS a moment to release the executable's file handles on
-        // Windows; deleting a running binary fails with EBUSY.
+        // On Windows give the OS a moment to release the handle on the executable: deleting a running binary is EBUSY.
         await new Promise((resolve) => setTimeout(resolve, 150));
 
-        // The marker goes first. Whatever survives a locked file afterwards is
-        // then provably not a usable runtime: the next status() reports
-        // `absent`, the detached button greys out, and a fresh install is
-        // allowed. Without this, one locked file could pin the component in
-        // "ready" while its directory is half gone.
+        // Delete the marker first. Anything alive after that is provably not a usable runtime: the next `status()` reports `absent`, the detached window button greys out and a reinstall is allowed. Otherwise one locked file could pin the component at ready while its directory was already half gone.
         const active = pathsFor(state);
         await rm(active.marker, { force: true }).catch(() => {});
 
-        // A directory something else has open cannot always be deleted from
-        // inside DSH: a scanner or the indexer can hold a file for a moment.
-        // Uninstalling is still complete — the marker is gone and the state is
-        // absent — but the bytes stay until the next start.
-        //
-        // Whatever survives is recorded as pending rather than handed to the
-        // user as a script: the plugin sweeps it on the next start, when the
-        // process that held the handles is the one starting up. No prompt, no
-        // manual step, and no second 150 MB download — install() adopts a
-        // complete runtime that is still on disk.
+        // A directory someone else has open may not be deletable inside the DSH process: antivirus or the indexer can hold one file for a while. The uninstall still counts as done (the marker is gone and the state is absent) and the bytes wait for the next start. What survives goes on the cleanup list for the process of the next start, with no script for the user, no manual step and no second 150MB download - `install()` adopts a complete runtime from disk.
         const result = await removeTree(paths.root, { attempts: 2, delayMs: 150 }).catch(() => ({
           removed: false,
           leftover: [],
         }));
-        // Only genuinely unexpected survivors go on the pending list. The
-        // locked Electron bundle is expected and handled: the directory is
-        // emptied and the next start removes the shell that is left.
+        // Only genuinely unexpected leftovers go on the cleanup list. A locked Electron bundle is expected: the directory gets hollowed out and the shell that remains is deleted by the next start.
         const blocked = result.leftover.filter((path) => !isKnownUnremovable(path));
         if (!result.removed) {
           const runtimes = await findRuntimes();
@@ -723,10 +541,7 @@ export function createComponentManager(dataDir, options = {}) {
           }
         }
 
-        // The helper's Chromium profile lives *outside* `component/` (under
-        // `detached/chromium/`) and is tens of megabytes of cache that belongs
-        // to the runtime being removed. Deleting the runtime has to delete it
-        // too, or the cache of a runtime that is gone stays on disk forever.
+        // The Chromium profile directory of the helper lives outside `component/` (`detached/chromium/`) and is tens of MB of cache belonging to this runtime; deleting the runtime deletes it too, or the cache of a runtime that no longer exists stays on disk forever.
         await rm(join(dataDir, "detached", "chromium"), { recursive: true, force: true }).catch(() => {});
 
         state = emptyState();
@@ -736,19 +551,8 @@ export function createComponentManager(dataDir, options = {}) {
       });
     },
 
-    /**
-     * Start-up maintenance: delete what a previous uninstall could not.
-     *
-     * Called once when the plugin loads, before the first status read. A
-     * leftover runtime is retried here because the process that held a file open
-     * is no longer the same one that created the handle — on Windows a restart is
-     * exactly what releases it.
-     *
-     * Never throws: a component directory that cannot be cleaned must not stop
-     * the plugin from serving sessions.
-     *
-     * @returns {Promise<{ removed: string[], remaining: string[] }>}
-     */
+    /** Startup maintenance: delete what the last uninstall could not. Runs once when the plugin loads; leftover runtimes are retried here, because on Windows a restart is how a handle gets released. It never throws: a component directory that cannot be cleaned must not stop the plugin from serving sessions.
+     * @returns {Promise<{ removed: string[], remaining: string[] }>} */
     async sweep() {
       try {
         return await sweepPending();
@@ -757,26 +561,23 @@ export function createComponentManager(dataDir, options = {}) {
       }
     },
 
-    /** Reload from disk (after a migration moved the data directory). */
+    /** Re-read from disk (after the data directory was migrated). */
     async refresh() {
       await reconcile();
       emit();
       return this.status();
     },
 
-    /** Whether a detached window may be opened right now. */
+    /** Whether the detached window can be opened right now. */
     async isReady() {
       const current = await reconcile();
       return current.phase === "ready";
     },
   };
 
-  /**
-   * The binary path inside an arbitrary runtime directory.
-   *
+  /** Path of the executable inside any runtime directory.
    * @param {string} dir
-   * @returns {string}
-   */
+   * @returns {string} */
   function binaryPathOf(dir) {
     return binaryPath(dir);
   }
@@ -785,13 +586,9 @@ export function createComponentManager(dataDir, options = {}) {
 /** @type {Map<string, ReturnType<typeof createComponentManager>>} */
 const managers = new Map();
 
-/**
- * One manager per data directory, so the host routes and the detached launcher
- * observe the same state instead of racing two instances over one directory.
- *
+/** One manager per data directory, so the host routes and the detached window launcher see the same state instead of two instances fighting over one directory.
  * @param {string} dataDir
- * @param {{ ctx?: any }} [options]
- */
+ * @param {{ ctx?: any }} [options] */
 export function componentManagerFor(dataDir, options = {}) {
   let manager = managers.get(dataDir);
   if (!manager) {

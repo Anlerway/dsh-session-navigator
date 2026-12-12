@@ -1,15 +1,7 @@
 /**
- * dsh-session-navigator — folder and placement rules.
- *
- * These are the operations behind 新建文件夹 / 重命名 / 移动 / 删除 in the UI. They
- * mutate a *draft* of `tree.v1.json` and are pure, so every rule in
- * src/domain/tree.js (R1, R5) is enforced here at the point of mutation rather
- * than only being repaired at render time.
- *
- * Deletion is deliberately recursive-but-explicit: deleting a folder that still
- * holds workspaces or sessions is refused unless the caller asks for the
- * contents to be lifted to the parent first, because silently reparenting a
- * user's whole workspace tree is not a recoverable mistake.
+ * dsh-session-navigator — folder and placement rules: new folder / rename / move / delete, applied to a
+ * *draft* of `tree.v1.json`, so tree.js's rules hold where the mutation happens. Deletion is
+ * recursive-but-explicit: a folder still holding anything is refused unless its contents are lifted.
  */
 
 import { FIXED_NODES } from "../constants.js";
@@ -20,10 +12,8 @@ import { codedError } from "../store/sidecar.js";
 /** Longest accepted folder name. */
 const FOLDER_NAME_MAX = 64;
 
-/**
- * @param {any} input
- * @returns {string}
- */
+/** @param {any} input
+ * @returns {string} */
 function folderName(input) {
   const name = typeof input === "string" ? input.trim().replace(/\s+/g, " ") : "";
   if (!name) throw codedError("bad-request", "folder name is required");
@@ -33,39 +23,23 @@ function folderName(input) {
   return name;
 }
 
-/**
- * May this container hold *folders* (and workspaces)?
- *
- * 未分组 and 根目录 are real directories; 收藏/待办/回收站 hold references and
- * 最近关闭 is a view, so none of those may grow a subtree.
- *
- * @param {any} node
- * @returns {boolean}
- */
+// May this container hold *folders* (and workspaces)? Unfiled and the root are real directories; favorites,
+// todos, the bin and recently closed hold references, so none of those may grow a subtree.
+/** @param {any} node @returns {boolean} */
 function canHoldFolders(node) {
   if (!node) return false;
-  // A shortcut is a reference, not a container — the same answer
-  // `tree-rules.holdsDirectories` has always given. Without this line a folder
-  // could be created "inside" a shortcut (which is not `fixed`, so the branch
-  // below accepted it) and then re-parented to the root at render time, so the
-  // new folder appeared somewhere the user never dropped it.
+  // A shortcut is a reference, not a container — the same answer `tree-rules.holdsDirectories`
+  // gives. Without this line a folder could be created "inside" a shortcut and then re-parented to
+  // the root at render time, appearing somewhere the user never dropped it.
   if (node.kind === "shortcut") return false;
   if (!node.fixed) return true;
   return node.id === FIXED_NODES.root || node.kind === "ungrouped";
 }
 
-/**
- * The next free `order` among `siblings`.
- *
- * `siblings.length` was the old answer, and it collides after a deletion: with
- * three siblings numbered 0, 1, 2, deleting the middle one makes the next
- * folder number 2 — the same value the last sibling already holds. Ordering is
- * the only thing that keeps a user's arrangement stable, so it is computed from
- * the values in use instead of from the count.
- *
- * @param {any[]} siblings
- * @returns {number}
- */
+// The next free `order` among `siblings`, computed from the values in use: `siblings.length` collides
+// after a deletion (siblings 0,1,2 minus the middle one numbers the next folder 2, which the last
+// sibling already holds), and order is what keeps a user's arrangement stable.
+/** @param {any[]} siblings @returns {number} */
 function nextOrder(siblings) {
   let highest = -1;
   for (const sibling of siblings) {
@@ -75,18 +49,10 @@ function nextOrder(siblings) {
   return highest + 1;
 }
 
-/**
- * Refuse a second folder with the same name under the same parent.
- *
- * Two rows called 工作 in the same container are indistinguishable to the user
- * and to any drag-and-drop they perform; the tree would show two identical
- * names with no way to tell which one a session went into.
- *
- * @param {{ folders: Record<string, any> }} draft
- * @param {string} parent
- * @param {string} name
- * @param {string} [exceptId]
- */
+// Refuse a second folder with the same name under the same parent: two rows called "work" in one container are
+// indistinguishable to the user and to any drag-and-drop they perform.
+/** @param {{ folders: Record<string, any> }} draft
+ * @param {string} parent @param {string} name @param {string} [exceptId] */
 function assertUniqueName(draft, parent, name, exceptId) {
   const wanted = name.toLocaleLowerCase();
   for (const folder of Object.values(draft.folders ?? {})) {
@@ -98,24 +64,11 @@ function assertUniqueName(draft, parent, name, exceptId) {
   }
 }
 
-/**
- * The name a new folder under `parent` ends up with: `name`, or `name（1）`,
- * `name（2）` … when that name is already taken by a sibling.
- *
- * 新建文件夹 is a single gesture — the user typed a name and expects a folder, not
- * a validation error about a folder they cannot see from where they stand. The
- * second 「新建文件夹」 therefore numbers itself, the way a file manager does. The
- * suffix is full-width （1）because that is what reads as a name, not as a
- * technical suffix, in a Chinese UI.
- *
- * Renaming is a different question and still refuses a duplicate: there the user
- * is looking at the row they are naming and at the rows around it.
- *
- * @param {{ folders: Record<string, any> }} draft
- * @param {string} parent
- * @param {string} name
- * @returns {string}
- */
+// The name a new folder under `parent` ends up with: `name`, or `name（1）`, `name（2）` … when a sibling took
+// it. New folder is a single gesture — the user expects a folder, not a validation error about a row they
+// cannot see — so the second one numbers itself. Renaming still refuses a duplicate: there the row is in sight.
+/** @param {{ folders: Record<string, any> }} draft
+ * @param {string} parent @param {string} name @returns {string} */
 function uniqueFolderName(draft, parent, name) {
   /** @type {Set<string>} */
   const taken = new Set();
@@ -136,20 +89,11 @@ function uniqueFolderName(draft, parent, name) {
   throw codedError("bad-request", `too many folders named ${name} here`);
 }
 
-/**
- * Would `parentId` end up inside `nodeId`?
- *
- * The route checks this against the tree it read, but two moves that arrive
- * together each see the same "before" tree: A into B and B into A both pass the
- * check and the stored result is a cycle (which renders as both folders jumping
- * to the root). Re-checking inside the mutation sees the draft the second move
- * is about to extend, so the second one is refused.
- *
- * @param {{ folders: Record<string, any>, placement: Record<string, string> }} draft
- * @param {string} nodeId
- * @param {string} parentId
- * @returns {boolean}
- */
+// Would `parentId` end up inside `nodeId`? Re-checked against the draft, not the tree the route read:
+// two moves that arrive together (A into B, B into A) both pass that check and the stored result is a
+// cycle, so the second one has to see the draft the first one produced.
+/** @param {{ folders: Record<string, any>, placement: Record<string, string> }} draft
+ * @param {string} nodeId @param {string} parentId @returns {boolean} */
 function isInsideDraft(draft, nodeId, parentId) {
   /** @type {Set<string>} */
   const seen = new Set();
@@ -173,11 +117,10 @@ function isInsideDraft(draft, nodeId, parentId) {
 /**
  * Create a folder under `parentId`.
  *
- * @param {{ folders: Record<string, any>, placement: Record<string, string>, workspaceOrder: Record<string, number> }} draft
- * A duplicate name is numbered instead of refused (see {@link uniqueFolderName}),
- * so the stored `name` may differ from `input.name`; the route reads it back from
- * the draft to report what the folder is actually called.
+ * A duplicate name is numbered instead of refused (see `uniqueFolderName`), so the stored `name`
+ * may differ from `input.name`; the route reads it back from the draft to report the real name.
  *
+ * @param {{ folders: Record<string, any>, placement: Record<string, string>, workspaceOrder: Record<string, number> }} draft
  * @param {{ name: string, parent?: string }} input
  * @param {{ nodes: Record<string, any> }} tree the current tree, for validation
  * @param {() => string} newId id factory (injectable for tests)
@@ -189,9 +132,7 @@ export function createFolder(draft, input, tree, newId) {
 
   const parentNode = tree.nodes[parent];
   if (!parentNode) throw codedError("bad-request", `unknown parent ${parent}`);
-  // A folder may be created inside any container: a folder, a workspace, 未分组
-  // or the root. 收藏/待办/回收站 hold references rather than a tree, so a folder
-  // cannot be created inside them.
+  // A folder may be created inside any container: a folder, a workspace, unfiled or the root.
   if (!canHoldFolders(parentNode)) {
     throw codedError("bad-request", `${parentNode.name ?? parent} 不能放文件夹`);
   }
@@ -213,8 +154,8 @@ export function createFolder(draft, input, tree, newId) {
 }
 
 /**
- * Rename a folder. Fixed nodes are refused: 根目录 / 收藏 / 待办 / 回收站 / 未分组 are
- * not the user's to rename.
+ * Rename a folder. Fixed nodes are refused: the root, favorites, todos, the bin and unfiled are not the user's
+ * to rename.
  *
  * @param {{ folders: Record<string, any> }} draft
  * @param {string} folderId
@@ -232,10 +173,8 @@ export function renameFolder(draft, folderId, name) {
 }
 
 /**
- * Move a folder or a workspace to a new parent.
- *
- * The caller validates with `canMove` first; this only applies the change, so a
- * refusal and an application never disagree about the rules.
+ * Move a folder or a workspace to a new parent. The caller validates with `canMove` first; this only
+ * applies the change, so a refusal and an application never disagree about the rules.
  *
  * @param {{ folders: Record<string, any>, placement: Record<string, string>, workspaceOrder: Record<string, number> }} draft
  * @param {string} nodeId
@@ -250,10 +189,8 @@ export function moveNode(draft, nodeId, parentId) {
   if (isShortcutNodeId(nodeId)) {
     const shortcut = draft.shortcuts[nodeId];
     if (!shortcut) throw codedError("bad-request", `unknown shortcut ${nodeId}`);
-    // A move is the other way into a container, so it answers to the same rule
-    // `createShortcut` enforces: one pointer per (kind, target) per container.
-    // Dragging a second reference in would leave two rows with one meaning, and
-    // deleting either of them would look like a no-op.
+    // A move answers to the same rule `createShortcut` enforces: one pointer per (kind, target) per
+    // container, or two rows would mean one thing and deleting either would look like a no-op.
     const clash = Object.values(draft.shortcuts).some(
       (entry) =>
         entry &&
@@ -279,8 +216,7 @@ export function moveNode(draft, nodeId, parentId) {
     }
     assertUniqueName(draft, parentId, String(folder.name ?? ""), nodeId);
     folder.parent = parentId;
-    // Siblings are renumbered so the moved folder lands at the end of its new
-    // parent instead of colliding with an existing order value.
+    // Placed at the end of its new parent instead of colliding with an existing order value.
     const siblings = Object.values(draft.folders)
       .filter((entry) => entry.id !== nodeId && (entry.parent ?? FIXED_NODES.root) === parentId)
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -296,7 +232,8 @@ export function moveNode(draft, nodeId, parentId) {
 }
 
 /**
- * Delete a folder.
+ * Delete a folder. A folder that still holds items is refused unless `liftContents` is set; the
+ * contents are then lifted to its parent, never dropped.
  *
  * @param {{ folders: Record<string, any>, placement: Record<string, string>, workspaceOrder: Record<string, number> }} draft
  * @param {string} folderId
@@ -334,10 +271,8 @@ export function deleteFolder(draft, folderId, tree, options = {}) {
       lifted.push(child);
       continue;
     }
-    // A shortcut inside the folder is lifted too: deleting a folder must not
-    // take the user's references with it (they are not the folder's contents).
-    // When the folder sat at the root the references go to 收藏 instead, because
-    // 根目录 holds directories and would drop them at render time.
+    // A shortcut is lifted too, and to favorites rather than the root, because the root holds directories and
+    // would drop the reference at render time.
     const shortcut = draft.shortcuts?.[child];
     if (shortcut) {
       shortcut.parent = parent === FIXED_NODES.root ? FIXED_NODES.favorites : parent;
@@ -346,14 +281,12 @@ export function deleteFolder(draft, folderId, tree, options = {}) {
   }
 
   delete draft.folders[folderId];
-  // The folder is gone, so its pin and its bookmark have nothing left to point
-  // at. The tree filters both at render time, but a map that only ever grows is
-  // a leak: every deleted folder would keep a row here forever.
+  // Its pin and its bookmark now point at nothing; the tree filters both at render time, but a map
+  // that only ever grows is a leak, so a deleted folder keeps no row here.
   if (draft.pins) delete draft.pins[folderId];
   if (draft.quickAccess) delete draft.quickAccess[folderId];
-  // Sessions filed here fell back to their workspace when the folder vanished
-  // (tree.rules resolve a dead placement that way), so the entry is dead weight:
-  // it would resurface if a later folder reused the id.
+  // Sessions filed here fell back to their workspace (tree.js resolves a dead placement that way),
+  // so the entry is dead weight and would resurface if a later folder reused the id.
   for (const [sessionId, target] of Object.entries(draft.sessionPlacement ?? {})) {
     if (target === folderId) delete draft.sessionPlacement[sessionId];
   }
@@ -390,11 +323,9 @@ export function reorderNode(draft, nodeId, order) {
 
   const workspaceId = nodeId.startsWith("w-") ? nodeId.slice(2) : null;
   if (!workspaceId) throw codedError("bad-request", `${nodeId} is not reorderable`);
-  // A workspace is ranked under its bare id, the form the tree derivation reads.
-  // A rank parked under the node id would be invisible to the reader and would
-  // resurface if the derivation ever changed its key, so it goes on write.
+  // A workspace is ranked under its bare id, the form the tree derivation reads; a rank parked
+  // under the node id would be invisible to it.
   delete draft.workspaceOrder[nodeId];
   draft.workspaceOrder[workspaceId] = value;
   return { nodeId, order: value };
 }
-

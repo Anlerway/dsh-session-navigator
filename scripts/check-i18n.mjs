@@ -1,22 +1,17 @@
 #!/usr/bin/env node
-// i18n 门禁：每门语言一个文件，键集合一致、占位符一致、langCode/aiLang 正确。
-// 只读 assets/i18n/*.json，不依赖任何第三方包。
-//
-// 用法：
-//   node scripts/check-i18n.mjs          人读输出，有问题退 1
-//   node scripts/check-i18n.mjs --json   机器可读
+// i18n gate: one file per language, with identical key sets, placeholders and langCode/aiLang. Reads assets/i18n/*.json
+// and locale/*.json, depends on no third-party package. Usage: node scripts/check-i18n.mjs [--json], exit 1 on problems.
 import fs from "node:fs";
 import path from "node:path";
 
-// 语言清单只有一处权威：src/lang.js。这里 import 而不是抄一份 —— 抄一份的话，
-// 加一门语言时最容易漏的就是门禁自己，门禁从此只检查旧的七门。
+// The language list has one authority: src/lang.js. This imports it rather than copying it — a copy is exactly how the
+// gate itself gets missed when a language is added, after which it checks only the languages it already knew.
 import { LANGS } from "../src/lang.js";
 
 const DIR = "assets/i18n";
-// 十门语言都有两节：zh 的 panel 值是键本身（中文原文即译文），结构上与别的语言没有区别。
-// 服务端写摘要的提示模板只有中文与英文两套（src/host/summarize.js 与
-// src/domain/summaries.js 都是 lang === "en" 的两分支），所以凡是中文词典 ——
-// 简体与繁体 —— 都让 AI 讲中文，其余语言一律 "en"。
+// All languages have settings and panel sections: zh's panel values are the keys themselves. The server writes
+// summaries in Chinese and English only (src/host/summarize.js and src/domain/summaries.js both branch on
+// lang === "en"), so Simplified and Traditional both tell the AI to speak Chinese and everything else says "en".
 const AI_ZH = new Set(["zh", "zh-hant"]);
 
 const asJson = process.argv.includes("--json");
@@ -109,9 +104,9 @@ if (ref) {
   }
 }
 
-// locale/<code>.json 是另一份东西：DSH 插件市场列表里显示的名字与一句话介绍，
-// 由宿主读，不进客户端包。它必须和面板词典覆盖同一批语言，否则市场里会出现
-// 一门有界面却没有标题的语言（或者反过来，展示一门我们画不出来的语言）。
+// locale/<code>.json is a different thing: the name and one-liner the DSH plugin market lists, read by the host and
+// never shipped in the client bundle. It must cover the same languages as the panel dictionary, or the market shows a
+// language with a UI and no title (or, the other way round, one we cannot draw).
 const META_DIR = "locale";
 if (!fs.existsSync(META_DIR)) {
   fail("*", "missing-locale-dir", META_DIR + "/ does not exist");

@@ -1,35 +1,6 @@
 /**
- * 会话内容 index and its on-disk cache.
- *
- * 搜索范围 grew a fourth field: 会话内容. The three metadata fields are already on
- * the rows the panel holds, but the conversation itself is only in the session
- * logs — 63 files, 106 MB compressed, ~6.5 s to read all of them on this machine.
- * So the text is read here, once per change, and kept in memory as plain
- * lowercased strings; a search then costs one indexOf pass per session.
- *
- * Four rules shape the design:
- *
- *   1. Nothing is read unless someone searches. The index is lazy: a request
- *      plans the work and spends a bounded slice of it, so a panel that never
- *      uses 会话内容 never pays for the index and never blocks the host. 允许空闲时
- *      自动建立 (settings.search.indexIdle) is the user opting into paying it
- *      early, in slices, while nothing else is happening.
- *   2. A stale entry is worth nothing. Entries are keyed by id and invalidated
- *      by logPath | sizeBytes | activityAt — the same signal logfacts uses —
- *      so a session that is still being written is re-read rather than answered
- *      from a snapshot of yesterday.
- *   3. The cache is derived, never authoritative — and it is not optional
- *. There is no 缓存 switch: the whole point of an index is the
- *      fast answer after a restart, and the file is a derived artefact inside
- *      the plugin's own data directory. It is one JSON file, written by
- *      writeAtomic, and every entry carries the signal it was built from; a
- *      file this build cannot parse is ignored rather than migrated. Losing it
- *      costs one rebuild and nothing else, which is why 清理缓存 and 清除数据
- *      may delete it freely.
- *   4. A cache that cannot be written is not an error. A read-only data
- *      directory, a scanner holding the file open, a full disk: the search still
- *      answers from memory, and the next flush tries again.
- *
+ * The session content index and its disk cache. The conversation lives only in the log (63 files, 106 MB compressed,
+ * 6.5 s to read here), re-read only when changed; the JSON cache is derived and never an error.
  * @module src/sources/content
  */
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
@@ -38,55 +9,40 @@ import { readArtifact } from "./artifact.js";
 import { turnsOf } from "../domain/export.js";
 import { writeAtomic } from "../store/sidecar.js";
 
-/**
- * How much wall clock one request may spend building, before it answers.
- *
- * A keystroke is waiting on this number. 700 ms — one large log — meant the
- * first 会话内容 search after a restart looked like a hang; 150 ms is a couple of
- * frames of the same work, and the client asks again while the index is cold, so
- * the build continues either way. The trade is more round trips for a shorter
- * wait, which is the right side of it for something a person is typing into.
- */
+// How much wall clock one request may spend building the index before answering: a keystroke waits on this number.
+ // 700 ms (one big log) made the first content search after a restart feel hung; 150 ms is one or two frames of the same
+ // work, and the client asks again during a cold index — more round trips bought for a shorter wait.
 const DEFAULT_BUDGET_MS = 150;
 
-/** The longest needle the route will look for; a paragraph is not a search. */
+/** The longest needle the route accepts: a paragraph is not a search. */
 export const MAX_NEEDLE = 120;
 
-/** Hits per response. The list only draws what it can show. */
+/** Hits per response: the list cannot draw more. */
 export const MAX_HITS = 200;
 
-/** Bumped when the shape on disk changes; an older file is ignored, not read. */
-// v2: v1 was built from a turn list that had lost every assistant message, so a
-// restored v1 entry would answer "nothing matches" for words the agent really
-// said. Ignoring it costs one rebuild; serving it is a wrong answer that never
-// heals, because the signal it is keyed by never changes.
+// Bumped whenever the on-disk shape changes; an older file is ignored, not read. v2: v1's turn table lost every
+ // assistant message, so it answered "no match" to words the agent really said, and with the signal unchanged the wrong
+ // answer never healed.
 const CACHE_VERSION = 2;
 
-/** The two voices a session search covers: what was asked, what was answered. */
+/** The two voices session search covers: what was asked and what was answered. */
 const SEARCHABLE_ROLES = new Set(["user", "assistant"]);
 
-/**
- * The most text one session may contribute to the index.
- *
- * DSH compacts long conversations, but a resumed or heavily tool-assisted one
- * still holds megabytes of user and assistant text, and the index keeps every
- * session's text *and* its lowercased copy in memory. One session is not worth
- * that: the panel shows one line of context per hit. 20,000 characters is about
- * an hour of conversation, and it bounds a 5,000-session home at a size the
- * cache file can still be rewritten in one go.
- */
+/** How much text one session contributes: DSH compacts long conversations, but restored or tool-heavy ones still hold
+  * several MB while a hit shows one line of context. 20000 characters is about an hour of conversation. */
 const MAX_TEXT = 20000;
 
-/** Where the cut falls when a conversation is longer than that. */
+/** Where an over-long conversation is cut. */
 const TEXT_HEAD = 12000;
 
-/** Longest a running build may leave the file behind the memory it mirrors. */
+/** How far behind memory an in-progress build may leave the file. */
 const FLUSH_AFTER_MS = 3000;
 
 const yieldToLoop = () => new Promise((resolve) => setImmediate(resolve));
 
 /**
- * An in-process 会话内容 index, optionally mirrored to one file on disk.
+ * The in-process session content index, optionally mirrored to a disk file. Options inject the log reader, the turn
+ * extractor, the budget, the store and the clock.
  *
  * @param {{
  *   read?: typeof readArtifact,
@@ -100,11 +56,8 @@ export function createContentIndex(options = {}) {
   const read = options.read ?? readArtifact;
   const turns = options.turns ?? turnsOf;
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
-  /**
-   * Where the cache lives; null turns the file off entirely (tests, alternate
-   * roots). There is no settings switch over it: a store that
-   * was handed in is written to, full stop.
-   */
+  /** Cache file location; null disables the file entirely (tests, another root). No setting gates it: a store means
+   * writing. */
   const store = options.store ?? null;
   const now = options.now ?? (() => Date.now());
 
@@ -113,34 +66,24 @@ export function createContentIndex(options = {}) {
   /** @type {{ id: string, sig: string, logPath: string }[]} */
   let queue = [];
   let total = 0;
-  /** The slice currently being spent, so a second caller waits instead of doubling it. */
+  /** The slice being spent; a second caller waits instead of doubling the work. */
   let inFlight = null;
-  /** The one read of the cache file; never reset, since a re-read would undo 删除缓存. */
+  /** The one and only read of the cache file; never reset, since re-reading would undo a cache deletion. */
   let opening = null;
-  /** True when memory holds something the file does not. */
+  /** True while memory holds something the file does not. */
   let dirty = false;
-  /** Bytes of the file as this process last saw it. */
+  /** The file's byte size as last seen by this process. */
   let bytes = 0;
   let lastFlushAt = 0;
 
   const sigOf = (session) =>
     [session.logPath ?? "", session.sizeBytes ?? 0, session.activityAt ?? 0].join("\u0000");
 
-  /** Whether there is a file to write at all. No settings read: nothing to fail. */
+  /** Whether there is a file to write at all. Reads no setting, so it cannot fail. */
   const cacheOn = () => store !== null;
 
-  /**
-   * The plain text of a log: what the user asked and what the agent answered.
-   *
-   * Not the tools it ran, not its reasoning, and not the context DSH injects
-   * into every turn (timestamps, runtime notes, the checkpoint that condenses a
-   * long session). 会话内容 answers "where did we talk about X", and a screenshot
-   * of a stack trace inside a tool result is not that conversation.
-   *
-   * readArtifact is async and a cold read of the largest log here takes about
-   * half a second, so this is awaited rather than assumed — a promise treated as
-   * a value yields an empty index that looks like "nothing matches".
-   */
+  /** One log as plain text: what the user asked and what the agent answered, with no tools, reasoning, or context DSH
+   * injects every turn. Must be awaited: using the promise as a value yields an empty index that looks like "no match". */
   async function textOf(logPath) {
     const artifact = await read(logPath, { tolerateTail: true });
     const parts = [];
@@ -151,45 +94,29 @@ export function createContentIndex(options = {}) {
     return clampText(parts.join("\n"));
   }
 
-  /**
-   * Keep the beginning and the end of a long conversation, drop the middle.
-   *
-   * The opening names the subject and the ending is what the session settled on;
-   * the middle is the part a search can afford to miss, and the ellipsis is left
-   * in the text so a snippet that crosses the seam says so instead of reading as
-   * two sentences that followed each other.
-   *
-   * Entries restored from an older cache file keep the text they were built
-   * from — the version is not bumped for this, because a bump would make every
-   * user pay a full rebuild for a bound that only new logs need.
-   */
+  /** Long conversations keep head and tail and drop the middle: an ellipsis marks the seam. Restored entries keep the
+   * text they were built with, and this cap does not bump the version — a bump would charge everyone a full rebuild. */
   function clampText(text) {
     if (text.length <= MAX_TEXT) return text;
     return text.slice(0, TEXT_HEAD) + "\n…\n" + text.slice(TEXT_HEAD - MAX_TEXT);
   }
 
-  /**
-   * Load the cache once, if there is one this build understands.
-   *
-   * Every restored entry keeps the signal it was built from, so sync can throw
-   * away the ones whose log moved on. The file is read as one string and parsed
-   * as JSON: 1 MB of text costs a few milliseconds, and a partial reader would
-   * have to tolerate a truncated tail that writeAtomic never produces.
-   */
+  /** Load the cache once, if this build understands it. Restored entries carry their original signal so sync can drop
+   * the ones whose log moved on; parsed whole, since 1 MB takes milliseconds. */
   async function readCache() {
     if (!cacheOn()) return { restored: 0 };
     let text;
     try {
       text = await readFile(store.path, "utf8");
     } catch {
-      // No cache yet is the normal first run, not a failure.
+      // No cache yet is a normal first run, not a failure.
       return { restored: 0 };
     }
     let parsed = null;
     try {
       parsed = JSON.parse(text);
     } catch {
-      // A half-written or hand-edited file: ignore it and overwrite it later.
+      // Half written or hand-edited: ignore it and overwrite later.
       return { restored: 0 };
     }
     if (!parsed || parsed.version !== CACHE_VERSION) return { restored: 0 };
@@ -206,24 +133,15 @@ export function createContentIndex(options = {}) {
     return { restored };
   }
 
-  /**
-   * Make sure the cache has been consulted exactly once.
-   *
-   * Callers await this before sync: without it a sync on a cold process would
-   * queue every session for reading, which is the very work the cache exists to
-   * avoid.
-   */
+  /** Ensure the cache is looked at once. Callers await it before sync: otherwise sync on a cold process queues every
+   * session for reading, and avoiding that work is why the cache exists. */
   function open() {
     if (!opening) opening = readCache();
     return opening;
   }
 
-  /**
-   * Reconcile the index with the sessions that exist right now.
-   *
-   * Forgetful in both directions: a session that is gone is dropped, and a
-   * session whose log changed is queued again. Returns the ids still to read.
-   */
+  /** Align the index with the sessions that exist now, forgetting both ways: gone ones dropped, changed logs re-queued.
+   * Returns the ids still waiting to be read. */
   function sync(sessions) {
     const live = new Map();
     for (const session of sessions ?? []) {
@@ -247,7 +165,7 @@ export function createContentIndex(options = {}) {
     return state();
   }
 
-  /** Where the index stands: how many sessions are covered, out of how many. */
+  /** Index status: how many of them are covered. */
   function state() {
     return { indexed: total - queue.length, total, pending: queue.length };
   }
@@ -257,21 +175,15 @@ export function createContentIndex(options = {}) {
     try {
       text = await textOf(job.logPath);
     } catch {
-      // A log that cannot be read is not a match: cache an empty entry under the
-      // same signal, so this session is skipped rather than retried forever.
+      // An unreadable log is not a hit: an empty entry is cached under the same signal so it is not retried forever.
       text = "";
     }
     entries.set(job.id, { sig: job.sig, text, lower: text.toLowerCase() });
     dirty = true;
   }
 
-  /**
-   * Write the file, if it is worth writing.
-   *
-   * force writes even when nothing changed, which only 清理缓存 needs: it wants
-   * to know the bytes it removed, and a stat is cheaper than a rewrite. A
-   * failure is reported, not thrown: the index in memory is still correct.
-   */
+  /** Write the file when worth it. `force` writes even unchanged, which only cache cleanup wants, since it needs the
+   * bytes freed. Failure is reported as a result, not thrown: the in-memory index is still correct. */
   async function flush(force = false) {
     if (!store) return { written: false, bytes };
     if (!dirty && !force) return { written: false, bytes };
@@ -290,26 +202,9 @@ export function createContentIndex(options = {}) {
     return { written: true, bytes };
   }
 
-  /**
-   * Spend one bounded slice of the build.
-   *
-   * Three things matter here and none is about matching:
-   *
-   *  - Bounded. Reading one large log takes about half a second, so this stops
-   *    after the session that crosses the budget and answers with a partial
-   *    index rather than making the caller wait for all 63.
-   *  - One at a time. The client asks again every 700 ms while the index is
-   *    cold; without this guard two passes would read the same logs twice and
-   *    the queue would drain no faster.
-   *  - Settled then saved. A finished index (or one that has been running for a
-   *    few seconds) is flushed, so a build survives the restart that follows it.
-   *    FLUSH_AFTER_MS is the throttle: the file follows the build in steps
-   *    instead of being rewritten once per log.
-   *
-   * setImmediate between sessions is what lets the host's own work run: the
-   * read is asynchronous, but its decompression is not, and a stop-start of
-   * 63 logs would otherwise land as one long stall somewhere else.
-   */
+  /** Spend one bounded indexing budget: stop after the session that crosses it and return a partial index. One pass at
+   * a time, since a cold client asks every 700 ms; flush when done or after FLUSH_AFTER_MS so a half-built index
+   * survives a restart. setImmediate between sessions lets the host work run: reads are async, decompression is not. */
   async function work(limitMs = budgetMs) {
     if (inFlight) return inFlight;
     inFlight = drain(limitMs);
@@ -332,12 +227,8 @@ export function createContentIndex(options = {}) {
     return state();
   }
 
-  /**
-   * Sessions whose text contains the needle.
-   *
-   * @param {string} needle
-   * @returns {{ id: string, count: number, snippet: string }[]}
-   */
+  /** Sessions whose text contains the needle, most hits first.
+   * @param {string} needle @returns {{ id: string, count: number, snippet: string }[]} */
   function search(needle) {
     const raw = String(needle ?? "").trim();
     if (!raw) return [];
@@ -359,7 +250,7 @@ export function createContentIndex(options = {}) {
     return hits.slice(0, MAX_HITS);
   }
 
-  /** The matched line-ish region, flattened: a table row is one line high. */
+  /** A small slice around a hit, flattened: even a table row is only one line tall. */
   function snippetOf(text, at) {
     const from = Math.max(0, at - 30);
     const to = Math.min(text.length, at + 70);
@@ -367,42 +258,29 @@ export function createContentIndex(options = {}) {
     return (from > 0 ? "…" : "") + body + (to < text.length ? "…" : "");
   }
 
-  /** Delete the file, reporting the bytes it held. A locked or absent file reports 0. */
+  /** Delete the file and report the bytes it held; 0 when it is locked or was never there. */
   async function dropDisk() {
     if (!store) return 0;
     let held = 0;
     try {
       held = (await stat(store.path)).size;
     } catch {
-      // Nothing on disk: nothing to free.
+      // Nothing on disk, so nothing to free.
       return 0;
     }
     try {
       await rm(store.path, { force: true });
     } catch {
-      // A scanner holding the file open is the usual reason on Windows. The
-      // report has to say nothing was freed, because nothing was.
+      // On Windows a scanner usually holds the file; the report must say nothing was freed, because nothing was.
       return 0;
     }
     bytes = 0;
     return held;
   }
 
-  /**
-   * Forget the cached text of specific sessions.
-   *
-   * Purging a session deletes its log, and `sync` would drop the entry on the
-   * next listing pass — but "next listing pass" is not a promise anyone can
-   * check, and until then the deleted conversation is still sitting in a file in
-   * the user's data directory. This is the promise kept at the moment of
-   * deletion. An id this index never held costs nothing.
-   *
-   * Only memory changes here; `dirty` makes the next `flush` rewrite the file
-   * without the text, and the caller may flush immediately.
-   *
-   * @param {string[]} ids
-   * @returns {number} how many entries were dropped
-   */
+  /** Forget the cached text of the given sessions. Purging a session deletes its log and only sync's next pass drops
+   * the entry, but until then the deleted conversation still lies in the data directory; this pays at deletion time.
+   * @param {string[]} ids @returns {number} how many entries were dropped */
   function forget(ids) {
     let dropped = 0;
     for (const id of Array.isArray(ids) ? ids : []) {
@@ -415,12 +293,8 @@ export function createContentIndex(options = {}) {
     return dropped;
   }
 
-  /**
-   * Forget everything — memory and file — and keep forgetting.
-   *
-   * opening is left resolved, otherwise the next open() would read the file that
-   * was just deleted and the user's 删除缓存 would appear to do nothing.
-   */
+  /** Forget everything (memory and file) and keep forgetting: `opening` stays resolved, or the next open() would read
+   * the file just deleted and the user's cache deletion would look like it did nothing. */
   async function clear() {
     entries.clear();
     queue = [];
@@ -432,13 +306,13 @@ export function createContentIndex(options = {}) {
     return { freedBytes, sessions: 0 };
   }
 
-  /** 重新建立: throw the cache away, then plan every session again. */
+  /** Rebuild: drop the cache, then queue every session again. */
   async function rebuild(sessions) {
     await clear();
     return sync(sessions);
   }
 
-  /** What the settings page prints: how big the file is, and how many sessions. */
+  /** What the settings page shows: how big the file is and how many sessions it covers. */
   async function cacheInfo() {
     const enabled = cacheOn();
     let onDisk = 0;

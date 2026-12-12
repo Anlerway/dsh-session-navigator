@@ -1,8 +1,6 @@
 /**
- * Tests for src/domain/shortcuts.js and src/host/theme.js.
- *
- * Both modules exist to keep one promise: a shortcut never moves its target,
- * and a theme token can never be a style-injection vector.
+ * src/domain/shortcuts.js and src/host/theme.js, which exist to keep one promise each: a
+ * shortcut never moves its target, and a theme token can never be a style-injection vector.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -84,11 +82,9 @@ test("createShortcut refuses an unknown kind or an empty target", () => {
 });
 
 // ── the host validates the parent against the real tree ────────────────────
-//
-// Before, the only guard was "not 根目录 / 所有会话 / 回收站". A parent that did not
-// exist, or that was itself a shortcut, was accepted and written — and the tree
-// then re-parented the row to the root at render time, or dropped it somewhere
-// invisible. These are the cases that used to get through.
+// Before, the only guard was "not root / All sessions / trash". A parent that did not
+// exist, or that was itself a shortcut, was accepted and written — and the tree then
+// re-parented the row to the root at render time, or dropped it somewhere invisible.
 
 const treeFixture = () => ({
   nodes: {

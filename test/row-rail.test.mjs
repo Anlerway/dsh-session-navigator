@@ -1,21 +1,7 @@
 /**
- * The sub-session guide rail must meet the collapse button above it.
- *
- * The bug: the rail was positioned with a fixed offset from the
- * row's left edge, while the `.twist` chevron it belongs to moves with the
- * indentation. At depth 1 the line therefore sat ~22px left of the chevron.
- *
- * The geometry is not one formula, because the name cell keeps an 8px padding
- * at depth 0 and zeroes it deeper down:
- *
- *   depth 0 row: 32px check column + 8px name padding, twist at -4px → centre 43px
- *   depth d row: 32px check column + d*16px indent, twist at -4px → centre 19 + d*16
- *
- * So a child at depth d hangs its rail under the centre of its parent's chevron
- * at depth d-1: 43 for depth 1, and 19 + d*16 from depth 2 on.
- *
- * This file pins both halves of that agreement: the value SessionRow computes,
- * and the CSS rule that consumes it.
+ * The sub-session guide rail must meet the collapse chevron above it: it is
+ * positioned by the row's own --rail because the chevron moves with the
+ * indentation (depth 0 = 43px; depth d >= 2 = 19 + d*16px).
  */
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -23,24 +9,19 @@ import assert from "node:assert/strict";
 
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
 
-// ── the CSS half ───────────────────────────────────────────────────────────
 test("the rail is drawn at the row's own --rail, not a fixed offset", () => {
   assert.match(
     source,
     /\.se-shell \.row\.sub-row::after\{left:calc\(var\(--rail, 43px\) - \.5px\)\}/,
     "the rail rule follows the per-row --rail",
   );
-  // The retired rule anchored the line to --indent plus a constant; that is the
-  // shape that drifted away from the chevron.
+// The retired rule anchored the line to --indent plus a constant — the shape that drifted from the chevron.
   assert.doesNotMatch(source, /\.se-shell \.row\.sub-row::after\{left:calc\(var\(--indent,0px\) \+ 5px\)\}/);
 });
 
-// ── the row half ───────────────────────────────────────────────────────────
-// The components are module-private, so the bundle is loaded with one extra
-// export line, exactly like test/render-smoke.mjs does.
+// The components are module-private, so the bundle is loaded with one extra export line, like render-smoke.
 const React = {
-  // PanelBoundary extends this, so the stub needs a base class even though this
-  // file never renders it.
+// PanelBoundary extends this, so the stub needs a base class even though this file never renders it.
   Component: class {
     constructor(props) {
       this.props = props;
@@ -145,13 +126,11 @@ test("a child row hangs its rail under the parent's chevron", () => {
   // Depth 1: the parent is a depth-0 row, whose twist centre is 43px.
   assert.equal(rowAt(1).style["--rail"], "43px");
   assert.equal(rowAt(1).style["--indent"], "16px");
-  // Depth 2 and deeper: the parent zeroed the 8px name padding, so the centre
-  // is 19px + indent.
+// Depth 2 and deeper: the parent zeroed the 8px name padding, so the centre is 19px + indent.
   assert.equal(rowAt(2).style["--rail"], "51px");
   assert.equal(rowAt(3).style["--rail"], "67px");
-  // From depth 2 on every level moves right by exactly one indent step, so the
-  // rail and the name cell never drift apart. Depth 1 to 2 is the one 8px step:
-  // depth 0 is the row that still pays the name cell's padding.
+// From depth 2 on every level moves right by exactly one indent step, so the rail
+// and the name cell never drift; the one 8px step is depth 1 to 2.
   for (const depth of [3, 4]) {
     assert.equal(
       parseFloat(rowAt(depth).style["--rail"]) - parseFloat(rowAt(depth - 1).style["--rail"]),
@@ -163,8 +142,7 @@ test("a child row hangs its rail under the parent's chevron", () => {
 });
 
 test("the rail value is per row, so a nested row never reads its ancestor's", () => {
-  // Both depths are computed from the row's own depth; a shared CSS variable
-  // would make depth 2 inherit depth 1's 43px and drift.
+// Both depths are computed from the row's own depth; a shared CSS variable would make depth 2 inherit 43px.
   assert.notEqual(rowAt(1).style["--rail"], rowAt(2).style["--rail"]);
   assert.match(rowAt(1).className, /\bsub-row\b/);
 });

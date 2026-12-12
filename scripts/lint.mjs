@@ -1,26 +1,8 @@
 #!/usr/bin/env node
 /**
- * lint.mjs — the repository's only lint gate, and it installs nothing.
- *
- * The plugin ships zero runtime dependencies and has no build step; pulling in
- * an ESLint toolchain (plus config, plugins and their transitive tree) would be
- * a bigger dependency surface than the plugin itself. What actually matters
- * here is small and mechanical: every file parses, nobody reintroduces var,
- * loose equality or console.log into the Node half, and task markers name an
- * owner. That is cheap enough to keep in one file.
- *
- * Two design notes before editing:
- *
- *  - Comments and string/template/regex literals are masked (replaced by
- *    spaces of the same length) before the rules run, so prose such as
- *    "Env var that overrides the data directory" does not trip the var rule,
- *    and a regex source cannot smuggle in a loose comparison. Masking keeps
- *    offsets, so every reported line number points at the real source line.
- *  - The allowlist below matches the offending line's text, not a line
- *    number. Line numbers are exactly what rots; an allowlist keyed on them
- *    would be stale the next time anything above it moves.
- *
- * Usage: node scripts/lint.mjs [--help]
+ * The repository's one lint gate, and it installs nothing: the plugin has zero runtime dependencies and no build step, so
+ * a full ESLint setup (config, plugins, transitive deps) would outweigh the plugin itself, while the mechanical checks
+ * that matter are cheap: it parses, and nobody brings `var`, loose equality or `console.log` back into the Node half.
  */
 
 import { spawn } from "node:child_process";
@@ -29,31 +11,23 @@ import { dirname, extname, join, relative } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-/** Repository root — scripts/ is always one level below it. */
+/** The repository root: scripts/ always sits one level below it. */
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
-/**
- * At most this many node --check children in flight. The work is "parse a
- * file", not CPU aggregation, so one lane per core is plenty.
- */
+/** How many `node --check` processes may run at once: this job is "parse one file", not CPU aggregation, so one lane per
+ * core is enough. */
 const CHECK_CONCURRENCY = 8;
 
-/**
- * What gets linted, and with which extension. src/detached/*.cjs is excluded on
- * purpose: those are CommonJS Electron entries loaded by a different runtime,
- * and node --check would judge them under package type "module".
- */
+/** What gets checked, and under which extensions. src/detached/*.cjs is deliberately excluded: that is the CommonJS
+ * entry the Electron client loads from another runtime — part of the client shell, outside this gate's two halves. */
 const TARGETS = [
   { dir: "src", extensions: new Set([".js"]) },
   { dir: "test", extensions: new Set([".mjs"]) },
   { dir: "scripts", extensions: new Set([".mjs"]) },
 ];
 
-/**
- * Violations that are known, deliberate, and not worth a code change in this
- * pass. The line pattern is tested against the trimmed source line; why is the
- * reason a reviewer needs when they wonder why the gate lets these through.
- */
+/** Known, deliberate, not worth a code change this round; the line pattern matches trimmed source text, not numbers.
+ * `why` is for the reviewer who later asks "why let this through" — never write "known issue". */
 const ALLOWLIST = [
   {
     file: "lib/client.js",
@@ -68,15 +42,12 @@ const ALLOWLIST = [
   },
 ];
 
-/**
- * Directories never walked. src/client holds the numbered fragments that the
- * client bundle is concatenated from — individually they are not modules (they
- * open a function and close it many files later), so node --check would fail on
- * them by design. The concatenated result, lib/client.js, is linted instead.
- */
+/** Directories never walked. src/client holds the numbered fragments that concatenate into the client bundle, and a
+ * fragment alone is not a module (one opens a function, many files later close it), so `node --check` must hard-fail; the
+ * assembled lib/client.js is the copy that matters. */
 const SKIP_DIRECTORIES = new Set(["node_modules", "client"]);
 
-/** Rules that run over the masked text. */
+/** The rules, run against the masked text. */
 const RULES = [
   {
     name: "no-var",
@@ -109,18 +80,13 @@ const RULES = [
   },
 ];
 
-/** Help text; the rule names are interpolated by main() rather than here. */
+/** The help text: main() splices the rule names in, so they are not hard-coded here. */
 const HELP_HEAD = "node scripts/lint.mjs — parse every source file and run the house rules.\n\n";
 const HELP_TAIL = "\n\n  --help   show this text\n\nExit code: 0 clean, 1 violations, 2 bad invocation.\n";
 
-/**
- * Walk one directory tree and push matching regular files into out.
- *
- * @param {string} dir absolute directory to walk
- * @param {Set<string>} extensions lower-case extensions to keep, dots included
- * @param {string[]} out collector, absolute paths in walk order
- * @returns {void}
- */
+/** Walk one tree, pushing matching regular files into out in name order. @param {string} dir absolute directory to walk
+ * @param {Set<string>} extensions lower-case extensions to keep, dots included @param {string[]} out
+ * collector, absolute paths in walk order @returns {void} */
 function collect(dir, extensions, out) {
   let entries;
   try {
@@ -140,31 +106,20 @@ function collect(dir, extensions, out) {
   }
 }
 
-/** Characters after which a slash opens a regex literal rather than dividing. */
+/** Characters after which a slash opens a regex literal instead of dividing. */
 const REGEX_AFTER_CHAR = new Set("(,=:[!&|?{};+-*%<>~^".split(""));
-/** Words after which a slash opens a regex literal. */
+/** Words after which a slash opens a regex literal instead of dividing. */
 const REGEX_AFTER_WORD = new Set([
   "await", "case", "delete", "do", "else", "in", "instanceof", "new", "of",
   "return", "throw", "typeof", "void", "yield",
 ]);
 
-/**
- * Is this code point part of an identifier?
- *
- * @param {string | undefined} ch one character
- * @returns {boolean}
- */
+/** Is this code point part of an identifier? @param {string | undefined} ch one character @returns {boolean} */
 const isWordChar = (ch) => ch !== undefined && /[A-Za-z0-9_$]/u.test(ch);
 
-/**
- * Replace comments and/or literal contents with spaces, preserving every
- * offset and newline so line numbers stay true.
- *
- * @param {string} text source file
- * @param {{ keepComments: boolean }} options when true, comment text survives
- *   (string literals are still masked) so the task-marker rule can read it
- * @returns {string} masked text of exactly text.length characters
- */
+/** Blank out comments and/or literal contents, offset by offset and newline by newline, so line numbers stay put.
+ * @param {string} text source file @param {{ keepComments: boolean }} options when true comment text survives (literal
+ * contents are still masked) so the task-marker rule can read it @returns {string} masked text of exactly text.length */
 function maskSource(text, { keepComments }) {
   const out = text.split("");
   const n = text.length;
@@ -174,7 +129,7 @@ function maskSource(text, { keepComments }) {
   const blankRange = (from, to) => {
     for (let index = from; index < to; index += 1) blank(index);
   };
-  /** Is there an unescaped closing slash on this line? Regex literals cannot span lines. */
+  /** Is there an unescaped closing slash on this line? A regex literal never spans lines. */
   const closingSlash = (from) => {
     for (let index = from + 1; index < n && text[index] !== "\n"; index += 1) {
       if (text[index] === "\\") {
@@ -192,13 +147,13 @@ function maskSource(text, { keepComments }) {
   };
 
   let state = "code";
-  /** Brace depth of each open interpolation, innermost last. */
+  /** Brace depth of every open `${` interpolation, innermost last. */
   const interpolation = [];
   let lastChar = "";
   let lastWord = "";
   let index = 0;
 
-  // A shebang line is a comment to every engine; mask it like one.
+  // A shebang line is a comment to every engine: mask it as one.
   if (text.startsWith("#!")) {
     while (index < n && text[index] !== "\n") {
       blank(index);
@@ -343,12 +298,8 @@ function maskSource(text, { keepComments }) {
   return out.join("");
 }
 
-/**
- * Map a character offset to a 1-based line number.
- *
- * @param {string} text source file
- * @returns {(offset: number) => number} offset to line
- */
+/** Character offset → 1-based line number, by bisection.
+ * @param {string} text source file @returns {(offset: number) => number} */
 function lineLocator(text) {
   const starts = [0];
   for (let index = 0; index < text.length; index += 1) {
@@ -366,16 +317,9 @@ function lineLocator(text) {
   };
 }
 
-/**
- * Run one rule over a masked file.
- *
- * @param {string} file absolute path
- * @param {string[]} lines the original source split on newlines
- * @param {string} masked the mask this rule declared
- * @param {{ name: string, pattern: RegExp, owned?: (rest: string) => boolean }} rule
- * @param {(offset: number) => number} lineOf offset to line number
- * @returns {{ file: string, line: number, rule: string, snippet: string, rawLine: string }[]}
- */
+/** Run one rule over the masked file. @param {string} file absolute path @param {string[]} lines raw source
+ * @param {string} masked the mask this rule declared @param {{ name: string, pattern: RegExp, owned?: (rest: string) => boolean }} rule
+ * @param {(offset: number) => number} lineOf @returns {{ file: string, line: number, rule: string, snippet: string, rawLine: string }[]} */
 function scanRule(file, lines, masked, rule, lineOf) {
   const hits = [];
   for (const match of masked.matchAll(rule.pattern)) {
@@ -397,16 +341,12 @@ function scanRule(file, lines, masked, rule, lineOf) {
   return hits;
 }
 
-/** ANSI colour escapes; node --check does not emit them, but be safe. */
+/** ANSI colour escapes: `node --check` does not emit them, but stripping them is safer. */
 const ANSI = new RegExp(String.fromCharCode(27) + "\[[0-9;]*m", "gu");
 
-/**
- * Ask Node itself whether a file parses. node --check honours package.json
- * "type", so every src/ .js file is checked as the ESM it actually is.
- *
- * @param {string} file absolute path
- * @returns {Promise<{ file: string, line: number, rule: string, snippet: string, rawLine: string } | null>}
- */
+/** Let Node itself say whether this file parses: `node --check` honours package.json's "type", so src/ .js files are
+ * checked under their real ESM identity. @param {string} file absolute path
+ * @returns {Promise<{ file: string, line: number, rule: string, snippet: string, rawLine: string } | null>} */
 function checkSyntax(file) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ["--check", file], {
@@ -439,15 +379,9 @@ function checkSyntax(file) {
   });
 }
 
-/**
- * Run worker over items with a fixed number of concurrent lanes.
- *
- * @template T, R
- * @param {T[]} items work items; results keep their input order
- * @param {number} limit concurrent lanes
- * @param {(item: T) => Promise<R>} worker
- * @returns {Promise<R[]>}
- */
+/** Run a worker over fixed concurrent lanes, results keeping input order. @template T, R @param {T[]} items work items; results keep
+ * their input order @param {number} limit concurrent lanes @param {(item: T) => Promise<R>} worker
+ * @returns {Promise<R[]>} */
 async function pool(items, limit, worker) {
   const results = Array.from({ length: items.length });
   let cursor = 0;
@@ -462,11 +396,7 @@ async function pool(items, limit, worker) {
   return results;
 }
 
-/**
- * Entry point.
- *
- * @returns {Promise<number>} process exit code
- */
+/** Entry point. @returns {Promise<number>} process exit code */
 async function main() {
   if (process.argv.includes("--help") || process.argv.includes("-h")) {
     process.stdout.write(

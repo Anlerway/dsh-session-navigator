@@ -1,18 +1,7 @@
 /**
- * Reveal a file or folder through the shell's own API.
- *
- * Windows exposes exactly one call for "open this folder and select this item":
- * `SHOpenFolderAndSelectItems` in shell32. It is what Explorer's own "Show in
- * folder" verb, Electron's `shell.showItemInFolder` and every file manager use,
- * so it both opens and foregrounds the window in ~15ms — no helper process, no
- * polling, no keybd_event tricks.
- *
- * The call needs two arguments Explorer would otherwise prepare for us (an ITEMIDLIST
- * and a COM apartment), so the plugin reaches them through koffi, a prebuilt
- * Node-API FFI binding. When that binding is missing (unsupported platform, a
- * store that skipped optional binaries, a future Node ABI) every function here
- * returns `null` and the caller falls back to the PowerShell path: a missing
- * binding costs speed, never function.
+ * Reveal through shell32's `SHOpenFolderAndSelectItems` via koffi, the call
+ * Explorer's "Show in folder" uses. Without the binding every function returns
+ * `null` and the caller falls back to PowerShell: speed lost, function kept.
  */
 import { createRequire } from "node:module";
 
@@ -46,9 +35,8 @@ function api() {
     const openAndSelect = shell32.func(
       "long __stdcall SHOpenFolderAndSelectItems(void *pidlFolder, uint32 count, void **pidls, uint32 flags)",
     );
-    // The shell COM objects need an apartment. S_FALSE (already initialised) and
-    // RPC_E_CHANGED_MODE (another mode on this thread) are both fine: the call
-    // below works either way.
+    // The shell COM objects need an apartment; S_FALSE and RPC_E_CHANGED_MODE both
+    // still work for the call below.
     coInitialize(null, 2 /* COINIT_APARTMENTTHREADED */);
     bound = { parse, openAndSelect, coTaskMemFree };
   } catch {
@@ -58,10 +46,10 @@ function api() {
 }
 
 /**
- * Ask Explorer to open `target`'s folder and select it.
+ * Ask Explorer to open `target`'s folder and select it. Forward slashes must be
+ * converted: the shell rejects them (`E_INVALIDARG`).
  *
- * @param {string} target Absolute path. Forward slashes are converted: the shell
- *   API rejects them outright (`E_INVALIDARG`), unlike every Node API.
+ * @param {string} target Absolute path.
  * @returns {RevealResult | null} `null` when the native binding is unavailable.
  */
 export function revealNatively(target) {
@@ -88,11 +76,8 @@ export function revealNatively(target) {
 }
 
 /**
- * Whether the native path will be used, without opening anything.
- *
- * Binding is cheap (two library loads and five signatures); doing it at panel
- * open means the first reveal does not pay for it. It also tells the host
- * whether the PowerShell fallback is worth warming at all.
+ * Whether the native path will be used, without opening anything; binding early
+ * means the first reveal does not pay for it.
  *
  * @returns {boolean}
  */

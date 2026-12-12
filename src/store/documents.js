@@ -1,19 +1,7 @@
 /**
- * dsh-session-navigator — the five sidecar documents this plugin owns.
- *
- * `tree.v1.json`        user folders + workspace placement + workspace order
- * `annotations.v1.json` tags, notes, favorite/todo flags per session,
- *                       plus the shared tag library
- * `settings.v1.json`    panel preferences that should follow the user across
- *                       browsers (layout lives in localStorage; this is for
- *                       things the host must know, e.g. whether to auto-trash)
- * `summaries.v1.json`   AI fields per session + the cumulative token ledger
- * `trash/index.v1.json` what is in the trash, and where it came from
- *
- * Nothing here duplicates a DSH-native attribute. Title, cwd, timestamps, turn
- * counts, the archived set and the pinned set are read from DSH on every
- * request; the sidecar only ever stores what DSH does not know (S8 in
- * 实现粗规划.md). That is why a sidecar can be deleted without losing a session.
+ * The five sidecar documents the plugin's own state lives in: `tree` (folders, placement,
+ * pins, quickAccess, sessionPlacement), `annotations`, `settings`, `summaries` and
+ * `trash/index` — only what DSH does not know itself, so any one can go without a session.
  */
 
 import { dataPaths } from "../paths.js";
@@ -34,12 +22,9 @@ export function openDocuments(paths = dataPaths()) {
     tmpDir: paths.tmpDir,
     quarantineDir: paths.quarantine,
     version: SIDECAR_VERSION,
-    // `shortcuts` holds the 快捷方式 nodes: references to a folder, a workspace
-    // or a session that live in 收藏 / 待办 / any folder without moving the target.
-    // `sessionPlacement` maps a session id to the container node it should be
-    // *shown* in. It exists because DSH derives a session's workspace from the
-    // header `cwd`, so the only physical way to re-home a session is to move its
-    // directory — which this plugin never does. The override is grouping-only.
+  // `shortcuts` holds shortcut nodes — references, never moves; `sessionPlacement` maps a
+    // session id to the container it is *shown* in, grouping only, because DSH derives the
+    // workspace from the header `cwd` and this plugin never moves a directory.
     empty: () => ({ folders: {}, placement: {}, workspaceOrder: {}, shortcuts: {}, pins: {}, quickAccess: {}, sessionPlacement: {} }),
     migrate: migrateTree,
   });
@@ -75,11 +60,8 @@ export function openDocuments(paths = dataPaths()) {
     migrate: null,
   });
 
-  // AI 字段. Unlike the four above, this is not a preference and not a
-  // derived index: it holds text a model was paid to write and cannot
-  // reproduce. A file this build cannot parse is therefore quarantined like
-  // the others instead of being overwritten — the spend ledger lives in the
-  // same document, and it is a record of money already spent.
+  // AI fields: text a model was paid to write, plus the spend ledger — quarantined when
+  // unparseable, never overwritten.
   const summaries = createSidecar({
     path: paths.summaries,
     tmpDir: paths.tmpDir,
@@ -92,12 +74,7 @@ export function openDocuments(paths = dataPaths()) {
   return { tree, annotations, settings, summaries, trash, paths };
 }
 
-/**
- * A v0 payload stored folders as an array. Converting keeps the user's folders
- * instead of quarantining the file.
- *
- * @param {any} raw
- */
+/** A v0 payload stored folders as an array; converting keeps the user's folders instead of quarantining the file. @param {any} raw */
 function migrateTree(raw) {
   const folders = {};
   if (Array.isArray(raw?.folders)) {
@@ -112,14 +89,11 @@ function migrateTree(raw) {
     placement: raw?.placement && typeof raw.placement === "object" ? raw.placement : {},
     workspaceOrder: raw?.workspaceOrder && typeof raw.workspaceOrder === "object" ? raw.workspaceOrder : {},
     shortcuts: raw?.shortcuts && typeof raw.shortcuts === "object" ? raw.shortcuts : {},
-    // `pins` maps a container node id to a sequence number. DSH pins *sessions*;
-    // this plugin pins folders and workspaces, and both land in the same visual
-    // 置顶 group, so the two pin sets stay separate stores.
+    /* `pins` maps a container node id to a sequence number; DSH pins *sessions*, so the two
+       pin sets stay separate stores even though both draw the Pin group. */
     pins: raw?.pins && typeof raw.pins === "object" ? raw.pins : {},
-    // `quickAccess` maps a folder / workspace node id to a sequence number. It is
-    // a *separate* list from `pins`: 置顶 is a ranking (the row sorts first where
-    // it already lives), 快速访问 is a bookmark strip in the tree. Keeping them in
-    // one map is what made the two features indistinguishable.
+  // `quickAccess` is a *separate* map from `pins`: Pin is a ranking where the row already
+  // lives, Quick access is a bookmark strip; one map made the two indistinguishable.
     quickAccess: raw?.quickAccess && typeof raw.quickAccess === "object" ? raw.quickAccess : {},
     // See `empty` above: a virtual, sidecar-only placement for a session whose
     // real directory still belongs to its original workspace.
@@ -128,17 +102,12 @@ function migrateTree(raw) {
   };
 }
 
-/**
- * A v0 payload stored annotations as an array keyed by session id.
- *
- * @param {any} raw
- */
+/** A v0 payload stored annotations as an array keyed by session id. @param {any} raw */
 function migrateAnnotations(raw) {
   const sessions = {};
   const put = (id, entry) => {
     if (typeof id !== "string" || !entry || typeof entry !== "object") return;
-    // 优先级 is not part of an annotation; a payload written by an earlier build still carries
-    // it, and the annotation normaliser would drop it on the next write anyway.
+  // Priority is not part of an annotation; the normaliser would drop it on the next write.
     const { priority, ...rest } = entry;
     sessions[id] = rest;
   };

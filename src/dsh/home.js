@@ -1,15 +1,7 @@
 /**
- * dsh-session-navigator — DSH home resolution.
- *
- * The plugin reads DSH's own data tree (sessions, workspace registry, projection
- * cache) and must resolve it exactly the way the kernel does. The kernel's rule
- * (`@deepseek-ai/dsh-home-paths`) is: an explicit configured path, then
- * `$DSH_HOME`, then `~/.dsh`; a blank `$DSH_HOME` counts as unset.
- *
- * The helper package is not re-exported at runtime (its entry point is only
- * guaranteed inside `cordis.yml` `!!js` expressions), so the four-line rule is
- * reproduced here rather than imported. It is small, stable and covered by the
- * self-test; duplicating it is cheaper than depending on an unexported module.
+ * DSH home resolution, matching the kernel's `@deepseek-ai/dsh-home-paths` order: an
+ * explicit configured path, then `$DSH_HOME` (blank counts as unset), then `~/.dsh`. The
+ * helper is not re-exported at runtime, so the rule is reproduced rather than imported.
  */
 
 import { homedir } from "node:os";
@@ -21,13 +13,7 @@ const DSH_HOME_ENV = "DSH_HOME";
 /** Default directory name under the user's home. */
 const DSH_HOME_DIR_NAME = ".dsh";
 
-/**
- * Resolve the DSH home directory.
- *
- * @param {NodeJS.ProcessEnv} [env]
- * @param {string} [configured] explicit override, highest precedence
- * @returns {string} absolute path
- */
+/** Resolve the DSH home directory: configured path, then `$DSH_HOME`, then `~/.dsh`. @param {NodeJS.ProcessEnv} [env] @param {string} [configured] explicit override, highest precedence @returns {string} absolute path */
 export function dshHome(env = process.env, configured) {
   const candidate = typeof configured === "string" && configured.trim() ? configured.trim() : env?.[DSH_HOME_ENV];
   if (typeof candidate === "string" && candidate.trim() !== "") {
@@ -36,4 +22,3 @@ export function dshHome(env = process.env, configured) {
   }
   return join(homedir(), DSH_HOME_DIR_NAME);
 }
-

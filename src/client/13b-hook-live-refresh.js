@@ -1,27 +1,11 @@
     // ── Panel hook: the live data feed ─────────────────────────────────────
-    // The panel is never right by itself: DSH creates sessions while it is open,
-    // the other window writes, and the row list has to catch up without the user
-    // pressing anything. One hook owns that feed — the first load, the pushed
-    // `sessions-changed` events, the peer's refresh, and the clock tick the
-    // relative timestamps read from.
+    // The panel is never right by itself: DSH creates sessions while it is open and the other window
+    // writes, so the row list must catch up without the user pressing anything. This hook owns the
+    // feed: first load, pushed `sessions-changed` events, the peer's refresh, and the minute tick.
 
-    /**
-     * What one pushed `sessions-changed` payload costs this window.
-     *
-     * The Host grades its own news, and the grade is the whole point of the
-     * split: a badge flip (`cosmetic`) is already applied in place from the
-     * payload and must not reload anything; a finished turn or a new title
-     * (`refresh: false`) reloads, but through the size+mtime caches rather than
-     * walking the logs; a created or disposed session (`refresh: true`) buys the
-     * walk. A Host from before the split sent no `cosmetic` field and used
-     * `refresh: false` for exactly the badge flips, so it is read the same way.
-     *
-     * Pure and separate from the hook because the decision is the interface
-     * between Host and Client — the part that has to stay pinned.
-     *
-     * @param {any} payload
-     * @returns {{ reload: boolean, refresh: boolean }}
-     */
+    /** What one pushed `sessions-changed` payload costs this window: a badge flip (`cosmetic`) is
+     * already applied from the payload; `refresh: false` uses the size+mtime caches, `refresh: true`
+     * walks the logs, and a Host that sends no `cosmetic` reads the same way. @param {any} payload @returns {{ reload: boolean, refresh: boolean }} */
     function liveAnswer(payload) {
       if (!payload) return { reload: false, refresh: false };
       const cosmetic = payload.cosmetic === true || (payload.cosmetic === undefined && payload.refresh === false);
@@ -29,14 +13,9 @@
       return { reload: true, refresh: payload.refresh === true };
     }
 
-    /**
-     * The panel's data feed.
-     *
-     * `revisions`, `openMode` and the update streams are factory-scope, so the
-     * hook only needs the three setters Panel owns. `load` goes back out because
-     * every write in the panel reloads through the same callback: one path, one
-     * place where the revision numbers are folded in.
-     */
+    /** The panel's data feed. `revisions`, `openMode` and the update streams are factory-scope, so the
+     * hook only needs the three setters Panel owns; `load` goes back out because every write reloads
+     * through this one callback — one path, one place where the revision numbers are folded in. */
     function useLiveRefresh({ setBoot, setComponentReady, setNow }) {
       const load = useCallback(async (refresh) => {
         setBoot((previous) => ({ ...previous, phase: previous.data ? "refreshing" : "loading", error: null }));
@@ -47,16 +26,13 @@
           revisions.tree = data?.revisions?.tree ?? null;
           revisions.annotations = data?.revisions?.annotations ?? null;
           revisions.settings = data?.revisions?.settings ?? null;
-          // The component phase is what enables 独立窗口, and it can change while
-          // the panel is open (the settings page installs it), so every reload
-          // folds the host's answer in instead of trusting the remembered one.
+          // The component phase is what enables the detached window, and the settings page can install
+          // it while the panel is open, so every reload folds the host's answer in.
           setComponentReady((data?.capabilities?.component ?? "absent") === "ready");
-          // Same for 默认打开方式: the settings page can change it while the
-          // panel is open, and the next launch must read the new answer.
+          // Same for the default open mode: the next launch must read what the settings page wrote.
           const mode = data?.settings?.shell?.open?.mode;
           openMode.mode = normalizeOpenMode(mode);
-          // And 入口位置: a settings write while the panel was closed still
-          // has to reach the footer the moment the panel next loads.
+          // And the entry point: a write made while the panel was closed reaches the footer here.
           const entry = data?.settings?.shell?.entry?.mode;
           if (entry) entryMode.set(entry);
           entryStyle.set(data?.settings?.shell?.entry?.style);
@@ -70,19 +46,9 @@
         load(false);
       }, [load]);
 
-      // DSH keeps changing under the panel: a conversation
-      // created in DSH's own sidebar, a title the model wrote a moment later, a
-      // turn that started and then ended. The Host turns those into
-      // `sessions-changed`; a badge flip is patched in place from the payload,
-      // and anything else costs exactly one reload — debounced, because one turn
-      // arrives as several events.
-      //
-      // The reload carries the Host's own verdict on how expensive it may be. A
-      // structural change (?refresh=1) walks the logs; a finished turn does not,
-      // because headers, projection cache and log facts all invalidate by
-      // size+mtime and the walk would answer the same numbers. The flag is sticky
-      // in one direction: if any event inside the debounce window asked for the
-      // walk, the one reload that answers them all takes it.
+      // Every `sessions-changed` event that is not a badge flip costs one reload, debounced at 300 ms
+      // (one turn arrives as several events). The refresh flag is sticky upward: one event asking for
+      // the log walk makes the single reload answer all of them.
       const liveReload = useRef({ timer: 0, refresh: false });
       const reloadFromLive = useCallback(
         (refresh = true) => {
@@ -105,19 +71,14 @@
             const running = new Set(payload.running.map(String));
             setBoot((previous) => (previous?.data ? { ...previous, data: withRunning(previous.data, running) } : previous));
           }
-          // `cosmetic` means the event only moved the running set, which the
-          // lines above already applied — a reload would be spent on rows that
-          // are otherwise unchanged.
+          // The event only moved the running set, which the lines above already applied.
           const answer = liveAnswer(payload);
           if (!answer.reload) return;
           reloadFromLive(answer.refresh);
         });
-        // A panel that was hidden while DSH changed (a second window, a
-        // minimised app) has to be right the moment it is looked at again, not
-        // four seconds later: the stream kept running, but the reader's answer
-        // may be older than the state the user is about to act on.
-        // A write made in the other window (a delete, a move, a rename) never
-        // reaches DSH, so nothing above fires for it: the peer says so itself.
+        // A panel hidden while DSH changed (second window, minimised app) must be right the moment it is
+        // looked at again, not one debounce later. A write made in the other window (delete, move,
+        // rename) never reaches DSH, so no event fires for it and the peer has to say so itself.
         const unsubscribePeer = subscribePeer((message) => {
           if (message?.kind === "refresh") reloadFromLive();
         });

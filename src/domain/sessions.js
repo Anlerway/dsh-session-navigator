@@ -1,28 +1,14 @@
 /**
- * dsh-session-navigator — session view model.
- *
- * One function merges the three read paths into the flat list the UI renders:
- *
- *   headers (L2, filesystem)  — the authoritative set of sessions that exist
- *   projcache (L1, JSON)      — the cheap per-session facts (title, times…)
- *   workspace registry        — which workspace each session belongs to, and
- *                               DSH's own archived / pinned sets
- *
- * Precedence is deliberate. The **header** decides existence and identity: a
- * session missing from the projection cache is still a session and is listed
- * with what the header knows. The **cache** supplies everything the header does
- * not carry, and may only fill fields, never rename or re-scope a session —
- * a stale cache whose `identity` disagrees with the header is ignored wholesale.
- *
- * Pure and synchronous on purpose: no I/O here, so it is directly unit-testable
- * and the route layer stays a thin adapter.
+ * dsh-session-navigator — session view model: one pure function merges the three read paths
+ * (L2 headers decide existence and identity, the L1 projcache may only fill fields, the workspace
+ * registry owns DSH's archived/pinned sets) into the flat list the UI renders. Synchronous, I/O-free.
  */
 
 import { workspaceLabel } from "./tree.js";
 
 /**
- * DSH's own display-title rule, reproduced so the explorer shows exactly what
- * the sidebar shows: title → cwd directory name → id.
+ * DSH's own display-title rule, reproduced so the explorer shows exactly what the sidebar shows:
+ * title → cwd directory name → id.
  *
  * @param {object} session
  * @returns {string}
@@ -40,18 +26,10 @@ export function displayTitleOf(session) {
   return session?.id ?? "(unknown)";
 }
 
-/**
- * Two facts are about the same session only when the cache's identity matches
- * the header. `createdAt` + the log format are the identity witness: a mismatch
- * means the cache belongs to a recycled id (or a rewritten log) and must be
- * dropped, not merged. `cwd` is deliberately not compared — a cross-workspace
- * move rewrites it, and DSH rewrites the cache a moment later; treating the old
- * cwd as a different session blanked the row for that moment.
- *
- * @param {object} identity cache `record.identity`
- * @param {object} header session header
- * @returns {boolean}
- */
+// `createdAt` + the log format are the identity witness: a mismatch means the cache belongs to a
+// recycled id (or a rewritten log) and is dropped, not merged. `cwd` is deliberately not compared
+// — a cross-workspace move rewrites it and DSH rewrites the cache a moment later.
+/** @param {object} identity cache `record.identity` @param {object} header session header @returns {boolean} */
 function identityMatches(identity, header) {
   if (!identity || !header) return false;
   if (Number.isFinite(identity.createdAt) && Number.isFinite(header.createdAt) && identity.createdAt !== header.createdAt) return false;
@@ -89,15 +67,9 @@ export function buildSessionView(input) {
     if (path && !workspaceByPath.has(path.toLowerCase())) workspaceByPath.set(path.toLowerCase(), workspaceId);
   }
 
-  /**
-   * The label a workspace id is shown under.
-   *
-   * `workspaceLabel` translates DSH's literal "default-workspace" id into the
-   * user-facing name; every other title is passed through unchanged.
-   *
-   * @param {string | null} workspaceId
-   * @returns {string | null}
-   */
+  // The label a workspace id is shown under: `workspaceLabel` translates DSH's literal
+  // "default-workspace" id into the user-facing name and passes every other title through.
+  /** @param {string | null} workspaceId @returns {string | null} */
   const titleOfWorkspace = (workspaceId) =>
     workspaceId
       ? workspaceLabel(
@@ -130,27 +102,15 @@ export function buildSessionView(input) {
     const workspaceId = workspaceOf.get(id) ?? null;
     const createdAt = header.createdAt ?? facts?.createdAt ?? null;
     const lastPromptAt = facts?.lastPromptAt ?? null;
-    // Two different ideas share the word "favorite" in the UI: 置顶 (`pinned`) is
-    // DSH's own pin, while 收藏 (`favorite`) is this plugin's sidecar flag. They
-    // are kept apart all the way to the client so neither overwrites the other.
+    // Two ideas share the word "favorite" in the UI: `pinned` is DSH's own pin, `favorite` is this plugin's
+    // sidecar flag; they are kept apart so neither overwrites the other.
     const annotation = annotations?.[id] ?? null;
-    // The log is the witness for one thing DSH's cache only knows about the
-    // sessions it has listed itself: whether a turn was ever started, because a
-    // blank session is one that never was.
-    //
-    // Liveness is not read from the log. DSH decides it in memory
-    // (`agents.get(id)?.status === 'running'`) and reports that one state; a log
-    // cut off mid-turn looks exactly like an idle one once a crashed turn's tail
-    // is followed by a title, and the panel does not guess a state DSH does
-    // not have (maintainer instruction: "完全按照 dsh 这里的来").
+    // The log is the witness for whether a turn was ever started, which the cache only knows for sessions DSH
+    // listed itself. Liveness is not read from the log — DSH decides it in memory and reports that state.
     const logFact = logFacts?.get(id) ?? null;
     const session = {
       id,
       workspaceId,
-      // The label the user sees, not the raw registry title: DSH files the
-      // default workspace under the literal "default-workspace", which is an
-      // identifier. `workspaceLabel` translates exactly that one value and leaves
-      // every other title alone.
       workspaceTitle: titleOfWorkspace(workspaceId),
       title: facts?.title ?? null,
       displayTitle: displayTitleOf({ title: facts?.title, cwd: header.cwd, id }),
@@ -163,18 +123,15 @@ export function buildSessionView(input) {
       delegationDepth: header.delegationDepth ?? 0,
       parentSession: header.parentSession ?? null,
       origin: header.origin ?? null,
-      // A subagent is a delegation, and DSH has two creation paths for one:
-      // `dsh-subagent` stamps origin:"subagent", while in-process team members
-      // persist only delegationDepth. Keying on origin alone therefore missed
-      // every child that came from the second path and listed it as an
-      // unrelated session. Either signal is enough; a fork is neither (it keeps
-      // depth 0 and only carries parentSession + isSeeded), so it stays a
+      // A subagent is a delegation, and DSH creates one two ways: `dsh-subagent` stamps
+      // origin:"subagent", while in-process team members only persist delegationDepth. Either
+      // signal counts; a fork is neither (depth 0, parentSession + isSeeded), so it stays a
       // sibling of its source (user instruction, 2026-10-18).
       isSubagent:
         header.origin === "subagent" ||
         (header.origin === null && (header.delegationDepth ?? 0) > 0),
-      // A log that has ever held a turn is not blank, whatever the cache says;
-      // a log whose head was never read falls back to the cache's answer.
+      // A log that has ever held a turn is not blank; a log whose head was never read falls back
+      // to the cache.
       blank: logFact?.turnStart === true ? false : logFact?.turnStart === false ? true : (facts?.blank ?? null),
       stats: facts?.stats ?? null,
       tokenUsage: facts?.tokenUsage ?? null,
@@ -186,8 +143,8 @@ export function buildSessionView(input) {
       hasCache: Boolean(facts),
       formatVersion: header.formatVersion ?? null,
       sizeBytes: header.sizeBytes ?? null,
-      // The artifact path, so the export route can read the log without a
-      // second directory walk. It is a host path: the client never opens it.
+      // The host path, so the export route can read the log without a second directory walk; the
+      // client never opens it.
       logPath: header.logPath ?? null,
       tags: annotation?.tags ?? [],
       note: annotation?.note ?? "",
@@ -197,35 +154,23 @@ export function buildSessionView(input) {
     sessions.push(session);
   }
 
-  // A child whose parent is not in the listing would render as an orphan row
-  // with a 子 badge and no parent to nest under. Keep the relation only when it
-  // is actually resolvable, so the client never has to guess.
+  // A child whose parent is not in the listing would render as an orphan row with a child badge and no parent to
+  // nest under, so the relation is kept only when it is resolvable.
   const ids = new Set(sessions.map((session) => session.id));
   for (const session of sessions) {
     if (session.parentSession && !ids.has(session.parentSession)) session.parentSession = null;
   }
 
-  // 子会话的归属。 DSH's workspace registry only lists the sessions a user
-  // opened from a workspace; every child of a delegated run is created by its
-  // parent and is absent from `workspace.sessionIds`, so it arrived here with
-  // `workspaceId: null` and was filed under 未分组 even though its parent sits
-  // in a workspace. A child belongs where its parent belongs, so the workspace
-  // is inherited down the parent chain — a chain, not one hop, because a
-  // subagent may delegate again.
-  //
-  // Two fallbacks keep this from inventing a home: an unresolvable parent
-  // leaves the child unplaced, and only when the whole chain is unplaced is the
-  // cwd compared with a workspace path (an exact match, the same witness DSH
-  // uses). A fork is not a subagent and is never moved by this rule.
+  // A child's workspace. DSH's registry only lists sessions a user opened from a workspace; every child of a
+  // delegated run is created by its parent, so it arrives with `workspaceId: null`. A child inherits down the
+  // whole parent chain, else falls back to an exact cwd match; a fork never moves.
   const byId = new Map(sessions.map((session) => [session.id, session]));
   /** @type {Map<string, { workspaceId: string, workspaceTitle: string | null } | null>} */
   const inherited = new Map();
 
-  /**
-   * @param {object} session
+  /** @param {object} session
    * @param {Set<string>} seen ids already on this chain (cycle guard)
-   * @returns {{ workspaceId: string, workspaceTitle: string | null } | null}
-   */
+   * @returns {{ workspaceId: string, workspaceTitle: string | null } | null} */
   const homeOfChain = (session, seen) => {
     if (session.workspaceId) {
       return { workspaceId: session.workspaceId, workspaceTitle: session.workspaceTitle ?? titleOfWorkspace(session.workspaceId) };
@@ -255,18 +200,11 @@ export function buildSessionView(input) {
     session.workspaceTitle = home.workspaceTitle;
   }
 
-  // 子会话的归档。 Archiving a parent has to grey its whole subtree, and
-  // DSH's `archivedSessionIds` only ever names the parent — a child is never in
-  // it. Deriving the child's state from the ancestor chain (instead of writing
-  // one archivedSessionId per child) keeps "this run is archived" a single fact
-  // and survives a child that is created later. A child archived on its own
-  // stays archived: the walk stops at the first true.
+  // A child's archived state. `archivedSessionIds` only ever names the parent, so a child's state is derived down
+  // the ancestor chain — one fact instead of a write per child. A child archived on its own stays archived.
   /** @type {Map<string, boolean>} */
   const archivedUp = new Map();
-  /**
-   * @param {object} session
-   * @returns {boolean}
-   */
+  /** @param {object} session @returns {boolean} */
   const isArchivedUp = (session) => {
     if (session.archived) return true;
     const memo = archivedUp.get(session.id);
@@ -291,20 +229,12 @@ export function buildSessionView(input) {
   };
 }
 
-/**
- * Listing order: pinned first, then most recent activity, then title.
- * Archived sessions keep their position in the array — the UI is what greys
- * them out and sinks them (see 实现粗规划 §2.1: our "archived" never hides).
- *
- * @param {object} a
- * @param {object} b
- * @returns {number}
- */
+// Listing order: pinned first, then most recent activity, then title. Archived sessions keep their position in
+// the array — the UI greys them out and sinks them, never hiding them.
+/** @param {object} a @param {object} b @returns {number} */
 function compareSessions(a, b) {
   if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
   const delta = (b.activityAt ?? 0) - (a.activityAt ?? 0);
   if (delta !== 0) return delta;
   return a.displayTitle.localeCompare(b.displayTitle);
 }
-
-

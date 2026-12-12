@@ -1,26 +1,7 @@
 /**
- * dsh-session-navigator — the read pipeline behind `/bootstrap` and `/sessions`.
- *
- * Three sources, one merged answer (see src/domain/sessions.js for the merge
- * rules). This module owns the I/O and the caching policy:
- *
- *   L0 manifest — the last process's answers, keyed by the version of the file
- *                 they came from (sources/manifest.js). Read once per start, and
- *                 the reason a cold start no longer decodes every header.
- *   L2 headers  — the expensive-but-truthful path: directory walk + one zstd
- *                 frame per session. Cached in-process and invalidated by a
- *                 short TTL, because a listing that re-decodes every header on
- *                 every keystroke would be a visible stall.
- *   L1 cache    — one small JSON per session, and the whole directory is needed
- *                 on every request. It is the most volatile source (DSH rewrites
- *                 it as the user types), so it is cached by file size+mtime
- *                 rather than by time: a rewritten file is always re-read, an
- *                 untouched one never is (see sources/projcache.js).
- *   registry    — live service when available, durable file otherwise.
- *
- * The TTL is deliberately short: correctness of "did a new session appear" must
- * not lag more than a second or two behind the sidebar, while still collapsing
- * a burst of requests into one walk.
+ * The read pipeline behind `/bootstrap` and `/sessions`: three sources merged into one answer (src/domain/sessions.js
+ * holds the merge rules), with all the I/O and caching policy here. L0 is the manifest, L1 the per-session projection
+ * cache keyed by size+mtime, L2 the directory walk plus one zstd frame per session, and the registry the live service.
  */
 
 import { dirname } from "node:path";
@@ -41,23 +22,14 @@ const HEADER_TTL_MS = 1500;
 /** How many log tails are classified at once (same bound as the header walk). */
 const LOG_READ_CONCURRENCY = 8;
 
-/**
- * How long the manifest write waits for the home to go quiet.
- *
- * The mirror is a cache for the *next* start, and the running process already
- * holds it in memory: writing while the user works buys nothing and costs a
- * 3.4 MB rewrite per burst at 2000 sessions. Every new scan pushes the write
- * back again, so a panel that keeps answering turns never touches the disk.
- */
+/** How long the manifest write waits for the home to go quiet. The mirror is a cache for the *next* start and the
+  * running process already holds it in memory, so writing while the user works only costs a 3.4 MB rewrite per burst
+  * at 2000 sessions; every new scan pushes the write back, and a panel that keeps answering turns never touches disk. */
 const MANIFEST_QUIET_MS = 60_000;
 
-/**
- * The longest an unwritten change may wait for that quiet, in milliseconds.
- *
- * A crash loses whatever the mirror had not caught up on, so "never while busy"
- * needs a floor: ten minutes of continuous work still lands on disk, and an
- * ordinary evening of use ends with one more write at shutdown.
- */
+/** The longest an unwritten change may wait for that quiet, in milliseconds. A crash loses whatever the mirror had
+  * not caught up on, so "never while busy" needs a floor: ten minutes of continuous work still lands on disk, and an
+  * ordinary evening of use ends with one more write at shutdown. */
 const MANIFEST_MAX_DELAY_MS = 600_000;
 
 /**
@@ -115,24 +87,13 @@ export function createReader(options) {
    * @type {{ home: string, run: Promise<{ headerMap: Map<string, object>, cacheMap: Map<string, object>, registry: any, logFacts: Map<string, any> }> } | null}
    */
   let baseInflight = null;
-  /**
-   * Bumped by `invalidate()`. A walk that started before the bump must not
-   * publish its result: it read the tree before the change that invalidated it,
-   * and writing it back would resurrect the state the caller just dropped.
-   */
+  /** Bumped by `invalidate()`. A walk that started before the bump must not publish its result: it read the tree
+   * before the change that invalidated it, and writing it back would resurrect the state the caller just dropped. */
   let epoch = 0;
 
-  /**
-   * Header scan, reusing the last walk when it is still fresh.
-   *
-   * Concurrent callers share one walk: a burst of requests must not multiply
-   * the filesystem cost. `known` is the manifest's log mirror, which turns a
-   * decode into a stat for every log the last process already read.
-   *
-   * @param {boolean} refresh force a rescan
-   * @param {{ logs: Map<string, any> } | null} known
-   * @returns {Promise<{ headers: Map<string, object>, logs: Map<string, object> }>}
-   */
+  /** Header scan, reusing the last walk while it is still fresh; concurrent callers share one walk rather than
+   * multiplying the filesystem cost, and `known` is the manifest's log mirror that turns a decode into a stat.
+   * @param {boolean} refresh force a rescan @param {{ logs: Map<string, any> } | null} known @returns {Promise<{ headers: Map<string, object>, logs: Map<string, object> }>} */
   async function headers(refresh, known) {
     const now = Date.now();
     if (!refresh && headerCache && now - headerCache.at < ttlMs) return headerCache;
@@ -156,24 +117,9 @@ export function createReader(options) {
     return walk;
   }
 
-  /**
-   * The session-world half of a snapshot: header scan, projection cache,
-   * registry, per-log facts.
-   *
-   * This is the expensive part and it does not depend on the sidecar overlay.
-   * When the panel opens, `/bootstrap`, `/summaries` and one summary lookup per
-   * running session arrive together, and each used to repeat the same walk; now
-   * they join one read.
-   *
-   * Only a read that is still running is shared, never a finished one. The
-   * overlay changes without `invalidate()` — a sidecar document write does not
-   * bump `epoch` — so handing a completed base to a later caller would answer it
-   * with the tree as it was before that write. Callers that overlap were going
-   * to see that state anyway; a caller that arrives later gets a fresh read.
-   *
-   * @param {string} home
-   * @param {boolean} refresh
-   */
+  /** The session-world half of a snapshot: header scan, projection cache, registry, per-log facts. This is the
+   * expensive part and it does not depend on the sidecar overlay. Only a read still running is shared, never a
+   * finished one, because a sidecar write changes the overlay without bumping `epoch`. @param {string} home @param {boolean} refresh */
   async function baseData(home, refresh) {
     if (baseInflight) {
       if (baseInflight.home === home && !refresh) return baseInflight.run;
@@ -210,11 +156,7 @@ export function createReader(options) {
     return entry.run;
   }
 
-  /**
-   * @param {object} [opts]
-   * @param {boolean} [opts.refresh] bypass the header TTL
-   * @returns {Promise<Snapshot>}
-   */
+  /** @param {object} [opts] @param {boolean} [opts.refresh] bypass the header TTL @returns {Promise<Snapshot>} */
   async function snapshot(opts = {}) {
     const startedAt = performance.now();
     const home = options.dshHome();
@@ -234,7 +176,7 @@ export function createReader(options) {
       logFacts,
       annotations: overlay.annotations,
     });
-    // 收藏 / 待办 are shortcut containers, so membership *is* the shortcut: the
+    // Favorites and todos are shortcut containers, so membership *is* the shortcut: the
     // flags are derived here, once, before anything reads them. Doing it after
     // the session view but before the tree keeps the counts, the list and the
     // detail header on the same answer, and keeps the sidecar's old
@@ -251,12 +193,8 @@ export function createReader(options) {
     const trashed = view.sessions.filter((session) => trashedIds.has(session.id));
     /** @type {any} */
     let tree = null;
-    /**
-     * Built on first read. Only the bootstrap, folder and layout routes look at
-     * the tree; the summary poll and the per-session lookups take
-     * `sessions`/`view` and used to pay for it anyway — 1.5 ms and 134 KB of
-     * nodes per snapshot at 5 000 sessions.
-     */
+    /** Built on first read. Only the bootstrap, folder and layout routes look at the tree; the summary poll and the
+     * per-session lookups used to pay for it anyway — 1.5 ms and 134 KB of nodes per snapshot at 5000 sessions. */
     const treeOf = () =>
       (tree ??= buildAutoTree({
         registry,
@@ -264,7 +202,7 @@ export function createReader(options) {
         trashedIds,
         userTree: overlay.userTree,
         // Counts describe rows, and the rows are the ones the list renders: a
-        // session hidden by 过滤空会话 is not counted either.
+        // session hidden by the blank-session filter is not counted either.
         listSettings: overlay.listSettings,
       }));
 
@@ -288,17 +226,9 @@ export function createReader(options) {
     };
   }
 
-  /**
-   * The projection cache for one DSH home, shared by concurrent callers.
-   *
-   * The read itself is cheap once the per-file cache in sources/projcache.js is
-   * warm — it is 99 stats — but a burst of requests would still repeat it, so
-   * they join one read instead.
-   *
-   * @param {string} home
-   * @param {{ facts: Map<string, any> } | null} known
-   * @returns {Promise<Map<string, object>>}
-   */
+  /** The projection cache for one DSH home, shared by concurrent callers: the read itself is 99 stats once
+   * sources/projcache.js is warm, but a burst of requests would still repeat it, so they join one read.
+   * @param {string} home @param {{ facts: Map<string, any> } | null} known @returns {Promise<Map<string, object>>} */
   function projcacheOf(home, known) {
     if (projcacheInflight && projcacheInflight.home === home) return projcacheInflight.run;
     const entry = { home, run: null };
@@ -309,21 +239,9 @@ export function createReader(options) {
     return entry.run;
   }
 
-  /**
-   * Classify every log: has it ever started a turn?
-   *
-   * The manifest answers for a log whose header and file version it already
-   * recorded, which is what makes a warm start open no logs at all. Everything
-   * else is read here, bounded twice: a fixed worker count, and a per-log cache
-   * keyed by size+mtime (`sources/logfacts.js`).
-   *
-   * A log whose facts could not be read stores nothing (`undefined`), so the
-   * next scan tries again instead of remembering a failure as an answer.
-   *
-   * @param {{ logs: Map<string, { size: number, mtimeMs: number, ctimeMs: number, header: object }> }} scan
-   * @param {{ logs: Map<string, any> } | null} known
-   * @returns {Promise<Map<string, { turnStart: boolean | null }>>}
-   */
+  /** Classify every log: has it ever started a turn? The manifest answers for a log whose header and file version
+   * it recorded, which is what makes a warm start open no logs; the rest are read with a fixed worker count and a
+   * per-log cache keyed by size+mtime, and an unreadable log stores nothing so the next scan tries again. @param {{ logs: Map<string, { size: number, mtimeMs: number, ctimeMs: number, header: object }> }} scan @param {{ logs: Map<string, any> } | null} known @returns {Promise<Map<string, { turnStart: boolean | null }>>} */
   async function logFactsOf(scan, known) {
     /** @type {Map<string, { turnStart: boolean | null }>} */
     const out = new Map();
@@ -380,16 +298,8 @@ export function createReader(options) {
     dirtySince: 0,
   };
 
-  /**
-   * The mirror for the current data directory, reading it on first use.
-   *
-   * `manifestPath` is a live getter: the data directory can be relocated at
-   * runtime (src/index.js rebuilds `paths`), and a mirror keyed to the old
-   * directory describes logs nobody is reading any more. A relocation therefore
-   * drops the mirror and reads the new file.
-   *
-   * @returns {Promise<object | null>} the mirror, or null when it is disabled
-   */
+  /** The mirror for the current data directory, reading it on first use. `manifestPath` is a live getter, so a
+   * relocation at runtime drops the mirror and reads the new file. @returns {Promise<object | null>} the mirror, or null when it is disabled */
   async function manifestOf() {
     const path = typeof options.manifestPath === "function" ? options.manifestPath() : null;
     if (!path) return null;
@@ -417,19 +327,9 @@ export function createReader(options) {
     return manifest;
   }
 
-  /**
-   * Replace the log mirror with what this scan actually found.
-   *
-   * Replacing rather than merging is what drops the entries of sessions that
-   * were removed: the walk just enumerated the home, so anything it did not see
-   * is not there. Not dirty means byte-for-byte the same mirror, and a quiet
-   * panel never touches the disk.
-   *
-   * @param {object | null} known
-   * @param {string | null} knownPath the mirror path this scan was read against
-   * @param {{ logs: Map<string, { size: number, mtimeMs: number, ctimeMs: number, header: object }> }} scan
-   * @param {Map<string, { turnStart: boolean | null }>} logFacts
-   */
+  /** Replace the log mirror with what this scan actually found. Replacing rather than merging is what drops the
+   * sessions that were removed; not dirty means byte-for-byte the same mirror, and a quiet panel never touches the disk.
+   * @param {object | null} known @param {string | null} knownPath @param {{ logs: Map<string, { size: number, mtimeMs: number, ctimeMs: number, header: object }> }} scan @param {Map<string, { turnStart: boolean | null }>} logFacts */
   function rememberScan(known, knownPath, scan, logFacts) {
     if (known === null || known.path !== knownPath) return;
     let dirty = scan.logs.size !== known.logs.size;
@@ -455,13 +355,8 @@ export function createReader(options) {
     if (dirty) markDirty(known);
   }
 
-  /**
-   * Replace the facts mirror with what the projection cache just returned.
-   *
-   * @param {object | null} known
-   * @param {string | null} knownPath the mirror path this read was made against
-   * @param {Map<string, { size?: number, mtimeMs?: number, version?: number, facts?: object }>} cacheMap
-   */
+  /** Replace the facts mirror with what the projection cache just returned. @param {object | null} known
+   * @param {string | null} knownPath the mirror path this read was made against @param {Map<string, { size?: number, mtimeMs?: number, version?: number, facts?: object }>} cacheMap */
   function rememberFacts(known, knownPath, cacheMap) {
     if (known === null || known.path !== knownPath) return;
     /** @type {Map<string, any>} */
@@ -486,13 +381,8 @@ export function createReader(options) {
     if (dirty) markDirty(known);
   }
 
-  /**
-   * Arm the write: the home has to be quiet for the full window, and the oldest
-   * unwritten change caps how long that can be postponed.
-   *
-   * Both numbers are read here rather than captured, so a test can drive them
-   * per reader without a global.
-   */
+  /** Arm the write: the home has to be quiet for the full window, and the oldest unwritten change caps how long
+   * that can be postponed. Both numbers are read here rather than captured, so a test can drive them per reader. */
   function markDirty(known) {
     known.dirty = true;
     // A write already in flight re-arms this from its own finally().
@@ -515,16 +405,9 @@ export function createReader(options) {
     known.timer.unref?.();
   }
 
-  /**
-   * Write the mirror now, or join the write already in flight.
-   *
-   * Exposed for tests and for a caller that is about to exit; the wait for quiet
-   * above is what runs in normal operation. A failed write is reported as `false` and
-   * not thrown: the manifest is a cache, and a start that could not refresh it
-   * is still a correct start.
-   *
-   * @returns {Promise<boolean>} whether the file was written
-   */
+  /** Write the mirror now, or join the write already in flight. Exposed for tests and for a caller about to exit;
+   * a failed write is reported as `false` and not thrown, since a start that could not refresh a cache is still correct.
+   * @returns {Promise<boolean>} whether the file was written */
   async function flushManifest() {
     const known = manifest;
     const path = known.path;
@@ -550,11 +433,7 @@ export function createReader(options) {
     return known.writing;
   }
 
-  /**
-   * Registry: live service first, durable file second.
-   *
-   * @returns {Promise<any | null>}
-   */
+  /** Registry: live service first, durable file second. @returns {Promise<any | null>} */
   async function readRegistry() {
     const file = await readWorkspaceFile(options.dshHome()).catch(() => null);
     try {
@@ -562,7 +441,7 @@ export function createReader(options) {
       const live = readWorkspaceService(service);
       if (live && live.workspaceIds.length > 0) {
         // The live service exposes no `defaultWorkspaceId`, but the tree needs it
-        // to mark one workspace 默认工作区. The durable file still carries it, so
+        // to mark one workspace as the default. The durable file still carries it, so
         // take the file's value — and only when it names a Workspace that is
         // still registered. A dangling id is not replaced by the first entry:
         // DSH keeps the deleted first-use Workspace's id in its state forever
@@ -590,18 +469,9 @@ export function createReader(options) {
     }
   }
 
-  /**
-   * The sidecar overlay. A broken or missing document degrades to "no user
-   * folders, empty trash" rather than failing the listing: the derived tree is
-   * always renderable on its own.
-   *
-   * `listSettings` rides along because the tree counts rows, and 过滤空会话 is a
-   * setting that removes rows: dropping it here left `buildTree` filtering blank
-   * sessions whatever the user chose, which is the badge/list disagreement the
-   * tree module goes out of its way to avoid.
-   *
-   * @returns {Promise<{ userTree: object | null, trashedIds: Set<string>, annotations: Record<string, any>, listSettings: object | null }>}
-   */
+  /** The sidecar overlay. A broken or missing document degrades to "no user folders, empty trash" rather than
+   * failing the listing. `listSettings` rides along because it decides which rows are hidden, so the badge and the
+   * list agree. @returns {Promise<{ userTree: object | null, trashedIds: Set<string>, annotations: Record<string, any>, listSettings: object | null }>} */
   async function safeOverlay() {
     const empty = { userTree: null, trashedIds: new Set(), annotations: {}, listSettings: null };
     if (typeof options.overlay !== "function") return empty;
@@ -628,17 +498,9 @@ export function createReader(options) {
       // waiting on it keep their (pre-bump) answer, as before.
       baseInflight = null;
     },
-    /**
-     * Let go of the mirror, so a deleted manifest stays deleted.
-     *
-     * 清理缓存 takes `sessions-manifest.v1.json`; without this the pending
-     * quiet-window write — and the flush on shutdown — would put it straight
-     * back, and the user would watch the bytes they just freed return. The next
-     * scan fills the mirror again and the next quiet window writes it.
-     *
-     * Deliberately not part of `invalidate()`: that runs on every storage event,
-     * and a mirror dropped there would be rewritten after each one.
-     */
+    /** Let go of the mirror, so a deleted manifest stays deleted: without this the pending quiet-window write and
+     * the flush on shutdown would put it straight back. Deliberately not part of `invalidate()`, which runs on every
+     * storage event. */
     forgetManifest() {
       if (manifest.timer !== null) {
         clearTimeout(manifest.timer);

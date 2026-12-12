@@ -1,8 +1,7 @@
 /**
- * "Is there a newer release?" — the parsing, the ordering and the one request.
- *
- * Everything here is injected: `fetch` is a parameter, so the suite never talks
- * to GitHub and never spends a rate-limit token on a CI run.
+ * "Is there a newer release?" — the parsing, the ordering and the one request. Everything
+ * here is injected: `fetch` is a parameter, so the suite never talks to GitHub and never
+ * spends a rate-limit token on a CI run.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -54,8 +53,8 @@ test("compareVersions orders releases the way a human reads them", () => {
   assert.equal(compareVersions("0.9.9", "1.0.0"), -1);
   assert.equal(compareVersions("1.10.0", "1.9.0"), 1, "numeric, not lexicographic");
   assert.equal(compareVersions("1.0", "1.0.0"), 0, "a missing segment is a zero");
-  // A prerelease sorts before the release it leads to: an rc must not be
-  // advertised as newer than the release the user already runs.
+  // A prerelease sorts before the release it leads to: an rc must not be advertised as
+  // newer than the release the user already runs.
   assert.equal(compareVersions("1.0.0-rc.1", "1.0.0"), -1);
   assert.equal(compareVersions("1.0.0", "1.0.0-rc.1"), 1);
 });
@@ -80,8 +79,8 @@ test("parseRelease keeps what the rows show and trims the notes", () => {
 });
 
 test("a newer release turns hasUpdate on, and is answered from the cache next time", async () => {
-  // One patch above whatever this checkout ships: a literal number here would
-  // stop being "newer" the release after it was written.
+  // One patch above whatever this checkout ships: a literal number here would stop
+  // being "newer" the release after this was written.
   const newer = pkg.version.replace(/(\d+)$/, (_, n) => String(Number(n) + 1));
   const { fetchImpl, calls } = stubFetch(200, { tag_name: "v" + newer, html_url: REPO_URL + "/releases/tag/v" + newer });
   const first = await checkUpdate({ fetchImpl });
@@ -96,7 +95,7 @@ test("a newer release turns hasUpdate on, and is answered from the cache next ti
   await checkUpdate({ fetchImpl });
   assert.equal(calls.length, 1);
 
-  // ...unless it is forced.
+  // ...unless the caller forces it.
   await checkUpdate({ fetchImpl, force: true });
   assert.equal(calls.length, 2);
 });

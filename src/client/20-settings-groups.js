@@ -1,18 +1,6 @@
-    // ── Electron 组件 ────────────────────────────────────────────────────
-    // The detached window needs an optional Electron runtime. It is installed
-    // explicitly — the plugin itself is a few dozen KB and most users never
-    // need a separate window — so the section leads with size and consequence
-    // rather than a download button that appears out of nowhere.
-    /**
-     * Whether the panel has to keep asking /component/status.
-     *
-     * install() only answers once the runtime is on disk, so the status this
-     * component holds reads `absent` for the whole download. The host flushes
-     * `downloading` before the stream opens and rewrites the partial file's
-     * size once a second, so polling from the click is what turns that request
-     * into a bar. Polling also covers a download started before this panel
-     * existed — the first status read already says `downloading`.
-     */
+    // ── Electron component ─────────────────────────────────────────────────
+    // Optional runtime, installed on request: the plugin is a few dozen KB and most users never open a separate window, so the section leads with size and consequence.
+    /** Whether /component/status has to be polled: install() answers only once the runtime is on disk, so the phase stays `absent` for a whole download (the host flushes `downloading` before the stream opens and rewrites the partial size once a second), and polling from the click is what turns that into a bar. Also covers a download started before this panel existed. */
     function componentPolling(phase, busy) {
       if (busy === "install") return true;
       return phase === "downloading" || phase === "verifying" || phase === "extracting";
@@ -23,8 +11,7 @@
       const [busy, setBusy] = useState("");
       const [note, setNote] = useState("");
       const [error, setError] = useState("");
-      // Result of the last manual scan for other plugins' runtimes. `null` means
-      // "not asked yet", which is different from "asked, none found".
+      // Result of the last manual scan for other plugins' runtimes: `null` is "not asked yet", which differs from "asked, none found".
       const [scan, setScan] = useState(null);
 
       const apply = useCallback((next) => {
@@ -45,8 +32,7 @@
         load();
       }, [load]);
 
-      // Poll while a phase can still change; SSE is optional and a background
-      // tab throttles it, so polling is the source of truth for the final state.
+      // Poll while a phase can still change: SSE is optional and a background tab throttles it, so polling is the source of truth for the final state.
       const phase = status?.phase ?? "absent";
       const settling = phase === "downloading" || phase === "verifying" || phase === "extracting";
       const polling = componentPolling(phase, busy);
@@ -64,15 +50,9 @@
           const path = kind === "install" ? "/component/install" : `/component/${kind}`;
           const result = await apiSend("POST", path, {});
           apply(result);
-          // An install lands ~150 MB inside the data directory and a remove takes
-          // it away; the 占用大小 row in the next group has to stop saying the old
-          // number.
+          // An install lands ~150 MB in the data directory and a remove takes it away, so the size row of the next group is stale.
           onDataChanged?.();
-          // A remove can succeed as an uninstall while a locked file survives on
-          // disk — a scanner or an indexer can hold one for a moment. That is not
-          // an error: the leftovers are swept on the next start, and a reinstall
-          // reuses them instead of downloading again. Say so, rather than sending
-          // the user to run a script.
+          // A remove can succeed while a locked file survives (a scanner holding it): not an error — leftovers are swept on the next start and a reinstall reuses them.
           if (kind === "remove" && result?.leftover) {
             setNote(t("setCompLeftover"));
             return;
@@ -92,9 +72,7 @@
         try {
           await apiSend("POST", "/detached/open", { lang: uiLang() });
           setNote(t("setCompOpened"));
-          // A caller that is not the settings page has something to do next —
-          // close this dialog, step the in-app panel aside. The settings window
-          // passes nothing and stays exactly where it was.
+          // A caller that is not the settings page has something to do next (close this dialog, step the in-app panel aside); the settings window passes nothing.
           onOpened?.();
         } catch (failure) {
           setError(String(failure?.message ?? failure));
@@ -103,8 +81,7 @@
         }
       }, [t, onOpened]);
 
-      // Finding an Electron another plugin already installed is the whole point
-      // of the scan: 150 MB is a lot to ask for twice on one machine.
+      // The point of the scan: reuse an Electron another plugin already installed instead of 150 MB twice on one machine.
       const scanNow = useCallback(async () => {
         setBusy("scan");
         setError("");
@@ -126,8 +103,7 @@
         setNote("");
         try {
           apply(await apiSend("POST", "/component/install", { borrowed: root }));
-          // A borrowed runtime writes nothing here, but the ones a remove left
-          // behind are swept on the way in, so the number moved anyway.
+          // A borrowed runtime writes nothing here, but a remove's leftovers are swept on the way in, so the size moved anyway.
           onDataChanged?.();
           setScan(null);
           setNote(t("setCompBorrowNote"));
@@ -139,8 +115,7 @@
         }
       }, [apply, load, onDataChanged, t]);
 
-      // Same formatter as the list columns (TB cap, honouring the size-unit
-      // setting); the em dash keeps the blank-cell convention of this group.
+      // Same formatter as the list columns; the em dash keeps this group's blank-cell convention.
       const bytes = (value) => formatSize(value) || "—";
 
       const received = Number(status?.receivedBytes) || 0;
@@ -166,8 +141,7 @@
             phase === "ready" && status?.sizeBytes
               ? h("div", { className: "se-set-hint" }, `${t("setCompInstalledSize")} ${bytes(status.sizeBytes)}`)
               : null,
-            // A borrowed runtime has no size of ours to report, so the path is
-            // the useful fact: it says whose tree is being started.
+            // A borrowed runtime has no size of ours, so the path is the useful fact: whose tree is started.
             status?.borrowed
               ? h("div", { className: "se-set-hint" }, t("setCompBorrowedFrom", { path: status.borrowed }))
               : null,
@@ -185,8 +159,7 @@
                 ? [h("button", { key: "cancel", type: "button", className: "se-set-chip", disabled: Boolean(busy), onClick: () => act("cancel") }, t("setCompCancel"))]
                 : [
                     h("button", { key: "install", type: "button", className: "se-set-chip on", disabled: Boolean(busy), onClick: () => act("install") }, phase === "error" ? t("setCompRetry") : t("setCompDownload")),
-                    // The cheap alternative to 150 MB: start an Electron another
-                    // plugin already installed. Nothing is written into it.
+                    // The cheap alternative to 150 MB: start another plugin's Electron; nothing is written into it.
                     h("button", { key: "scan", type: "button", className: "se-set-chip", disabled: Boolean(busy), onClick: () => { void scanNow(); } }, t("setCompScan")),
                   ],
           ),
@@ -198,9 +171,7 @@
               h(
                 "div",
                 { className: "se-set-main" },
-                // The bar is drawn by hand: a native <progress> has no
-                // visible indeterminate run in this theme, and the first
-                // second of a download has no byte count yet.
+                // Drawn by hand: a native <progress> shows no visible indeterminate run in this theme, and the first second of a download has no byte count.
                 phase === "downloading" || (busy === "install" && phase === "absent")
                   ? h(
                       "div",
@@ -235,8 +206,7 @@
               ),
             )
           : null,
-        // Scan hits, one row each: the version tells a user which one is newer,
-        // and the path tells them whose plugin it came from.
+        // Scan hits, one row each: the version says which is newer, the path whose plugin it came from.
         (scan?.candidates ?? []).map((candidate) =>
           h(
             "div",
@@ -278,21 +248,7 @@
       );
     }
 
-    /**
-     * The installer, asked for from where it is needed.
-     *
-     * 独立窗口 is one click away, and the answer to that click used to be a
-     * sentence pointing at 设置 → 会话资源管理器 → Electron 组件 — three steps for
-     * something the panel can hand over inline. The dialog draws the same
-     * ComponentPanel the settings page draws, against the same endpoints and the
-     * same copy, so there is one installer, not a second one that drifts.
-     *
-     * `onOpened` is what the caller does when 打开独立窗口 inside the panel
-     * succeeds: the window is the thing the user asked for, and the dialog plus
-     * the in-app panel have both been answered by it.
-     *
-     * @param {{ onChanged?: (status: any) => void, onOpened?: () => void }} [options]
-     */
+    /** The installer, asked for where it is needed: the detached window is one click away and used to answer with a pointer into settings, while this dialog draws the same ComponentPanel against the same endpoints and copy — one installer, no drifting second one. `onOpened` is the caller's follow-up once opening the window succeeded. @param {{ onChanged?: (status: any) => void, onOpened?: () => void }} [options] */
     function openComponentDialog(options) {
       dialogStore.open({
         kind: "panel",
@@ -306,9 +262,7 @@
             h(ComponentPanel, {
               t: ST,
               onChanged: options?.onChanged,
-              // The window is open: the dialog has been answered, and leaving it
-              // on top of a panel that is about to step aside would be a second
-              // copy of a question the user already finished.
+              // The window is open: the dialog has been answered, and leaving it over a panel that is stepping aside would repeat a finished question.
               onOpened: () => {
                 dialogStore.settle(false);
                 options?.onOpened?.();
@@ -318,18 +272,9 @@
       });
     }
 
-    // ── 更新说明 (release notes) ────────────────────────────────────────────
-    // The notes are a document, not copy in this bundle: the host reads
-    // docs/changelog/<language>.md (falling back to English, then Chinese) and
-    // hands back blocks, so rewording a release note is a file edit, not a
-    // rebuild of this module. See src/domain/notes.js for the subset of markdown
-    // that becomes a block, and src/host/changelog.js for which file wins.
-    //
-    // Drawn through SeModal rather than DialogHost: this page is mounted by the
-    // settings window, where the panel's dialog host is not mounted at all. The
-    // frame is therefore the app's own Modal here too — the announcement is the
-    // one dialog DSH shows without being asked, and it must not paint its own
-    // layer over the app's dialog tier.
+    // ── update notes (release notes) ───────────────────────────────────────
+    // A document, not copy in this bundle: the host reads docs/changelog/<language>.md (English, then Chinese) and hands back blocks, so rewording is a file edit, not a rebuild (src/domain/notes.js parses the markdown subset, src/host/changelog.js picks the file).
+    // Drawn through SeModal, not DialogHost: the settings window mounts no panel dialog host, and the announcement must not paint over the app's own dialog tier.
     function notesRuns(runs) {
       return (Array.isArray(runs) ? runs : []).map((run, index) => {
         if (run.bold) return h("strong", { key: index }, run.text);
@@ -353,11 +298,7 @@
     }
 
     function NotesModal({ t, notes, phase, error, opening, linkError, onClose, onOpen }) {
-      // Esc is what everyone presses to leave a dialog. DSH's Modal already owns
-      // that key; the local fallback does not, and closing twice is a no-op, so
-      // the listener stays. On window, like every other key handler in this
-      // bundle: the settings page runs in its own window, so a window listener is
-      // already the narrow scope.
+      // Esc: DSH's Modal owns that key but the local fallback does not, and closing twice is a no-op; `window` is already the narrow scope for the settings page.
       useEffect(() => {
         const onKeyDown = (event) => {
           if (event.key === "Escape") onClose();
@@ -368,8 +309,7 @@
 
       const blocks = Array.isArray(notes?.blocks) ? notes.blocks : [];
 
-      // Star, issues and the close chip ride in the frame's footer, which is the
-      // same footer every confirm gets — one dialog language, not two.
+      // Star, issues and close ride in the frame's footer, past the gap.
       const footer = [
         h(
           "button",
@@ -388,9 +328,7 @@
         h("button", { key: "close", type: "button", className: "se-set-chip", onClick: onClose }, t("setNotesClose")),
       ];
 
-      // The document's own first line already carries the version
-      // ("更新说明：V1.1.0"), so it titles the frame; the plain label is only the
-      // fallback for a file that starts with something else.
+      // The document's first line carries the version, so it titles the frame; the plain label is the fallback.
       return h(
         SeModal,
         { title: notes?.title || t("setNotes"), wide: true, onClose, footer },
@@ -404,19 +342,7 @@
       );
     }
 
-    /**
-     * 更新说明: say what changed, once per version, at DSH startup.
-     *
-     * Mounted with the sidebar entry (see FooterAction), because that is what
-     * exists from the first moment: the notes are about the plugin, not about
-     * the panel, and a user who never opens the explorer still updated it.
-     *
-     * The version rides on /release-notes itself, so deciding costs one small
-     * file read and the notes are already in hand when the answer is "show".
-     * A failed read is silent here — a startup modal about a broken local file
-     * would be worse than the silence — and nothing is recorded, so the next
-     * launch tries again.
-     */
+    /** Say what changed, once per version, at startup: mounted with the sidebar entry (see FooterAction), because a user who never opens the explorer still updated. The version rides on /release-notes itself, so deciding costs one small read and the notes are in hand when the answer is "show"; a failed read stays silent and records nothing, so the next launch tries again. */
     function NotesGate({ t }) {
       const [shown, setShown] = useState(null);
       const [opening, setOpening] = useState("");
@@ -425,14 +351,8 @@
       useEffect(() => {
         if (notesLayer.asked) return undefined;
         let cancelled = false;
-        // Deliberately late: see NOTES_DELAY_MS. The timer is also what keeps a
-        // sidebar remount in the first frames from starting a second request.
-        // 使用引导 goes first: it is mounted beside this gate and, on a fresh
-        // install, both want the screen in the same second. Two modals at once is
-        // not a welcome, so this one steps aside until the tour is done — closed
-        // by the user, or decided it has nothing to ask (`settled`). A tour still
-        // on screen keeps it waiting however long that takes; `GUIDE_HANDOFF_MS`
-        // only covers a settings read that never answers.
+        // Deliberately late (NOTES_DELAY_MS); also keeps a sidebar remount in the first frames from starting a second request.
+        // Onboarding goes first: on a fresh install both want the screen in the same second, so this waits until the tour is closed or `settled` (`GUIDE_HANDOFF_MS` covers a settings read that never answers).
         let timer = 0;
         const startedAt = Date.now();
         const attempt = () => {
@@ -461,14 +381,7 @@
         };
       }, []);
 
-      /**
-       * Close the layer, and mark this version as delivered.
-       *
-       * Only a read that produced blocks counts: an empty document or a parse
-       * that yielded nothing would otherwise burn the announcement for good.
-       * The write is fire-and-forget — a failure only costs one more
-       * announcement on the next launch, which is not worth a message here.
-       */
+      /** Close the layer and mark this version delivered: only a read that produced blocks counts, or an empty document would burn the announcement for good. The write is fire-and-forget — a failure costs one announcement on the next launch, not worth a message. */
       const close = useCallback(() => {
         notesLayer.open = false;
         if (Array.isArray(shown?.blocks) && shown.blocks.length > 0) {
@@ -505,16 +418,9 @@
       ]);
     }
 
-    // ── 关于 ───────────────────────────────────────────────────────────
-    // Three things that have nothing to do with how the panel looks: which build
-    // this is, whether a newer one exists, and where the project lives. 清理缓存
-    // used to live here; it moved to 数据目录, because the bytes it frees are the
-    // ones that group measures. None of it touches the settings document.
-    //
-    // The update check and every link go through the host: api.github.com sends
-    // no CORS headers, and the detached window's main process denies
-    // window.open. The client only ever names a target — the host's allowlist
-    // turns "star" into a URL.
+    // ── about ──────────────────────────────────────────────────────────────
+    // Which build this is, whether a newer one exists, where the project lives: none of it touches the settings document (cache clearing moved to the data directory group, which measures those bytes).
+    // Update check and links go through the host: api.github.com sends no CORS headers and the detached window denies window.open, so the client names a target and the host's allowlist resolves it.
     function AboutGroup({ t, version }) {
       const [check, setCheck] = useState({ phase: "idle", data: null, error: "" });
       const [opening, setOpening] = useState("");
@@ -545,9 +451,7 @@
         }
       }, []);
 
-      // 更新说明 — read per open, not once per mount: the file is what the user
-      // edits when the wording is wrong, and a dialog that kept showing the
-      // parse from mount time would be the very bug the file exists to avoid.
+      // Read per open, not once per mount: the file is what the user edits when the wording is wrong, and a dialog showing the mount-time parse is the bug the file exists to avoid.
       const showNotes = useCallback(async () => {
         setNotesOpen(true);
         setNotes((previous) => ({ phase: "loading", data: previous.data, error: "" }));
@@ -679,16 +583,9 @@
       );
     }
 
-    // ── 清除数据 (danger) ──────────────────────────────────────────────────
-    // The only irreversible action in the plugin, so it is not a chip that
-    // acts on press: pressing opens a confirmation the user has to fill in,
-    // and the word they typed rides along with the request. The gate is
-    // enforced host-side as well (src/host/reset.js) — this is the shape of
-    // the promise, not the lock on it.
-    //
-    // Deliberately not `dialogs.ask`: this page is mounted by the settings
-    // window, where the panel's dialog host is not mounted at all, so a dialog
-    // opened from here would have nothing to draw it.
+    // ── clear data (danger) ────────────────────────────────────────────────
+    // The only irreversible action: a press opens a confirmation whose typed word rides with the request; the gate is enforced host-side too (src/host/reset.js) — this is the shape of the promise, not the lock on it.
+    // Not `dialogs.ask`: the settings window mounts no panel dialog host, so a dialog opened from here would have nothing to draw it.
     function DangerGroup({ t, onReset }) {
       const [open, setOpen] = useState(false);
       const [typed, setTyped] = useState("");
@@ -708,22 +605,19 @@
         setTyped("");
       };
 
-      // The host trims and compares the same way; here it only decides when the
-      // red button wakes up.
+      // The host trims and compares the same way; here it only decides when the red button wakes up.
       const confirmed = typed.trim() === "DELETE";
 
       const run = useCallback(async () => {
         setBusy(true);
         setError("");
         try {
-          // Not a settings write: the settings document is about to stop
-          // existing, so citing a revision would be a 409 waiting to happen.
+          /* Not a settings write: the document is about to stop existing, so an If-Match would be a 409 waiting to happen. */
           const data = await apiSend("POST", "/data/reset", { confirm: typed.trim() }, { ifMatch: false });
           setDone(formatSize(data?.freedBytes ?? 0));
           setOpen(false);
           setTyped("");
-          // Every control above was rendered from the document that was just
-          // deleted: re-read it so the page shows the defaults now on disk.
+          // Every control above came from the deleted document: re-read so the page shows the defaults now on disk.
           onReset?.();
         } catch (failure) {
           setError(String(failure?.message ?? failure));
@@ -802,4 +696,3 @@
           : null,
       );
     }
-

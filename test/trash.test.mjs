@@ -1,15 +1,7 @@
 /**
- * Tests for the trash.
- *
- *   node --test test/trash.test.mjs
- *
- * Deleting a session is a real directory move, so the properties worth testing
- * are filesystem properties: the payload really left DSH's sessions tree, it
- * really came back to the right project directory, and an interrupted move
- * leaves something reconcilable rather than a lost conversation.
- *
- * The fake api is deliberately thin — a home, a data directory and a stubbed
- * reader — because everything interesting happens in the filesystem.
+ * The trash: deleting a session is a real directory move, so the properties worth testing are
+ * filesystem properties — the payload left DSH's sessions tree, it came back to the right project
+ * directory, and an interrupted move leaves something reconcilable rather than a lost conversation.
  */
 
 import test from "node:test";
@@ -41,15 +33,7 @@ function idFactory(seed) {
 
 const LOG = "session.v4.jsonl.zstd";
 
-/**
- * Write a session log whose first frame is a valid header.
- *
- * @param {string} home
- * @param {string} project
- * @param {string} sessionId
- * @param {{ cwd?: string, workspaceId?: string }} [extra]
- * @returns {Promise<string>} the session directory
- */
+/** Write a session log whose first frame is a valid header; returns the session directory. */
 async function writeSession(home, project, sessionId, extra = {}) {
   const dir = join(home, "sessions", project, sessionId);
   await mkdir(dir, { recursive: true });
@@ -158,14 +142,7 @@ test("trashing drops DSH's projection-cache row for that session only", async ()
 /** The file name the delete stashes a projection row under inside the payload. */
 const ROW_COPY = "session.navigator.projcache.json";
 
-/**
- * Write the row DSH folds for a session — the only place its *title* lives
- * between restarts (the row panel renders a session name from).
- *
- * @param {string} home
- * @param {string} id
- * @param {string} title
- */
+/** Write the row DSH folds for a session — the only place its *title* lives between restarts, and what the row panel renders a session name from. */
 async function writeProjcacheRow(home, id, title) {
   const dir = join(home, "storages", "session_projcache", "sessions");
   await mkdir(dir, { recursive: true });
@@ -189,8 +166,8 @@ test("trashing keeps the session projection row beside the payload", async () =>
     await trashSessions(api, ["s1"]);
     const entry = (await api.documents.trash.read()).entries.s1;
     const payload = trashTargetDir(api.paths, entry.trashId);
-    // The live row must go — a row outliving its session is the 无效 ghost — but
-    // it is also the session name, so the copy has to be in the bin with it.
+    // The live row must go — a row outliving its session is the invalid ghost — but it is also
+    // the session name, so the copy has to be in the bin with it.
     assert.equal(existsSync(join(cacheDir, "s1.json")), false);
     assert.equal(await readFile(join(payload, ROW_COPY), "utf8"), JSON.stringify(row));
   } finally {
@@ -289,15 +266,7 @@ test("trashing skips unknown ids instead of failing the batch", async () => {
   }
 });
 
-/**
- * The host's grip on a live session, faked down to the four calls the delete
- * makes: cancel, dispose, the agent-registry delete, flush and detach. A real
- * session that is left attached either blocks the directory move or re-creates
- * its log at the old path, and the second shape is the row the user then finds
- * under 未分组.
- *
- * @param {{ stubborn?: boolean, calls?: string[] }} [options]
- */
+/** The host's grip on a live session, faked down to the calls the delete makes: cancel, dispose, the agent-registry delete, flush and detach. A session left attached either blocks the directory move or re-creates its log at the old path, and the second shape is the row that turns up under Ungrouped. */
 function liveHost({ stubborn = false, calls = [] } = {}) {
   const agent = {
     id: "s1",
@@ -414,14 +383,7 @@ test("a session whose agent will not stop is refused without cancelling the batc
   }
 });
 
-/**
- * A session DSH has never opened in this run: no agent, no session instance,
- * only the persisted log. Deleting it moves bytes and nothing else — which is
- * exactly why the clients have to be told. DSH relays `api-session/removed` from
- * `session/disposed`, and a cold session has no instance to dispose, so the
- * sidebar keeps the row until the next full reload and opening it resolves to
- * nothing (the "无效" tab users report).
- */
+/** A session DSH has never opened in this run: no agent, no session instance, only the persisted log, so deleting it moves bytes and nothing else — which is exactly why the clients have to be told. A cold session has no instance to dispose, so the sidebar keeps the row until the next full reload and opening it resolves to nothing (the "invalid" tab users report). */
 test("deleting a session the host never opened announces the removal", async () => {
   const box = await sandbox();
   try {
@@ -462,7 +424,7 @@ test("a log the host writes back at the old path after the detach is swept", asy
         calls.push("detach:" + id);
         // A second window still holds the tab: the write-behind lands after the
         // move, at the path that just left. Left alone, this is the row that
-        // shows up under 未分组 after a delete.
+        // shows up under Ungrouped after a delete.
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, LOG), "{}\n");
       },
@@ -652,15 +614,7 @@ test("purge deletes the payload and the entry", async () => {
   }
 });
 
-/**
- * The one way a shortcut may disappear: its target does.
- *
- * A reference is not the user's to delete — the row is a second sighting of
- * something that lives elsewhere — so removing the payload has to take every
- * pointing row with it. Trashing is *not* that moment: a binned session can
- * still come back, and a reference that vanishes on 删除 but returns on 还原
- * would be worse than one that never moved.
- */
+/** The one way a shortcut may disappear: its target does. A reference is not the user's to delete — the row is a second sighting of something that lives elsewhere — so removing the payload takes every pointing row with it; trashing is *not* that moment, because a binned session can still come back. */
 test("purging a session prunes the references that pointed at it", async () => {
   const box = await sandbox();
   try {
@@ -766,18 +720,7 @@ test("a payload directory name cannot escape the trash directory", () => {
 });
 
 
-/**
- * A stand-in for DSH's workspace registry.
- *
- * The real service keeps one `sessionIds` array per workspace and serialises
- * every write through `enqueueOperation`; a session belongs to a workspace
- * exactly when its id is in that array, and nowhere else. `state.refuse` models
- * a registry that answers with an error instead of writing — a read-only host, or
- * a workspace whose own record is locked by another window.
- *
- * @param {{ id: string, path?: string, sessionIds?: string[] }[]} workspaces
- * @param {{ refuse?: boolean }} [options]
- */
+/** A stand-in for DSH's workspace registry: one `sessionIds` array per workspace, every write serialised through `enqueueOperation`, and a session belonging to a workspace exactly when its id is in that array. `state.refuse` models a registry that answers with an error instead of writing — a read-only host, or a record locked by another window. */
 function fakeRegistry(workspaces, { refuse = false } = {}) {
   const state = { refuse };
   const entities = workspaces.map((workspace) => ({

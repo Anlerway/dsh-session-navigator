@@ -1,16 +1,7 @@
 /**
- * What one `sessions-changed` push costs the panel.
- *
- * The Host grades its own news — structural, content, cosmetic — and this is the
- * Client's half of that contract: `liveAnswer(payload)` says whether to reload at
- * all and whether the reload may walk the logs. Getting it wrong is quiet in both
- * directions: too eager and every finished turn becomes a filesystem walk (the
- * panel audibly hitches while a conversation runs), too lazy and a renamed
- * session keeps its old title until something else reloads.
- *
- * The old wire format has to keep working: before the split, "only the running
- * set moved" was said with `refresh: false` and no `cosmetic` field at all, and a
- * client that reads that as "reload without the walk" is right.
+ * What one `sessions-changed` push costs the panel: `liveAnswer` decides reload and whether
+ * the reload may walk the logs — too eager walks the filesystem every turn, too lazy keeps
+ * a renamed session's old title; `refresh: false` with no `cosmetic` field still means no walk.
  */
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -77,8 +68,8 @@ const { liveAnswer } = mod.__test;
 
 test("a cosmetic push is already applied, so nothing is read", () => {
   assert.deepEqual(liveAnswer({ reason: "running", refresh: false, cosmetic: true }), { reload: false, refresh: false });
-  // The grade wins even if some other field in the same batch says otherwise:
-  // a batch is cosmetic only when every event inside it was.
+  // The grade wins over any other field in the batch: a batch is cosmetic only when
+  // every event inside it was.
   assert.deepEqual(liveAnswer({ reason: "title", refresh: true, cosmetic: true }), { reload: false, refresh: false });
 });
 

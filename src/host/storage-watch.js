@@ -1,36 +1,7 @@
 /**
- * dsh-session-navigator — the last resort for changes no event announces.
- *
- * Almost everything the panel shows arrives as a Cordis event (see
- * src/host/session-sync.js). Two important things do not:
- *
- *   the workspace registry  归档 / 置顶 / 取消置顶 rewrite
- *                           `<dshHome>/storages/workspace.json`, and the registry
- *                           publishes nothing when it happens — it has no change
- *                           event at all (`packages/workspace/workspace/src/index.ts`,
- *                           the archive/pin methods write and return). So a
- *                           session archived in DSH's own sidebar stayed in the
- *                           panel's 未归档 group until the panel was reopened;
- *
- *   the session directories  deleting a conversation in DSH's own sidebar
- *                           removes `<dshHome>/sessions/<workspace>/<session-…>/`
- *                           and emits no `session/disposed`: that event belongs
- *                           to the *kernel*, and a session nobody is running
- *                           never passes through it. The panel therefore kept
- *                           listing a conversation DSH had already deleted, and
- *                           only a reopen (a fresh walk) dropped the row.
- *
- * Both are closed by a signature read every few seconds whose cost does not grow
- * with the number of sessions: one `stat` of the registry file, one `readdir` of
- * `sessions/` plus one `stat` per workspace directory. A directory's mtime moves
- * when an entry is created, removed or renamed inside it — the log file's own
- * writes happen one level deeper and never touch it, so a busy conversation does
- * not look like a structural change. It is deliberately *not* an `fs.watch`: a
- * recursive watch over the whole session tree is a lot of machinery here, and a
- * missed rename on a network home is worse than a four-second lag.
- *
- * The first read of each signature is a baseline, never a notification: the
- * panel that just asked for /bootstrap already has the state these describe.
+ * The last resort for what no event announces: Archive/Pin rewrite `storages/workspace.json` with
+ * no change event, and a deleted session directory emits no `session/disposed`. One signature
+ * read every few seconds catches both at constant cost; the first read is a baseline.
  */
 
 import { readdir, stat } from "node:fs/promises";
@@ -46,12 +17,10 @@ const NO_CHANGE = Object.freeze({ changed: false, published: false });
  * Watch the durable workspace file and the session directories.
  *
  * @param {object} options
- * @param {() => string} options.dshHome the DSH home, resolved per tick so a
- *   relocation is followed
+ * @param {() => string} options.dshHome the DSH home, resolved per tick so a relocation is followed
  * @param {any} [options.bridge] the panel ↔ window bus
  * @param {() => Set<string>} [options.runningIds] the live running set
- * @param {() => void} [options.invalidate] drops the reader's header walk, so the
- *   reload this very event triggers cannot read the cache from before the change
+ * @param {() => void} [options.invalidate] drops the reader's header walk so this event's reload cannot read the cache from before the change
  * @param {number} [options.intervalMs]
  * @param {(level: string, message: string) => void} [options.log]
  */
@@ -91,16 +60,7 @@ export function createStorageWatch(options = {}) {
     }
   }
 
-  /**
-   * The shape of `sessions/`: every workspace directory with its mtime.
-   *
-   * A workspace directory gains an mtime tick when a session directory is
-   * created, removed or renamed inside it, which is exactly "the set of sessions
-   * changed". Session logs live one level deeper, so writing to one does not
-   * disturb this signature.
-   *
-   * @returns {Promise<string | null>}
-   */
+  /** The shape of `sessions/`: every workspace directory with its mtime, which ticks when a session directory inside it is created, removed or renamed. @returns {Promise<string | null>} */
   async function readSessionsSignature() {
     const home = resolvedHome();
     if (!home) return null;
@@ -126,11 +86,7 @@ export function createStorageWatch(options = {}) {
     return parts.join(",");
   }
 
-  /**
-   * Compare both signatures with the last tick, and speak only when one moved.
-   *
-   * @returns {Promise<{ changed: boolean, published: boolean, reason?: string }>}
-   */
+  /** Compare both signatures with the last tick, and speak only when one moved. @returns {Promise<{ changed: boolean, published: boolean, reason?: string }>} */
   async function check() {
     if (disposed || busy) return NO_CHANGE;
     busy = true;
@@ -164,20 +120,16 @@ export function createStorageWatch(options = {}) {
     const structural = sessionsMoved;
     const reason = sessionsMoved ? "sessions" : "workspace";
     if (structural) {
-      // The reload this event triggers reads the header walk, and a four-second
-      // tick can land inside that walk's own 1.5 s window: dropping it here is
-      // what makes the reload see the removed row instead of the one the
-      // previous walk still holds.
+      // The reload this event triggers reads the header walk, and a tick can land inside
+      // that walk's own window; dropping it here makes the reload see the removed row.
       try {
         options.invalidate?.();
       } catch (error) {
         log?.("warn", "storage watch: invalidate failed: " + (error?.message ?? error));
       }
     }
-    // Published whether or not an SSE listener is attached. A document that
-    // cannot keep a stream open — one behind a proxy, or a window in another
-    // process whose stream died — polls /bridge/poll instead, and gating on
-    // `listeners` would silence the event for exactly that consumer.
+    // Published whether or not an SSE listener is attached: a document that cannot keep a
+    // stream open polls /bridge/poll, and gating on `listeners` would silence it.
     let published = false;
     if (typeof bridge?.publish === "function") {
       try {
@@ -197,10 +149,8 @@ export function createStorageWatch(options = {}) {
   }
 
   if (typeof setInterval === "function") {
-    // One baseline read now, so the first interval does not report the state the
-    // panel is already showing. Both halves are seeded together: a baseline that
-    // only covered the registry would report every existing session directory as
-    // news on the first tick.
+    // One baseline read now, so the first interval does not report the state the panel
+    // already shows; both halves are seeded together or every session would be news.
     void Promise.all([readWorkspaceSignature(), readSessionsSignature()])
       .then(([workspace, sessions]) => {
         if (disposed) return;

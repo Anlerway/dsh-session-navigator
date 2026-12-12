@@ -1,14 +1,8 @@
-    // ── 搜索索引 ──────────────────────────────────────────────────
-    // 搜索范围 lets the user search 会话内容, which is the one field the panel
-    // cannot answer from a listing: those words are in the logs, so the host
-    // reads them and keeps an index. That index is the only derived thing this
-    // plugin stores besides caches, and both of its costs — disk and startup
-    // time — are the user's to decide. Four rows: keep it, build it early,
-    // rebuild it, drop it.
-    //
-    // 重新建立 / 删除 are actions, not settings, so they never go through save():
-    // nothing about them belongs in the settings document, and a revision
-    // conflict would refuse a delete that has nothing to do with it.
+    // ── Search index ───────────────────────────────────────────────────────
+    // The search scope can include session *content*, which no listing can answer: those words live
+    // in the logs, so the host reads them into an index — the only derived thing this plugin stores
+    // besides caches, whose disk and startup cost is the user's to decide. Rebuild and delete are
+    // actions, not settings: they bypass save(), where a revision conflict would refuse a delete.
     function IndexGroup({ t, settings, saving, save }) {
       const [status, setStatus] = useState({ phase: "loading", data: null, error: "" });
       const [busy, setBusy] = useState("");
@@ -33,9 +27,8 @@
       const pending = status.data?.pending ?? 0;
       const building = pending > 0;
 
-      // Follow a build while there is one. The host spends a bounded slice per
-      // request, so the page has to keep asking — but only while the answer says
-      // there is more to do, otherwise this would poll a finished index forever.
+      // Follow a build while there is one: the host spends a bounded slice per request, so the page
+      // keeps asking only while the answer says there is more, never polling a finished index.
       useEffect(() => {
         if (!building) return undefined;
         const timer = setTimeout(() => {
@@ -44,8 +37,8 @@
         return () => clearTimeout(timer);
       }, [building, pending, refresh]);
 
-      // 重新建立 finished: the queue drained, so report what is on disk now
-      // instead of leaving 正在建立 on screen.
+      // A rebuild finished (the queue drained): report what is on disk now instead of leaving a
+      // stalled "rebuilding" label on screen.
       useEffect(() => {
         if (!following || !status.data) return;
         if ((status.data.pending ?? 0) > 0) return;
@@ -91,9 +84,8 @@
         setFollowing(false);
         try {
           const data = await apiSend("POST", "/search/index/clear", {}, { ifMatch: false });
-          // The host has just forgotten everything, so the page says so without
-          // re-asking: a refresh here would report the same numbers one round
-          // trip later, and could race a rebuild that started in between.
+          // The host has just forgotten everything, so the page says so without re-asking: a
+          // refresh would report the same numbers late and could race a rebuild started in between.
           setStatus({
             phase: "ready",
             data: { indexed: 0, total: status.data?.total ?? 0, pending: 0, cache: data?.cache ?? { bytes: 0 }, building: false },
@@ -111,10 +103,9 @@
         }
       }, [status.data, t]);
 
-      // One switch is left. The index file itself has no switch: it is a derived
-      // artefact in the plugin's own data directory and it is always kept — the
-      // fast answer after a restart is the whole point. What is a choice is *when*
-      // the reading happens, which is 允许空闲时自动建立.
+      // One switch is left, and it is about *when*, not whether: the index file is a derived
+      // artefact in the plugin's data directory and is always kept, because the fast answer after a
+      // restart is the whole point. The choice is idle building (`setIndexIdle`).
       const idleOn = settings.search?.indexIdle === true;
       const bytes = status.data?.cache?.bytes ?? 0;
       const indexed = status.data?.indexed ?? 0;
@@ -127,8 +118,8 @@
         h("div", { className: "se-set-h" }, t("setGroupSearch")),
 
 
-        // 允许空闲时自动建立 — build it while the user is reading the list, in
-        // slices, instead of in front of their first search.
+        // Idle building (`setIndexIdle`): fill the index in slices while the user reads the list,
+        // instead of in front of their first search.
         h(
           SetRow,
           { label: t("setIndexIdle"), hint: t("setIndexIdleHint") },
@@ -140,8 +131,8 @@
           }),
         ),
 
-        // Where the index stands: the numbers the host reports, so a rebuild can
-        // be watched rather than guessed at.
+        // Where the index stands: the host's own numbers, so a rebuild can be watched rather than
+        // guessed at.
         h(
           "div",
           { className: "se-set-row" },
@@ -201,14 +192,9 @@
       );
     }
 
-    // AI 字段 — which model writes the fields, which fields it is asked
-    // for, and the one button that fills in everything still missing them.
-    //
-    // The model pickers are driven by the host's own catalogue (GET
-    // /summarize/catalog), never by a list this page keeps: those ids belong to
-    // the llm service, and a hard-coded model name would go stale without
-    // saying so. 强度 appears only for models that describe efforts, because an
-    // adapter that has none cannot accept one.
+    // AI fields: which model writes them, which fields it is asked for, and the one button that
+    // fills in what is missing. The pickers come from the host's catalogue (/summarize/catalog),
+    // never a list kept here; the effort row exists only for models that describe efforts.
     function SummaryGroup({ t, settings, saving, save }) {
       const store = useSummaries();
       const [catalog, setCatalog] = useState({ phase: "loading", data: null, error: "" });
@@ -235,8 +221,8 @@
       const state = store.state;
       const running = state?.running === true;
 
-      // The batch just ended while this page was watching: say what happened
-      // instead of leaving a stalled "正在生成 12/12" on screen.
+      // The batch just ended while this page was watching: say what happened instead of leaving a
+      // stalled "12/12" on screen.
       useEffect(() => {
         if (wasRunning.current && !running) {
           setNote(
@@ -249,9 +235,8 @@
       }, [running, state, t]);
 
       const providers = catalog.data?.providers ?? [];
-      // A document written by an older host (or a fixture) has no summary
-      // section yet, and the page must still render: every read below goes
-      // through this one normalized view rather than through `settings.summary`.
+      // A document written by an older host (or a fixture) has no summary section, and the page must
+      // still render: every read below goes through this normalized view.
       const summarySettings = settings.summary ?? {};
       const fields = { title: true, description: true, tags: true, ...(summarySettings.fields ?? {}) };
       const chosenProvider = providers.find((entry) => entry.id === summarySettings.provider) ?? providers[0] ?? null;
@@ -275,8 +260,8 @@
               : null,
           );
         } catch (failure) {
-          // 所有会话都已经有描述和标签了 is an answer, not a fault: it is what the
-          // button is for on a library that is already covered.
+          // "Nothing pending" is an answer, not a fault: it is what the button means on a library
+          // that is already covered.
           const message = String(failure?.message ?? failure);
           setNote({ kind: /nothing-pending|都已经有描述和标签/.test(message) ? "note" : "err", text: /nothing-pending|都已经有描述和标签/.test(message) ? t("aiNothingPending") : t("aiFailed", { reason: message }) });
         } finally {
@@ -298,29 +283,21 @@
 
       const showError = (store.error || state?.lastError || catalog.error || "") !== "";
 
-        // 模型 — one dropdown listing every provider's models under that
-        // provider's name. A model id only means something inside its
-        // provider, so a single control carries both halves; splitting it into
-        // a provider row and a model row asked the user to make the same
-        // decision twice (and chips stop being readable at 20 models).
-        // "Is the stored route still on the menu?" A model id only means
-        // something inside its provider, so the pair has to match together.
+        // Model: one dropdown listing every provider's models under the provider's name, because a
+        // model id only means something inside its provider and splitting the pair asked the user to
+        // decide twice (chips also stop being readable at 20 models).
         const storedRoute = summarySettings.provider !== "" || summarySettings.model !== "";
         const storedKnown = providers.some(
           (provider) => provider.id === summarySettings.provider && provider.models.some((model) => model.id === summarySettings.model),
         );
-        // When the stored route is gone the control shows a placeholder, not the
-        // first model on the list — a select that silently re-points at another
-        // model looks like a choice the user made, and the next save would make
-        // it one.
+        // A gone stored route shows a placeholder rather than the first model on the list: a select
+        // that silently re-points looks like a choice the user made, and the next save makes it one.
         const modelValue =
           chosenProvider && chosenModel ? (storedRoute && !storedKnown ? "" : `${chosenProvider.id}\u001f${chosenModel.id}`) : "";
         const modelOptions = [];
         if (storedRoute && !storedKnown) {
-          // The stored route is not in this catalogue — the profile changed, or
-          // that provider is down right now. Show what is stored instead of
-          // letting the select jump to the first model on the list and look
-          // like a choice the user made.
+          // The stored route is not in this catalogue — the profile changed, or that provider is
+          // down — so show what is stored instead of letting the select jump to the first model.
           modelOptions.push(h("option", { key: "stale", value: "" }, `${summarySettings.provider || "?"} / ${summarySettings.model || "?"}`));
         }
         for (const provider of providers) {
@@ -357,9 +334,9 @@
                 onChange: (event) => {
                   const [provider, model] = String(event.target.value).split("\u001f");
                   if (!provider || !model) return;
-                  // Effort is dropped on purpose: the words belong to the
-                  // adapter that defined them, and "high" on one model is not
-                  // "high" on another. 默认 is the honest answer after a switch.
+                  // Effort is dropped on purpose: the words belong to the adapter that defined them,
+                  // and "high" on one model is not "high" on another. The default is the honest
+                  // answer after a switch.
                   save({ summary: { provider, model, effort: "" } });
                 },
               },
@@ -367,9 +344,8 @@
             ),
           ),
 
-          // 强度 — the adapter's own effort list, plus 默认 as the empty
-          // string. Offering a word this model does not define would be a lie
-          // the host then has to drop on the way in.
+          // Effort: the adapter's own list, plus the empty string for the default. Offering a word
+          // this model does not define would be a lie the host then has to drop on the way in.
           efforts.length > 0
             ? h(
                 SetRow,
@@ -388,9 +364,9 @@
                 ),
               )
             : null,
-        // 生成哪几项 — what the model is asked to *produce*. The conversation is
-        // not a switch: it is the input, always. 标题 is the one field that can be
-        // off for the sweep and still be generated per row from the context menu.
+        // Fields: what the model is asked to *produce*. The conversation is not a switch — it is the
+        // input, always — and the title is the one field that can stay off for the sweep and still be
+        // generated per row from the context menu.
         h(
           SetRow,
           { label: t("aiFields"), hint: t("aiFieldsHint") },
@@ -418,8 +394,8 @@
           ),
         ),
 
-        // 一键补齐缺的字段 — the count is on the button, so pressing it is
-        // never a guess about how much work it means.
+        // Fill in what is missing: the count is on the button, so pressing it is never a guess about
+        // how much work it means.
         h(
           SetRow,
           { label: t("aiRunPending"), hint: t("aiRunPendingHint", { pending: formatCount(pending), summaries: formatCount(stored) }) },
@@ -463,9 +439,8 @@
             )
           : null,
 
-        // 累计花费 — the lifetime ledger, on the same page as the switch that
-        // causes it. Tokens, not money: the price of a token is the provider's
-        // business and this plugin does not know it.
+        // Lifetime spend: the ledger on the same page as the switch that causes it. Tokens, not
+        // money — the price of a token is the provider's business and this plugin does not know it.
         h(
           "div",
           { className: "se-set-row" },
@@ -512,10 +487,9 @@
       const [saving, setSaving] = useState(false);
       const [error, setError] = useState("");
       const [note, setNote] = useState("");
-      // 占用大小 is drawn by the data-directory group, but a component install
-      // (~150 MB) and 清理缓存 both write into that same directory from other
-      // groups. They bump this counter instead of each fetching /datadir: one
-      // reader, one number, refreshed the moment something moved.
+      // The size of the data directory is drawn by another group, but a component install
+      // (~150 MB) and cache clearing both write into it from other groups: they bump this counter
+      // instead of each fetching /datadir, so one reader owns one number.
       const [dataTick, setDataTick] = useState(0);
       const bumpData = useCallback(() => setDataTick((count) => count + 1), []);
 
@@ -525,11 +499,11 @@
           // The settings page can be the *first* surface a user opens, so it
           // learns the settings counter here instead of waiting for /bootstrap.
           if (Number.isFinite(data?.revision)) revisions.settings = data.revision;
-          // 界面语言 — the page itself is drawn in the language it is choosing,
-          // and this is the read that tells it which one that is.
+          // UI language: the page is drawn in the language it is choosing, and this is the read that
+          // tells it which one that is.
           applyUiLang(data?.settings);
-          // 入口位置 — opening settings is also a moment to reconcile the footer
-          // with the document, in case another window wrote it last.
+          // Launcher position: opening settings is also a moment to reconcile the footer with the
+          // document, in case another window wrote it last.
           entryMode.set(data?.settings?.shell?.entry?.mode);
           entryPhysics.set(data?.settings?.shell?.entry?.physics);
           entryStyle.set(data?.settings?.shell?.entry?.style);
@@ -544,12 +518,10 @@
         load();
       }, [load]);
 
-      // Every control writes immediately: there is no OK button, so a setting
-      // never sits in a half-applied state the user cannot see. Writes queue up
-      // instead of racing, because two PUTs in flight cite the same If-Match and
-      // the loser comes back revision-conflict — which a slider shows as the
-      // number jumping back. A gesture that ends while the previous write is
-      // still out now waits for it and then sends the fresher number.
+      // Every control writes immediately — there is no OK button — so a setting never sits in a
+      // half-applied state. Writes queue instead of racing, because two PUTs in flight cite the same
+      // If-Match and the loser gets revision-conflict, which a slider shows as the number jumping
+      // back; a gesture that ends mid-write waits for it and then sends the fresher number.
       const writer = useRef(Promise.resolve());
       const outstanding = useRef(0);
       const save = useCallback(
@@ -566,40 +538,35 @@
                   ? { ...previous, data: { ...previous.data, settings: result.settings, revision: result.revision } }
                   : previous,
               );
-              // 会话界面按钮样式 is drawn by a surface outside this page (the
-              // header strip), so the saved choice is pushed to its store now
-              // instead of waiting for the strip's next mount.
+              // The header strip's button style is drawn outside this page, so the saved choice is
+              // pushed into its store now instead of waiting for the strip's next mount.
               headerStyle.set(result.settings?.shell?.header);
               menuPrefs.set(result.settings?.shell?.menu);
               keyBindings.set(result.settings?.keys?.bindings);
               headerStyle.readAt = Date.now();
               menuPrefs.readAt = Date.now();
-              // 入口位置 — drawn by the footer, also outside this page, so the
-              // ball appears or disappears the moment the pick lands.
+              // Launcher position belongs to the footer, also outside this page, so the ball appears
+              // or disappears the moment the pick lands.
               entryMode.set(result.settings?.shell?.entry?.mode);
               entryPhysics.set(result.settings?.shell?.entry?.physics);
               entryStyle.set(result.settings?.shell?.entry?.style);
               entryMode.readAt = Date.now();
-              // 侧边栏 — the swap is a slot registration, and the register lives
-              // in the footer's store: without this push the rail would keep the
-              // old browser until the next boot.
+              // Sidebar: the swap is a slot registration that lives in the footer's store, so
+              // without this push the rail would keep the old browser until the next boot.
               sidebarMode.set(result.settings?.shell?.sidebar?.mode);
               sidebarMode.setEntry(result.settings?.shell?.sidebar?.entry !== false);
               sidebarMode.readAt = Date.now();
-              // 界面语言 — every label on this page comes from T(), so taking the
-              // saved choice here repaints the page in place, before the reply
-              // even finishes the state update.
+              // UI language: every label here comes from T(), so applying the saved choice repaints
+              // the page in place.
               applyUiLang(result.settings);
               setNote(t("setSaved"));
-              // The saved document, so a control that keeps its own draft can see
-              // what the host actually holds instead of guessing.
+              // The saved document, so a control that keeps its own draft sees what the host holds
+              // instead of guessing.
               return result.settings ?? true;
             } catch (failure) {
               setError(String(failure?.message ?? failure));
-              // Another surface wrote settings while this page was open: the
-              // revision this page holds is dead, so every later control would
-              // 409 with the same stale If-Match. Re-read it, exactly like
-              // `mutate` does for the panel's own writes.
+              // Another surface wrote settings while this page was open, so the revision held here is
+              // dead and every later control would 409 on the same stale If-Match: re-read it.
               if (failure?.code === "revision-conflict") await load();
               return false;
             } finally {
@@ -619,7 +586,7 @@
 
       const settings = boot.data?.settings ?? null;
       const actualDir = boot.data?.dataDir ?? "";
-      // Whether 独立窗口 is selectable; refreshed by the component group below.
+      // Whether the detached window is selectable; refreshed by the component group below.
       const componentReady = (boot.data?.capabilities?.component ?? "absent") === "ready";
 
       if (!settings) {
@@ -637,40 +604,36 @@
 
       const shell = settings.shell;
       const modal = shell.modal;
-      // 折叠子智能体 — a switch, read through one normaliser so it never sits on
-      // an unknown value an older settings file could carry.
+      // Collapse subagents: a switch read through one normaliser so it never sits on an unknown
+      // value an older settings file could carry.
       const collapseSubagents = settings.list.collapseSubagents !== false;
       const hideBlank = settings.list.hideBlank !== false;
-      // Absent on a document written before 默认打开方式 existed; 浮窗 is the
-      // default everywhere else, so it is the default shown here too.
+      // Absent on a document written before the open-mode key existed; the floating panel is the
+      // default everywhere else, so it is what is shown here too.
       const openChoice = normalizeOpenMode(shell.open?.mode);
-      // 右侧栏 is DSH's own service: a build without it cannot show the chip as
-      // offerable, and the row says why instead of letting the user pick an
-      // answer that would only fall back at launch time.
+      // The right dock is DSH's own service: a build without it cannot offer the chip, and the row
+      // says why instead of letting the user pick an answer that falls back at launch time.
       const canDock = dockAvailable();
-      // 会话界面按钮样式 and the per-button switches are read by FeatureGroup
-      // straight off `shell.header`, which normalisation has already made safe.
-      // 入口位置 — absent on a document written before the key existed; the
-      // sidebar footer is what those builds had, so it is what is shown.
+      // Button style and the per-button switches are read by FeatureGroup straight off
+      // `shell.header`, which normalisation has already made safe. Launcher position is absent on a
+      // document written before the key existed, and the sidebar footer is what those builds had.
       const entryChoice = ENTRY_MODES.includes(shell.entry?.mode) ? shell.entry.mode : "sidebar";
-      // 物理效果 — on unless the document says otherwise: a ball that falls is
-      // the behaviour the control was built around, not an opt-in extra.
+      // Physics: on unless the document says otherwise — a ball that falls is the behaviour the
+      // control was built around, not an opt-in extra.
       const physicsChoice = shell.entry?.physics !== false;
-      // 悬浮球样式 — five known faces; anything else (an old document, a
-      // hand-edited file) shows the folder, which is the image always served.
+      // Ball style: five known faces; anything else (an old document, a hand-edited file) shows the
+      // folder, which is the image always served.
       const ballChoice = BALL_STYLES.includes(shell.entry?.style) ? shell.entry.style : "folder";
-      // 界面语言 — "auto" when the document says so (or predates the key); a
-      // code this build cannot draw normalizes to "" and shows 跟随 DSH, which is
-      // what the panel is actually doing in that case.
+      // UI language: "auto" when the document says so or predates the key; a code this build cannot
+      // draw normalizes to "", which means follow DSH and is what the panel does in that case.
       const uiChoice = normalizeLang(settings.ui?.lang) || "auto";
 
       return h(
         "div",
         { className: "se-set" },
-        // 打开方式 — the first thing the page answers, because it is what the
-        // user feels every time they press the sidebar entry. 独立弹窗 is a
-        // window this plugin owns; it needs the Electron component, so that chip
-        // is offered-but-off until the component group below reports ready.
+        // Open mode comes first, because it is what the user feels every time they press the
+        // launcher. The detached window is one this plugin owns and needs the Electron component, so
+        // that chip is offered-but-off until the component group below reports ready.
         h(
           "div",
           { className: "se-set-grp" },
@@ -705,9 +668,8 @@
           openChoice === "docked" && !canDock
             ? h("div", { className: "se-set-warn" }, t("setOpenDockedBlocked"))
             : null,
-          // 入口位置 — where the launcher is drawn, not where it opens. The ball
-          // is a second surface for the same press, so it belongs beside 默认打开
-          // 方式 rather than in 显示.
+          // Launcher position is where the launcher is drawn, not where it opens: the ball is a
+          // second surface for the same press, so it belongs beside the open mode, not under display.
           h(
             SetRow,
             { label: t("setEntry"), hint: t("setEntryHint") },
@@ -718,16 +680,15 @@
                 { value: "sidebar", label: t("setEntrySidebar") },
                 { value: "ball", label: t("setEntryBall") },
                 { value: "both", label: t("setEntryBoth") },
-                // 全部关闭 — no launcher at all. The open-panel shortcut is what
-                // keeps the panel reachable, which is why that shortcut ships
-                // with the default table rather than being an opt-in extra.
+                // Off means no launcher at all; the open-panel shortcut is what keeps the panel
+                // reachable, which is why it ships in the default table rather than as an opt-in.
                 { value: "off", label: t("setEntryOff"), title: t("setEntryOffHint") },
               ],
               onPick: (mode) => save({ shell: { entry: { mode } } }),
             }),
           ),
-          // 物理效果 — the ball's behaviour, not its address. It sits under
-          // 入口位置 because it only means anything while a ball is drawn.
+          // Physics is the ball's behaviour, not its address, so it sits under the launcher
+          // position, where it only means anything while a ball is drawn.
           h(
             SetRow,
             { label: t("setEntryPhysics"), hint: t("setEntryPhysicsHint") },
@@ -738,9 +699,8 @@
               onToggle: (physics) => save({ shell: { entry: { physics } } }),
             }),
           ),
-          // 悬浮球样式 — what the ball is made of. Stacked because five 58px
-          // faces and their names do not fit beside a hint, and the pictures are
-          // the point: a chip row of file names would make the user read.
+          // Ball style: what the ball is made of. Stacked, because five 58px faces and their names
+          // do not fit beside a hint, and the pictures are the point.
           h(
             SetRow,
             { label: t("setBallStyle"), hint: t("setBallStyleHint"), stack: true },
@@ -759,17 +719,15 @@
           ),
         ),
 
-        // 显示 — how a row spells what it already knows: a timestamp and a size.
-        // Neither setting changes what the panel reads, only how it is written,
-        // so they sit together and stay out of the 列表 group.
+        // Display: how a row spells what it already knows — a timestamp and a size. Neither changes
+        // what the panel reads, only how it is written, so they stay out of the list group.
         h(
           "div",
           { className: "se-set-grp" },
           h("div", { className: "se-set-h" }, t("setGroupDisplay")),
-          // 界面语言 — the one display choice that is about the words rather than
-          // the numbers. It sits first because every other row on this page is
-          // drawn in it. A select, not chips: ten languages plus 跟随 DSH would
-          // push a chip row past the dialog's width.
+          // UI language is the one display choice about the words rather than the numbers, so it sits
+          // first — every other row here is drawn in it. A select, not chips: ten languages plus
+          // follow-DSH would push a chip row past the dialog's width.
           h(
             SetRow,
             { label: t("setUiLang"), hint: t("setUiLangHint") },
@@ -783,9 +741,8 @@
                 onChange: (event) => save({ ui: { lang: String(event.target.value) } }),
               },
               h("option", { key: "auto", value: "auto" }, t("setUiLangAuto")),
-              // A picker lists a language in its own words: that is what
-              // settings.langName carries in every dictionary, so the names
-              // travel with the tables instead of sitting as literals here.
+              // A picker lists a language in its own words: `settings.langName` carries that in every
+              // dictionary, so the names travel with the tables instead of sitting as literals here.
               LANGS.map((code) =>
                 h("option", { key: code, value: code }, DICTS[code]?.settings?.langName ?? code),
               ),
@@ -819,14 +776,13 @@
           ),
         ),
 
-        // 功能入口 — every place this plugin adds a control to DSH's own chrome:
-        // the strip above the conversation and the rows in DSH's session menu.
-        // 面板入口 (入口位置) stays in 打开方式 beside 默认打开方式, because it
-        // decides where a launch starts rather than what the chrome shows.
+        // Feature entries: every place this plugin adds a control to DSH's own chrome — the strip
+        // above the conversation and the rows in DSH's session menu. The launcher position stays with
+        // the open mode, since it decides where a launch starts, not what the chrome shows.
         h(FeatureGroup, { t, header: shell.header, menu: shell.menu, sidebar: shell.sidebar, saving, save }),
 
-        // 列表 — the two switches the 更多 menu also toggles. They live here as
-        // the full explanation; the menu is a shortcut to the same document.
+        // List: the two switches the More menu also toggles. Here is the full explanation; the menu
+        // is a shortcut to the same document.
         h(
           "div",
           { className: "se-set-grp" },
@@ -851,9 +807,8 @@
               onToggle: (showArchived) => save({ list: { showArchived } }),
             }),
           ),
-          // 过滤空会话 — a session that never started a turn is not a
-          // conversation: it is what closing the window before typing leaves
-          // behind, and it only pads the list. On by default.
+          // Hide blank sessions: a session that never started a turn is not a conversation — it is
+          // what closing the window before typing leaves behind, and it only pads the list.
           h(
             SetRow,
             { label: t("setHideBlank"), hint: t("setHideBlankHint") },
@@ -864,9 +819,8 @@
               onToggle: (value) => save({ list: { hideBlank: value } }),
             }),
           ),
-          // 折叠子智能体 — the children of a delegation are not sessions the user
-          // can act on, so they fold under the parent by default. Off keeps the
-          // whole subtree visible for a reader who wants to watch the run.
+          // Collapse subagents: the children of a delegation are not sessions the user can act on, so
+          // they fold under the parent; off keeps the whole subtree visible for a reader watching.
           h(
             SetRow,
             { label: t("setSubagents"), hint: t("setSubagentsHint") },
@@ -879,14 +833,12 @@
           ),
         ),
 
-        // 搜索索引 — 会话内容的 index: whether it is kept, built while idle, rebuilt
-        // now, or dropped. Sits right under 列表 because both are about reading
-        // the list rather than about the shell the panel sits in.
+        // Search index for session content: whether it is kept, built while idle, rebuilt now or
+        // dropped. Under the list group, because both are about reading the list.
         h(IndexGroup, { t, settings, saving, save }),
 
-        // 快捷键 — every command the panel answers, and the keys it answers to.
-        // Sits under 搜索索引 because both are about operating the list with the
-        // keyboard rather than about how it looks.
+        // Keymap: every command the panel answers, and the keys it answers to. Also under the search
+        // index, because both are about operating the list with the keyboard rather than its looks.
         h(KeymapGroup, {
           t,
           bindings: settings.keys?.bindings ?? {},
@@ -894,13 +846,12 @@
           onSave: (bindings) => save({ keys: { bindings } }),
         }),
 
-        // AI 字段 — sits next to 搜索索引 because both are about
-        // reading the library rather than about how the panel looks: one reads
-        // the logs to search them, the other reads them to write a summary.
+        // AI fields sit next to the search index because both read the library rather than style it:
+        // one reads the logs to search them, the other to write a summary.
         h(SummaryGroup, { t, settings, saving, save }),
 
-        // 浮窗 — how the panel's own dialog is sized, dimmed and closed.
-        // Four limits that only matter once a panel is on screen.
+        // Panel window: how the panel's own dialog is sized, dimmed and closed — four limits that
+        // only matter once a panel is on screen.
         h(
           "div",
           { className: "se-set-grp" },
@@ -969,23 +920,19 @@
           ),
         ),
 
-        // 独立窗口美化 — the picture under the panel. Only the detached window
-        // has one: inside DSH the panel is a layer over DSH's own surface, so
-        // the group says so instead of pretending the switch does something
-        // there.
+        // Wallpaper: the picture under the panel. Only the detached window has one — inside DSH the
+        // panel is a layer over DSH's own surface — so the group says so instead of pretending.
         h(WallpaperGroup, { t, settings, save, saving, onChanged: load }),
 
-        // Electron 组件 — the optional Electron runtime 独立窗口 needs. Its own
-        // section, because it carries weight and a progress bar that must not be
-        // mixed into the presentation switches.
+        // Electron component: the optional runtime a detached window needs. Its own section, because
+        // it carries weight and a progress bar that must not mix into the presentation switches.
         h(ComponentGroup, {
           t,
           component: null,
           onDataChanged: bumpData,
           onChanged: (next) => {
-            // The mode chips above were rendered from the first snapshot; a
-            // component that just became ready must enable 独立窗口 without a
-            // reload, so the readiness is folded into the same boot state.
+            // The mode chips above were rendered from the first snapshot, so a component that just
+            // became ready must enable the detached window without a reload.
             setBoot((previous) =>
               previous.data
                 ? {
@@ -1002,18 +949,16 @@
 
         h(DataDirGroup, { t, current: actualDir, onMigrated: load, saving, refreshToken: dataTick }),
 
-        // 关于 — which build this is, whether a newer one exists, and where the
-        // project lives. Second to last: every group above describes how the
-        // panel behaves, and the one below is the only thing that cannot be undone.
+        // About: which build this is, whether a newer one exists, and where the project lives.
+        // Second to last, since only the group below cannot be undone.
         h(AboutGroup, { t, version: boot.data?.version ?? "" }),
 
-        // 危险操作 — its own section, last, because it is the only thing on this
-        // page that cannot be undone. Nothing else here shares that property, so
-        // it gets the bottom of the page to itself.
+        // Danger zone: its own section, last, because it is the only thing on this page that cannot
+        // be undone, so it gets the bottom of the page to itself.
         h(DangerGroup, {
           t,
           onReset: () => {
-            // 清除数据 empties the directory the size row is describing.
+            // Clearing the data empties the directory the size row is describing.
             load();
             bumpData();
           },
@@ -1028,4 +973,3 @@
         ),
       );
     }
-

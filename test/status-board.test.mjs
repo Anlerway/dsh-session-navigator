@@ -1,23 +1,7 @@
 /**
- * Session states that are still there when the window finally looks.
- *
- * The rows themselves only exist in DSH's renderer, so the page announces them
- * and the Host fans them out. That was enough while the window was opened right
- * after the announcement and nothing else got in the way; two things did:
- *
- *   - the bus drops a command after 30 s and the page stays quiet while nothing
- *     changes, so a window opened later asked into an empty bus and drew no
- *     badges until the next change;
- *   - a background document is throttled by the browser, so an announcement the
- *     page *did* send can arrive minutes late — the badge looked stuck until the
- *     user clicked back into DSH.
- *
- * One cache answers both: the Host keeps the newest snapshot and serves it over
- * `GET /bridge/status`, so the window pulls on a beat instead of only waiting to
- * be pushed, and `status-request` gets the same answer on demand. Ordering is by
- * the snapshot's own timestamp, because push and pull can overtake each other.
- *
- *   node --test test/status-board.test.mjs
+ * The status snapshot cache: rows live only in DSH's renderer, so a window opened
+ * after the 30 s command expired — or a throttled page announced late — would draw
+ * no badges. Ordering is by the snapshot's timestamp; push and pull overtake.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -53,8 +37,6 @@ function loadWindow() {
   return api;
 }
 
-// ── the cache ─────────────────────────────────────────────────────────────
-
 test("the board keeps one snapshot, not a history", () => {
   const board = createStatusBoard({ now: () => 42 });
   assert.deepEqual(board.snapshot(), { rows: [], at: 0 }, "nothing announced yet");
@@ -79,8 +61,8 @@ test("an announcement is cached and stamped on its way out", async () => {
 test("a window that asks after the bus forgot the announcement still gets the rows", async () => {
   const { api, bridge, advance } = makeHost();
   await ROUTES["POST /bridge/commands"](api, { body: { kind: "session-status", payload: { rows: waiting } } });
-  // The bus keeps commands for 30 s: by the time the user opens 独立窗口 the
-  // announcement is gone, and the page has had no reason to repeat itself.
+  // The bus keeps commands for 30 s: by the time the user opens the detached
+  // window the announcement is gone.
   advance(60_000);
   assert.deepEqual(bridge.since(0), [], "the bus is empty, which is what used to leave the window blank");
 
@@ -108,8 +90,6 @@ test("the pull route serves the same snapshot the ask would have", async () => {
   assert.equal(pulled.at, 1_000);
   assert.equal(pulled.cursor, 1, "the reader can tell how far the bus has moved");
 });
-
-// ── the window ────────────────────────────────────────────────────────────
 
 test("a snapshot that arrives late cannot overwrite a newer one", () => {
   const api = loadWindow();

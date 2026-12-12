@@ -1,19 +1,8 @@
 #!/usr/bin/env node
 /**
- * 错误码门禁：构造出来的码必须在表里。
- *
- * 负责：扫 src 里每一个错误码的构造点——`codedError(...)` 的参数（含三元两个分支）
- * 和 `error.code = "..."` 赋值——每一个都必须是 `src/errors.js` 的 ERROR_CODES 里
- * 的一行。缺一行的后果是静默的：statusFor 落 500，messageFor 把英文原文抛给中文
- * 窗口，而调用方看不出少了什么。
- *
- * 不负责：表里有没有多余的行。`llm/*`、`gateway/*`、`session/*`、`workspace/*`
- * 这些拼写来自 DSH 与 LLM 层，插件只负责翻译，仓库里不会出现它们的构造点，
- * 所以反向检查必然整片误报。
- *
- * 用法：
- *   node scripts/check-errors.mjs          人读输出，有问题退 1
- *   node scripts/check-errors.mjs --json   机器可读
+ * The error-code gate: a constructed code must exist in the table. It scans every `codedError(...)` argument in src
+ * (both ternary arms) and every `error.code = "..."` assignment; a missing row is silent — statusFor falls to 500 and
+ * messageFor throws English at a Chinese window. The reverse is not checked: `llm/*` spellings come from DSH itself.
  */
 
 import { readFileSync, readdirSync } from "node:fs";
@@ -24,21 +13,21 @@ import { ERROR_CODES } from "../src/errors.js";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const asJson = process.argv.includes("--json");
 
-/** 注释按长度替换成空格：行号保持原位，注释里的 `codedError("x")` 不算构造点。 */
+/** Comments become spaces of the same length, so line numbers stay put and a `codedError("x")` inside one is no site. */
 function maskComments(text) {
   return text
     .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, " "))
     .replace(/(^|[^:])\/\/[^\n]*/g, (line, lead) => lead + " ".repeat(line.length - lead.length));
 }
 
-/** 一个字面量是不是错误码的形状：小写 ASCII，允许 / - . 分段，或恰好是表里的一行。 */
+/** Is a literal shaped like an error code: lower-case ASCII, `/` `-` `.` segments, or exactly a row of the table. */
 function isCode(value) {
   if (value.length === 0 || value.length > 64) return false;
   if (/^[a-z][a-z0-9]*(?:[/.-][A-Za-z0-9_-]+)+$/.test(value)) return true;
   return Object.hasOwn(ERROR_CODES, value);
 }
 
-/** 从 `codedError(` 起取到配对的右括号，跨行、跳过字符串。 */
+/** From `codedError(` to its matching close paren, spanning lines and skipping strings. */
 function callSpan(text, start) {
   let depth = 1;
   let index = start;
@@ -111,7 +100,7 @@ for (const file of files) {
   }
 }
 
-// 扫描本身要是匹配不到东西，门禁就变成了绿灯装饰。
+// If the scan itself matches nothing, the gate is only a green light with nothing behind it.
 if (produced.size < 40) problems.push("the scan found only " + produced.size + " constructed codes; it is probably not reading src/");
 
 if (asJson) {

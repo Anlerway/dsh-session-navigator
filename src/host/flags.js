@@ -1,40 +1,15 @@
 /**
- * dsh-session-navigator — 收藏 / 待办 migrate into shortcuts.
- *
- * 收藏 and 待办 are *shortcut containers*: putting a session in 收藏 creates a
- * `s-…` node that points at it, and removing it deletes that node — the session
- * file is never touched. Membership is therefore derived from `tree.v1.json`
- * (see src/sources/reader.js). An older document may still carry the two boolean
- * flags (`favorite`, `todo`) in `annotations.v1.json`, and nothing but this
- * migration reads them.
- *
- * This module is the one-way door from a flag to a shortcut: on start, every
- * session a flag marks is given the shortcut it would have had, and the flag is
- * cleared.
- *
- * Best effort, idempotent, and safe to interrupt: the shortcut write is first,
- * and the annotation cleanup only clears flags whose shortcut exists.
+ * Favorites / To-do are shortcut containers (tree-derived, src/sources/reader.js); only
+ * the legacy `favorite` / `todo` booleans in `annotations.v1.json` are read here,
+ * migrated one way on start: shortcut first, then the flag is cleared.
  */
 
 import { FIXED_NODES } from "../constants.js";
 import { normalizeAnnotation } from "../domain/annotations.js";
 import { SHORTCUT_NODE_PREFIX } from "../domain/shortcuts.js";
 
-/**
- * Give one session a shortcut in a container, unless it already has one.
- *
- * Not `createShortcut`: that function validates against a built tree (parent
- * must resolve, the target must exist), and the migration must not fail on a
- * stale flag whose session has since been deleted. A stale flag is dropped by
- * the tree projection itself, which already discards a session shortcut whose
- * target is gone.
- *
- * @param {{ shortcuts?: Record<string, any> }} draft tree sidecar draft
- * @param {string} container container node id (f-favorites / f-todos)
- * @param {string} targetId session id
- * @param {() => string} newId id factory
- * @returns {{ id: string, created: boolean }} the shortcut, and whether this
- *   call wrote it
+/** Give one session a shortcut in `container` unless it already has one; not `createShortcut`, which validates against a built tree and would fail on a stale flag.
+ * @param {{ shortcuts?: Record<string, any> }} draft @param {string} container @param {string} targetId @param {() => string} newId @returns {{ id: string, created: boolean }}
  */
 function ensureShortcut(draft, container, targetId, newId) {
   const shortcuts = draft.shortcuts ?? (draft.shortcuts = {});
@@ -42,8 +17,7 @@ function ensureShortcut(draft, container, targetId, newId) {
     if (!entry || entry.kind !== "session" || entry.targetId !== targetId) continue;
     if ((entry.parent ?? FIXED_NODES.favorites) === container) return { id, created: false };
   }
-  // Append: the migrated rows keep the order the flags were read in, after any
-  // shortcut the user made by hand.
+  // Append: migrated rows keep flag order, after any hand-made shortcut.
   const siblings = Object.values(shortcuts).filter((entry) => (entry?.parent ?? FIXED_NODES.root) === container);
   const id = SHORTCUT_NODE_PREFIX + newId();
   shortcuts[id] = {
@@ -59,13 +33,12 @@ function ensureShortcut(draft, container, targetId, newId) {
 }
 
 /**
- * Move every 收藏 / 待办 flag into a shortcut, then clear the flag.
+ * Move every Favorites / To-do flag into a shortcut, then clear the flag.
  *
  * @param {any} api
  * @param {() => string} newId id factory (the same one folders and shortcuts use)
  * @returns {Promise<{ moved: number, created: number }>} sessions migrated,
- *   shortcuts created (a session in both containers counts once as a session
- *   and twice as a shortcut)
+ *   shortcuts created; a session in both containers counts once and twice.
  */
 export async function migrateFlagsToShortcuts(api, newId) {
   const annotations = await api.documents.annotations.read();
@@ -88,10 +61,8 @@ export async function migrateFlagsToShortcuts(api, newId) {
   });
 
   await api.documents.annotations.mutate((draft) => {
-    // The two flags exist only in this old document, so clearing them is a
-    // delete, not a patch: `patchAnnotation` no longer carries them, and a
-    // rewritten `false` would read as "explicitly not favorited" forever. A
-    // session that was only favorited leaves the sidecar entirely.
+    // Clearing is a delete, not a patch: a rewritten `false` would read as
+    // "explicitly not favorited" forever, and `patchAnnotation` no longer carries the flags.
     for (const item of flagged) {
       const entry = draft.sessions?.[item.id];
       if (!entry) continue;

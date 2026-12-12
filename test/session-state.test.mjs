@@ -1,11 +1,7 @@
 /**
- * Tests for the one-session state DSH's own surfaces read.
- *
- *   node --test test/session-state.test.mjs
- *
- * The interesting part is not the three booleans but where each comes from and
- * what "trashed" means: two layers can each say it, and only one of them holds
- * the payload.
+ * Tests for the one-session state DSH's own surfaces read: the three booleans matter less
+ * than where each comes from, and "trashed" is the interesting one — two layers can each
+ * say it, and only one of them holds the payload.
  */
 
 import test from "node:test";
@@ -73,8 +69,8 @@ test("archived is what the reader says about the session", () => {
 });
 
 test("either layer can say trashed, and neither one alone can be ignored", () => {
-  // The bin holds the payload: a session whose reader row is already gone still
-  // reads as trashed while a restore settles.
+  // The bin holds the payload: a session whose reader row is already gone still reads
+  // as trashed while a restore settles.
   const inBin = { shortcuts: shortcuts({}), trash: trash({ "session-1": { path: "x" } }), sessions: [] };
   assert.equal(sessionStateOf(inBin, "session-1").trashed, true);
   // And the reader can report it before the bin document is written.
@@ -100,9 +96,8 @@ test("an unknown session answers all-false rather than throwing", () => {
 });
 
 test("running travels with the state the delete confirmation reads", () => {
-  // The header strip and the row menu warn "this will be interrupted" only when
-  // the host says the session is live, and that answer has to come from the
-  // same route as the rest of the state.
+  // The header strip and the row menu warn "this will be interrupted" only when the host
+  // says so, and that answer has to come from the same route as the rest of the state.
   const documents = { shortcuts: shortcuts({}), trash: trash({}), sessions: [{ id: "session-1", running: true }] };
   assert.equal(sessionStateOf(documents, "session-1").running, true);
   const loose = { ...documents, sessions: [{ id: "session-1", running: "yes" }] };
@@ -110,8 +105,8 @@ test("running travels with the state the delete confirmation reads", () => {
 });
 
 test("subagent is the reader's own flag, and a fork is not one", () => {
-  // The header menu hides 收藏/待办/归档/删除 behind this one bit, so it has to
-  // come from the reader (which knows origin/delegationDepth), never from
+  // The header menu hides favorite / todo / archive / delete behind this one bit, so it
+  // has to come from the reader (which knows origin/delegationDepth), never from
   // `parentSession` — a fork also carries a parent and is a session of its own.
   const documents = {
     shortcuts: shortcuts({}),

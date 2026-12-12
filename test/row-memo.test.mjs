@@ -1,18 +1,7 @@
 /**
- * The list rows are memoised, so the comparator is the contract.
- *
- * A row is ~29 elements and the panel rerenders on every committed keystroke,
- * every checkbox, every menu and every tab switch; `test/render-smoke.mjs` can
- * never catch a stale row because it renders each component once. The risk is
- * one-sided and silent: a comparator that answers "same" when something moved
- * leaves the old name, the old selection or the old drag badge on screen, and
- * nothing throws. Answering "different" too often only costs a repaint.
- *
- * These tests pin both directions for every dimension the row actually draws.
- * The list hands rows fresh objects on each render (a drag set from
- * `splitDragIds`, a rename object from the editor state, callback wrappers that
- * close over the session id), so "same facts, new objects" must compare equal —
- * otherwise the memo never hits and the whole exercise is dead weight.
+ * The rows are memoised, so the comparator is the contract, and it is one-sided:
+ * "same" when something moved leaves a stale name on screen, "different" only
+ * costs a repaint. Fresh objects over the same facts must compare equal.
  */
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -64,8 +53,7 @@ const requireShim = (name) => {
   if (name === "react") return React;
   throw new Error("unexpected require: " + name);
 };
-// Same trick as render-smoke: the export line is appended to a copy, so the
-// production module keeps its private surface.
+// Same trick as render-smoke: the export line is appended to a copy, so the production module keeps its private surface.
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8").replace(
   "    exports.apply = apply;",
   "    exports.__test = { sameRowProps };\n    exports.apply = apply;",
@@ -83,10 +71,7 @@ const session = (extra = {}) => ({ id: "s-1", title: "整理报表", status: "id
 /** The one object the list holds for this session; a reload replaces it. */
 const S = session();
 
-/**
- * One row's props, built the way `rowsOf` builds them: the function props are
- * new every render, and so are the objects around the facts.
- */
+/** One row's props, built the way `rowsOf` builds them: function props are new every render, and so are the objects around the facts. */
 const props = (extra = {}) => {
   return {
     session: S,

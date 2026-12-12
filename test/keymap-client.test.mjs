@@ -1,10 +1,7 @@
 /**
- * The bundle carries its own copy of the keymap — one factory, no imports — so
- * the copy is compared against the domain module case by case.
- *
- * A drift here is the failure this test exists for: the settings page would
- * record a chord the panel reads differently, and the shortcut would look bound
- * while doing nothing.
+ * The bundle carries its own copy of the keymap (one factory, no imports), so it
+ * is compared against the domain module case by case: a drift would make the
+ * settings page record a chord the panel reads differently, bound but dead.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -133,8 +130,8 @@ test("the panel's dispatcher claims only the commands it was given", () => {
 
 test("the recorder answers unbind, ignore, or a chord", () => {
   const api = twin();
-  // Escape is 关闭面板 by default and has to stay recordable: leaving the
-  // recorder is the 取消 button's job, never a keystroke's.
+  // Escape is the close-panel command by default and has to stay recordable:
+  // leaving the recorder is the cancel button's job, never a keystroke's.
   assert.deepEqual(api.keymapRecord({ key: "Escape" }, false), { chord: "Escape" });
   assert.deepEqual(api.keymapRecord({ key: "Escape", shiftKey: true }, false), { chord: "shift+Escape" });
   assert.deepEqual(api.keymapRecord({ key: "Delete" }, false), { chord: null });

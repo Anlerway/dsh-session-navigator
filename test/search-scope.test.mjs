@@ -1,12 +1,7 @@
 /**
- * 搜索范围 — which fields the search box reads, and the dialog that chooses them.
- *
- * 会话名 / 标签 / 备注 are answered from the rows the panel already holds; 会话内容
- * is answered by the host index and arrives as hits. These cases pin the split:
- * a field that is off must not match even when the row carries the text, and a
- * 会话内容 hit must not match while that field is off.
- *
- *   node --test test/
+ * Search scope — which fields the search box reads, and the dialog that chooses them. Name, tag
+ * and note come from the rows the panel already holds; content comes from the host index as
+ * hits, so a field that is off must not match even when the row carries the text.
  */
 
 import test from "node:test";
@@ -46,11 +41,7 @@ const { test: api } = loadClientBundle({
   react,
 });
 
-/**
- * Render a function component the way React would: the dialog hands its frame
- * to SeModal (which picks DSH's Modal or the local layer), so the assertions
- * have to look through that wrapper to reach the buttons it draws.
- */
+/** Render a function component the way React would: the dialog hands its frame to SeModal (DSH's Modal or the local layer), so assertions look through that wrapper to reach the buttons. */
 const renderComponent = (node) => node.type({ ...node.props, children: node.children });
 
 /** Every element in a rendered tree, depth first. */
@@ -97,8 +88,8 @@ const session = (extra = {}) => ({
 const scopes = (extra = {}) => ({ ...api.DEFAULT_SEARCH_SCOPES, ...extra });
 
 test("the default range is the three fields the box always read", () => {
-  // 位置 defaults to 所有位置: the fields are what the box reads, and the
-  // default must not quietly turn "where I stand" into part of the question.
+  // Location defaults to All locations: the fields are what the box reads, and the default
+  // must not quietly turn "where I stand" into part of the question.
   assert.deepEqual(api.DEFAULT_SEARCH_SCOPES, {
     place: "all",
     name: true,
@@ -111,7 +102,7 @@ test("the default range is the three fields the box always read", () => {
   assert.equal(api.normalizeSearchScopes({}).place, "all");
   assert.deepEqual(api.normalizeSearchScopes(undefined), api.DEFAULT_SEARCH_SCOPES);
   assert.deepEqual(api.normalizeSearchScopes(null), api.DEFAULT_SEARCH_SCOPES);
-  // 会话内容 is the expensive one: only an explicit true turns it on.
+  // Content is the expensive field: only an explicit true turns it on.
   assert.equal(api.normalizeSearchScopes({ content: "yes" }).content, false);
   assert.equal(api.normalizeSearchScopes({}).content, false);
   assert.equal(api.normalizeSearchScopes({ content: true }).content, true);
@@ -223,9 +214,10 @@ const library = [{ id: "s1" }, { id: "s2" }];
 const base = (needle, scope) => searchBaseSessions({ needle, scope, trashScope: "trash", own: ownRows, library });
 
 test("a search answers with the whole library, wherever you stand", () => {
-  // 站在文件夹里、搜到三条分支以外的会话：结果视图缩小到子树等于回答"这里没有"。
+  // Standing in a folder and finding a session three branches away: shrinking the result view
+  // to the subtree would answer "not here".
   assert.equal(base("登录", "d-proj"), library);
-  // 收藏 是浏览的地方，不是搜索的边界。
+  // Favorites is a place to browse, not a search boundary.
   assert.equal(base("登录", "favorites"), library);
   assert.equal(base("登录", "todos"), library);
 });
@@ -239,13 +231,13 @@ test("回收站 keeps its own rows: 清空 has to stay aimable", () => {
 });
 
 test("搜索位置 当前目录 keeps the search where the user stands", () => {
-  // The same needle, the same library — only the question changes. 当前目录 is
-  // the narrowing the user asked for, so it outranks the 整库 default.
+  // The same needle, the same library — only the question changes. Current folder is the
+  // narrowing the user asked for, so it outranks the whole-library default.
   const here = (needle, scope) =>
     searchBaseSessions({ needle, place: "here", scope, trashScope: "trash", own: ownRows, library });
   assert.equal(here("登录", "d-proj"), ownRows);
   assert.equal(here("登录", "favorites"), ownRows);
-  // 所有位置 is the default and behaves exactly as before this existed.
+  // All locations is the default and behaves exactly as before this existed.
   const all = (needle, scope) =>
     searchBaseSessions({ needle, place: "all", scope, trashScope: "trash", own: ownRows, library });
   assert.equal(all("登录", "d-proj"), library);
@@ -291,8 +283,8 @@ test("搜索索引设置 is one click from the dialog, and only when it is wired
 
 test("the panel hands the range to the list and mounts the dialog", () => {
   // The wiring is the part no unit case covers: every piece above can be right
-  // while the panel forgets to pass it down, and then 会话内容 silently does
-  // nothing. Read the two mounts and check the props are there.
+  // while the panel forgets to pass it down, and then content search silently does nothing.
+  // Read the two mounts and check the props are there.
   const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8");
   const mountAt = source.indexOf("h(ListPane, {");
   assert.ok(mountAt > 0, "the panel still mounts the list");

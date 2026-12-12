@@ -1,24 +1,7 @@
 /**
- * dsh-session-navigator — session artifact paths, read and encode.
- *
- * A session log lives at
- *
- *   <dshHome>/sessions/<projectKey(cwd)>/<encodeSegment(id)>/session.v<gen>.jsonl.zstd
- *
- * and both path segments are encoded by the persistence backend
- * (`@deepseek-ai/dsh-session-persistence-jsonl`), not by anything the plugin
- * may guess. This module reproduces the two encoders exactly — the same rules
- * are already documented in `sources/heads.js` as "path names are opaque" —
- * because a *write* path cannot be discovered by walking: a move has to name
- * the destination before it exists.
- *
- * The encoders are pinned by test/artifact.test.mjs against the real directory
- * names observed on this machine (see 交接文档.md §5.4).
- *
- * Log shape: the file is a concatenation of independent zstd frames, one per
- * appended batch. Frame #1 starts with the JSON header line. Rewriting a move
- * therefore means "decode every frame, replace the header line, re-encode";
- * the event bytes are preserved verbatim, so the conversation cannot drift.
+ * Session log path: `<dshHome>/sessions/<projectKey(cwd)>/<encodeSegment(id)>/session.v<gen>.jsonl.zstd`; both segments
+ * come from the persistence backend's encoders, replicated from `@deepseek-ai/dsh-session-persistence-jsonl` since no walk
+ * reveals a write path. Editing the JSON header frame means decode, swap, re-encode — event bytes stay as they were.
  */
 
 import { randomBytes } from "node:crypto";
@@ -29,18 +12,16 @@ import { zstdCompressSync, zstdDecompressSync } from "node:zlib";
 import { codedError } from "../store/sidecar.js";
 import { scanZstdFrames } from "../dsh/zstd.js";
 
-/** Current session format generation this build knows how to write. */
+/** The session format generation this build writes. */
 export const SESSION_FORMAT_VERSION = 4;
 
-/** File name a session log uses in its own directory. */
+/** The session log's file name inside its own directory. */
 export const SESSION_LOG_FILE = `session.v${SESSION_FORMAT_VERSION}.jsonl.zstd`;
 
 /**
- * Encode one path segment the way DSH's persistence backend does.
- *
- * Safe code units (\`A-Za-z0-9._-\`, but not \`~\`) stay literal; everything else
- * becomes \`~XXXX\` (four uppercase hex digits of the UTF-16 code unit). \`.\` and
- * \`..\` are escaped so a session id can never traverse.
+ * Encode a path segment the way the DSH persistence backend does: `A-Za-z0-9._-` (not `~`) verbatim, everything else as
+ * `~XXXX` (four upper-case hex digits per UTF-16 code unit); `.` and `..` are escaped too, so a session id cannot traverse.
+ * Throws `bad-request` for an empty segment.
  *
  * @param {string} raw
  * @returns {string}
@@ -61,11 +42,9 @@ export function encodeSegment(raw) {
 }
 
 /**
- * Encode a project cwd into its readable directory key.
- *
- * Separators and the drive colon collapse to a single `-`; unsafe code units
- * use the same escape as {@link encodeSegment}. The key is bounded to 251 code
- * units, which is what keeps a deep cwd inside a filesystem component limit.
+ * Encode a project cwd into a readable directory key: separators and the drive colon collapse into one `-` and unsafe code
+ * units use {@link encodeSegment}'s escapes, with the result capped at 251 units so even a deep cwd fits one filesystem
+ * component. Throws `bad-request` for an empty path.
  *
  * @param {string} cwd
  * @returns {string}
@@ -93,17 +72,14 @@ export function projectKey(cwd) {
 }
 
 /**
- * Read one session artifact as logical JSONL text.
- *
- * Every complete frame is decoded and concatenated. A torn trailing frame is
- * refused instead of silently dropped: appending a truncated log to a complete
- * one is how a conversation loses its last turn.
+ * Read a session artifact and return the logical JSONL text: whole frames are decoded and concatenated, and a truncated
+ * trailing frame is refused rather than silently dropped (appending a truncated log to a whole one is exactly how a
+ * conversation loses its last turn). Throws `session-corrupt`.
  *
  * @param {string} filePath
- * @param {{ tolerateTail?: boolean }} [options] `tolerateTail` drops a frame or
- *   line that is still being written instead of refusing the whole file. Only
- *   the readers that must not rewrite the file (export) may ask for it: a
- *   rewrite has to keep every byte it cannot account for.
+ * @param {{ tolerateTail?: boolean }} [options] `tolerateTail` drops the frame or line still being written instead of
+ *   refusing the whole file; only a reader that may not rewrite the file (export) may ask for it, since a rewrite must
+ *   keep every byte it cannot explain.
  * @returns {Promise<{ header: any, events: any[], text: string, fileName: string, compressed: boolean }>}
  */
 export async function readArtifact(filePath, options = {}) {
@@ -124,9 +100,8 @@ export async function readArtifact(filePath, options = {}) {
         `${filePath} ends with a truncated zstd frame (${scan.tornReason ?? "unknown"}); refusing to rewrite it`,
       );
     }
-    // With `tolerateTail` the incomplete frame is simply not read: it is the
-    // frame the agent is still appending to, and exporting the complete ones
-    // before it is what the user asked for.
+    // Under tolerateTail a truncated frame is not read: it is the frame the agent is still appending, and the whole frames
+    // before it are what the export wants.
     const parts = [];
     for (const frame of scan.frames) {
       parts.push(zstdDecompressSync(bytes.subarray(frame.start, frame.end)));
@@ -136,8 +111,7 @@ export async function readArtifact(filePath, options = {}) {
 
   if (!text.endsWith("\n")) {
     if (!tolerateTail) throw codedError("session-corrupt", `${filePath} does not end with a complete JSONL line`);
-    // Drop the line that is still being written, so the last complete one is
-    // the last one exported.
+    // Drop the line still being written; the last complete line is the last one exported.
     const lastBreak = text.lastIndexOf("\n");
     text = lastBreak === -1 ? "" : text.slice(0, lastBreak + 1);
   }
@@ -163,11 +137,8 @@ export async function readArtifact(filePath, options = {}) {
 }
 
 /**
- * Serialize a header + event bodies back into the artifact's physical layout.
- *
- * The header gets its own frame so the L2 reader (which decodes exactly one
- * frame) keeps working; the events are one frame of their own. A plain-text
- * artifact stays plain text.
+ * Physical layout of header and event body written back to an artifact: the header gets a frame of its own (an L2 reader
+ * decodes one frame), the events another; a plain-text artifact stays plain text.
  *
  * @param {any} header
  * @param {string} rest text after the header line, including the final newline
@@ -183,8 +154,7 @@ export function encodeArtifact(header, rest, compressed) {
 }
 
 /**
- * A temp path next to a final target. Same directory, so the publish rename is
- * a single filesystem operation and never crosses a volume.
+ * A temporary path beside the final target: same directory, so publishing is one rename and never crosses a volume.
  *
  * @param {string} finalPath
  * @returns {string}
@@ -194,13 +164,10 @@ export function tempPathFor(finalPath) {
 }
 
 /**
- * The inherited-event cut a seeded session was created with, derived from its
- * own log: the last `session/end-seed` marker with `data.inherited === true`.
- *
- * DSH stores this cut in persistence state, not in the header, so a plugin
- * refolding the projection cache has to recover it from the events. Returning
- * `null` means "cannot prove it", and the caller must skip the refold rather
- * than guess — a wrong cut poisons the cache.
+ * Seed the inheritance cut a new session was created with, derived from its own log: the last `session/end-seed` whose
+ * `data.inherited === true`. DSH keeps the cut in persisted state rather than the header, so re-folding the projection
+ * cache can only recover it from events; `null` means "not provable", and the caller must skip the re-fold rather than
+ * guess — a wrong cut poisons the cache.
  *
  * @param {any[]} events
  * @returns {number | null}
@@ -215,30 +182,16 @@ export function inheritedCutOf(events) {
   return null;
 }
 
-/**
- * The event DSH writes when a model delivery has been accepted.
- *
- * Its `data.sessionId` names the session the marker belongs to, and the v4
- * reader checks it: a marker of the *current* generation that names another
- * session makes the log corrupt ("current-generation delivery marker names the
- * wrong Session") and the session refuses to open.
- */
+/** The event DSH writes when a model delivery is accepted; `data.sessionId` names the owner and a v4 reader verifies
+  * it, so a current-generation marker pointing at another session means the log is corrupt. */
 const DELIVERY_MARKER = "session-log-deepseek/delivery-accepted";
 
 /**
- * Point this generation's delivery markers at `sessionId`.
- *
- * A duplicate keeps its source's events byte for byte, which leaves every marker
- * naming the source — so the copy is a session whose own log says it belongs to
- * somebody else, and DSH rejects it. The new id is therefore the one thing a
- * copy must rewrite inside the event stream, but only for the markers that
- * belong to the copy's own generation: markers below `cut` were inherited from
- * a parent and must keep naming it, which is exactly the shape DSH exempts from
- * the same check.
- *
- * Anything unexpected — a torn line, another event type, a marker that already
- * names the target — is passed through untouched, so a log this function cannot
- * read is still the log it was handed.
+ * Point this generation's delivery markers at `sessionId`. A copy reuses the source's events byte for byte, so the markers
+ * all point at the source and DSH refuses it; the new id is therefore the only thing a copy must rewrite, and only in its
+ * own generation — everything below `cut` is inherited from the parent and has to keep pointing at it, which is exactly
+ * the shape DSH exempts. Anything unrecognized (a ragged line, another event, a marker already pointing at the target) is
+ * passed through unchanged.
  *
  * @param {string} rest the text after the header line, including its final newline
  * @param {string} sessionId the id the copy is written under
@@ -268,8 +221,8 @@ export function retargetDeliveryMarkers(rest, sessionId, cut = 0) {
 }
 
 /**
- * Whether an event list is a contiguous logical log starting at seq 0. A log
- * with packed physical rows or a gap cannot be handed to the projection refold.
+ * Whether the event table is a contiguous logical log starting at seq 0. A compaction line or a gap means it cannot be
+ * handed to a projection re-fold.
  *
  * @param {any[]} events
  * @returns {boolean}

@@ -1,125 +1,76 @@
 /**
- * dsh-session-navigator — the picture under the panel in the detached window.
- *
- * Two sources, in this order. A picture the user uploaded through 设置 ›
- * 独立窗口美化 wins; otherwise the window mirrors the wallpaper DSH itself is
- * showing, painted by `dsh-plugin-wallpaper-engine`; and 跟随壁纸插件 off, or
- * 美化 off, means no picture at all.
- *
- * The plugin paints into its own document (a div under `document.body`, not a
- * window and not a `background-image`), and this window is a different document,
- * so the picture has to be asked for again over same-origin HTTP:
- *
- *   GET /session-navigator/api/settings        → { ok, result: { settings: { wallpaper } } }
- *   GET /session-navigator/api/wallpaper       → { ok, result: { file } | { result: { file: null } } }
- *   GET /session-navigator/api/wallpaper/media → the uploaded bytes
- *   GET /wallpaper-engine/settings             → { settings: { id, objectFit, … } }
- *   GET /wallpaper-engine/inventory            → { wallpapers: [ { id, type, … } ] }
- *
- * Two facts about the plugin's routes decide the shape of the mirror. The media
- * token is a base64url of the absolute file path, held in the host's memory, so
- * it only exists after something asked for the inventory — hence the inventory
- * fetch before every media URL, never a URL built here. And nothing is pushed
- * when the wallpaper changes: the plugin has no event bus, so the window polls
- * the one small settings object and re-renders only when the id it names
- * changes. This plugin's own routes follow the same rule, so the poll reads both
- * documents; a settings write from 设置 lands within a few seconds.
- *
- * What this deliberately is not: the plugin's glass or its parallax offsets.
- * Those live in the other document's custom properties and in its render loop;
- * a copy that guessed at them would drift. A video is different: the decoder is
- * allowed to run at its own rate, but this window only paints it into a canvas
- * at VIDEO_FPS, so a 60 or 120 fps clip does not make the whole window repaint
- * at that rate. A picture at the same crop is what "the window shows my
- * wallpaper" means.
+ * The image layer under the panel in a detached window: the picture the user uploaded in "Settings › detached window"
+ * wins, else a mirror of the wallpaper DSH shows (drawn by `dsh-plugin-wallpaper-engine`), else none at all. It lives
+ * in another document, so it comes over same-origin HTTP; glass and parallax are not mirrored — a copy would drift.
  */
 (function () {
   "use strict";
 
-  /** This plugin's own API, the same prefix the panel uses. */
+  /** This plugin's own API prefix, the one the panel uses too. */
   const API = "/session-navigator/api";
 
-  /** 设置文档 — holds 美化 enabled / blur / frost / dim / sync / which custom file. */
+  /** The settings document: enabled switch, blur, frost, dim, whether to follow, and which custom image. */
   const OWN_SETTINGS_URL = API + "/settings";
 
-  /**
-   * The uploaded file's name, size and stamp.
-   *
-   * Only read when a custom file is named: its cache-buster has to change when
-   * the bytes change, and a rename or a replacement of the same name is exactly
-   * the case a URL alone cannot see.
-   */
+  /** The uploaded file's name, size and timestamp. Read only when a custom image is set: the cache-busting key has to
+   * change with the bytes, and a same-name replacement is exactly what the URL cannot show. */
   const OWN_WALLPAPER_URL = API + "/wallpaper";
 
-  /** The uploaded bytes themselves, streamed by the host (Range supported). */
+  /** The uploaded bytes themselves, streamed by the host (Range requests supported). */
   const OWN_MEDIA_URL = API + "/wallpaper/media";
 
-  /**
-   * The plugin's two read-only routes.
-   *
-   * The whole settings document, not one namespace: the plugin splits it into
-   * `core` (the chosen id, objectFit, flip) and `appearance` (brightness,
-   * contrast, blur, wallpaper opacity), and the window needs both. Asking for
-   * the merged document is one request instead of two, and it is the same
-   * snapshot the plugin's own page reads.
-   */
+  /** The wallpaper plugin's two read-only routes. The whole settings document rather than one namespace: the plugin
+   * splits it into `core` (selected id, objectFit, flip) and `appearance` (brightness, contrast, blur, opacity), the
+   * window needs both halves, and one request reads the same snapshot the plugin's own page reads. */
   const SETTINGS_URL = "/wallpaper-engine/settings";
   const INVENTORY_URL = "/wallpaper-engine/inventory";
 
-  /** How often the chosen wallpaper is re-read. One small JSON, not a stream. */
+  /** How often the selected wallpaper is re-read: a small JSON, not a stream. */
   const POLL_MS = 4000;
 
-  /**
-   * The frame budget for a video wallpaper.
-   *
-   * A wallpaper is motion, not a game: 30 fps is enough to read as video, and
-   * drawing into a canvas at that rate keeps a 60 or 120 fps clip from asking
-   * the window to composite every frame the decoder produces.
-   */
+  /** The frame budget for video wallpapers: a wallpaper is motion, not a game, so 30 fps already reads as video, and
+   * drawing at that rate spares a 60/120 fps clip from demanding every decoder frame through a whole-window composite. */
   const VIDEO_FPS = 30;
   const VIDEO_FRAME_MS = 1000 / VIDEO_FPS;
 
-  /** The highest device pixel ratio worth copying; beyond 2× the extra pixels are invisible. */
+  /** The highest DPR worth copying: past 2× the extra pixels are invisible. */
   const VIDEO_DPR_MAX = 2;
 
-  /** The inventory is a full directory scan; it is reused for this long. */
+  /** The manifest is a whole-directory scan, so it is reused for this long. */
   const INVENTORY_TTL_MS = 30000;
 
   const LAYER_ID = "se-wallpaper";
 
-  /** 模糊度, 磨砂度 and 壁纸暗度 are percentages; see settings.js MAX_WALLPAPER_PERCENT. */
+  /** Blur, frost and dim are percentages; see MAX_WALLPAPER_PERCENT in settings.js. */
   const MAX_PERCENT = 100;
 
-  /**
-   * The picture's own blur is still pixels, so the percentage is read as a share
-   * of the widest radius the setting page's slider can reach.
-   */
+  /** The image's own blur stays in pixels: the percentage maps onto the largest radius the settings slider reaches. */
   const MAX_RADIUS = 40;
 
-  /** Read by window.css: html[data-se-wallpaper] .se-shell takes its alpha from it. */
+  /** window.css reads it: the alpha of html[data-se-wallpaper] .se-shell comes from here. */
   const GLASS_PROPERTY = "--se-wallpaper-alpha";
 
-  /** Read by window.css: the black veil painted over the picture. */
+  /** window.css reads it: the black veil over the image. */
   const DIM_PROPERTY = "--se-wallpaper-dim";
 
-  /** `?wallpaper=0` on the window URL turns the mirror off, for a plain window. */
+  /** `?wallpaper=0` on the window URL turns the mirror off and leaves a plain window. */
   const disabled = new URLSearchParams(location.search).get("wallpaper") === "0";
 
-  /** The container the picture is drawn into: first child, behind the panel. */
+  /** The image is painted into this container: the first child, behind the panel. */
   const layer = document.createElement("div");
   layer.id = LAYER_ID;
   layer.setAttribute("aria-hidden", "true");
 
-  /** Which wallpaper the layer currently shows, so a poll can skip the DOM. */
+  /** The wallpaper key currently shown here, so the poll can skip the DOM. */
   let shown = "";
 
-  /** Cached inventory: { at, byId }. */
+  /** The cached manifest: { at, byId }. */
   let inventory = { at: 0, byId: null };
 
-  /** The last look, recomputed from settings so a re-render keeps crop and filters. */
+  /** The last look, computed from the settings, so a repaint keeps its crop and filters. */
   let appearance = null;
 
-  /** Stops the last video's frame pump and releases its decoder. */
+  /** Stop the previous video's frame pump and release its decoder. */
   let stopFrames = null;
 
   function stopVideoFrames() {
@@ -143,30 +94,16 @@
     return response.json();
   }
 
-  /**
-   * This plugin's own routes, unwrapped.
-   *
-   * The Host answers every one of its routes inside `{ ok, result }`; the
-   * wallpaper plugin next door answers bare objects. Reading `settings` off the
-   * envelope is how "美化 off" turned into "keep mirroring": the field was one
-   * level down, so every switch read as unset and the window fell through to the
-   * plugin's own picture. Unwrap first, then read.
-   *
-   * @param {string} url
-   * @returns {Promise<any>}
-   */
+  /** Unwrap the envelope: host routes answer inside `{ ok, result }`, the neighbouring wallpaper plugin with a bare
+   * object — skip that and every switch reads as unset, so "beautify off" becomes "keep mirroring".
+   * @param {string} url @returns {Promise<any>} */
   async function readResult(url) {
     const data = await readJson(url);
     return data && data.ok === true && data.result && typeof data.result === "object" ? data.result : data;
   }
 
-  /**
-   * The plugin's wallpaper entries, keyed by id.
-   *
-   * A failed read answers nothing rather than a stale map: a wallpaper that
-   * cannot be resolved is a layer that should not be drawn, and keeping the
-   * previous picture under a new id would look like a bug of ours.
-   */
+  /** The plugin's wallpaper entries, indexed by id. An unreadable answer yields an empty one: a wallpaper that will not
+   * parse should not be drawn, and hanging the previous image under a new id looks like our bug. */
   async function entries() {
     const now = Date.now();
     if (inventory.byId && now - inventory.at < INVENTORY_TTL_MS) return inventory.byId;
@@ -185,18 +122,9 @@
     return Math.min(MAX_PERCENT, Math.max(0, Math.round(n)));
   }
 
-  /**
-   * The look of the window, computed from three numbers the settings page shows.
-   *
-   * They are separate surfaces on purpose. 模糊度 is the picture's own softness
-   * (0–40 px), 磨砂度 is how much tint the panel keeps in front of it, and
-   * 壁纸暗度 is a black veil on the picture, for a wallpaper too bright to read
-   * over. Each is the percentage the slider displays: no curve in between, so the
-   * window and the number on screen cannot disagree.
-   *
-   * None of them is the wallpaper plugin's: a plugin value added on top would
-   * make the window disagree with the number the user just moved.
-   */
+  /** The window's look, from the three numbers the settings page shows, each exactly the percentage the slider shows
+   * with no curve in between (or the window disagrees with the number on screen): blur is the image's own softness
+   * (0–40px), frost the tint the panel leaves in front of it, dim the black veil over it. None of it from the plugin. */
   function lookOf(wallpaper) {
     return {
       blur: percent(wallpaper.blur, 0),
@@ -207,14 +135,8 @@
 
   const radiusFor = (look) => (look.blur / MAX_PERCENT) * MAX_RADIUS;
 
-  /**
-   * A filter list, or "none".
-   *
-   * blur(0px) is not a no-op to the compositor: it still gives the layer an
-   * offscreen filter pass that Chromium repeats whenever the canvas below it
-   * changes. The wallpaper engine avoids a permanent blur(0px) for the same
-   * reason, so a default look leaves the layer on the plain compositor path.
-   */
+  /** The filter list, or "none". `blur(0px)` is not a no-op to the compositor: it still adds one offscreen pass to this
+   * layer, re-run whenever the canvas below changes — the wallpaper engine avoids a permanent blur(0px) for that. */
   function filterOf(radius, brightness, contrast, saturate) {
     const parts = [];
     if (radius > 0) parts.push("blur(" + radius + "px)");
@@ -241,10 +163,8 @@
     };
   }
 
-  /**
-   * An uploaded picture has no plugin behind it, so it gets its own look: full
-   * strength, cover crop, and only the blur the user asked for.
-   */
+  /** No plugin stands behind an uploaded image, so it gets a look of its own: full strength, cover crop, only the blur
+   * the user asked for. */
   function ownStyleFor(look) {
     return {
       fit: "cover",
@@ -272,19 +192,9 @@
     }
   }
 
-  /**
-   * A video, drawn into a canvas at VIDEO_FPS, or a still.
-   *
-   * The video element stays in the layer as an invisible source: a detached
-   * element still decodes, but keeping it here makes that true on every engine
-   * and gives the canvas a frame to copy. The canvas is the element the window
-   * actually paints, so object-fit and flip apply to it exactly as they did to
-   * the video before.
-   *
-   * Scene and web wallpapers are shown as their still (frameUrl / preview) on
-   * purpose: a live Scene needs WebGL, and the window asks Electron to run
-   * without it. A still that always draws beats a canvas that cannot.
-   */
+  /** Video is painted into the canvas (VIDEO_FPS), anything else is a still. The video element stays in the layer as an
+   * invisible source: a detached element still decodes, and this keeps every engine alike while the canvas gets frames.
+   * Scene and web wallpapers deliberately show a still — a live Scene needs WebGL, which this window does not run with. */
   function videoFor(entry) {
     const video = document.createElement("video");
     video.className = "se-wallpaper-source";
@@ -302,8 +212,7 @@
     canvas.height = 9;
     const context = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
     if (!context) {
-      // A window without a 2D canvas can still show the clip; it just cannot
-      // cap it. The video is the media element in that fallback.
+      // A window without a 2D canvas can still show the clip, just unthrottled: then the media element is the video.
       stopFrames = () => {
         try {
           video.pause();
@@ -334,13 +243,9 @@
       return Number.isFinite(value) && value > 1 ? Math.min(value, VIDEO_DPR_MAX) : 1;
     };
 
-    /**
-     * The canvas bitmap is the window's pixels, never the clip's. A 4K clip on
-     * a 1080p window used to copy 8.3 million pixels thirty times a second;
-     * capping at the displayed size (and at 2× DPR) copies a quarter of that.
-     * When there is no layout yet (a hidden window, a test DOM), the native
-     * size is the only honest answer.
-     */
+    /** The canvas bitmap takes the window's pixels, not the clip's: a 4K clip in a 1080p window copied 8.3M pixels
+     * thirty times a second, and limiting it to the shown size (and 2× DPR) is a quarter of that. Before layout exists
+     * (a hidden window, a test DOM) the intrinsic size is the only honest answer. */
     function sizeCanvas() {
       const vw = Number(video.videoWidth) || 0;
       const vh = Number(video.videoHeight) || 0;
@@ -374,8 +279,7 @@
       sizeCanvas();
       const cw = canvas.width;
       const ch = canvas.height;
-      // object-fit is done here because the bitmap now has the window's
-      // aspect, not the clip's. CSS object-fit would have nothing left to crop.
+      // object-fit happens here: the bitmap already has the window's aspect ratio, so CSS object-fit has nothing to crop.
       const fit = appearance && appearance.fit === "contain" ? "contain" : "cover";
       const scale = fit === "contain" ? Math.min(cw / vw, ch / vh) : Math.max(cw / vw, ch / vh);
       const dw = vw * scale;
@@ -386,8 +290,7 @@
         if (typeof context.clearRect === "function") context.clearRect(0, 0, cw, ch);
         context.drawImage(video, 0, 0, vw, vh, dx, dy, dw, dh);
       } catch {
-        // The next frame may be decodable; one bad frame is not a reason to
-        // stop the pump.
+        // The next frame may still decode: one bad frame is no reason to stop the pump.
       }
     }
 
@@ -397,7 +300,7 @@
         try {
           video.cancelVideoFrameCallback(frameHandle);
         } catch {
-          /* a callback that already ran is not cancellable */
+          /* a callback that already ran cannot be cancelled */
         }
       } else if (frameKind === "raf" && typeof globalThis.cancelAnimationFrame === "function") {
         try {
@@ -412,19 +315,15 @@
       frameKind = "";
     }
 
-    /**
-     * One painted frame per video frame, capped at VIDEO_FPS. requestVideoFrame-
-     * Callback is the important half: a paused, hidden or finished clip produces
-     * no callbacks, so the window does no work at all. rAF and setInterval are
-     * only fallbacks for engines that lack it.
-     */
+    /** Draw once per video frame, capped at VIDEO_FPS. requestVideoFrameCallback is the crucial half: a paused, hidden or
+     * finished clip produces no callback and the window does nothing at all, so rAF and setInterval are only the fallback
+     * for engines that lack it. */
     function tick(now) {
       if (!running || stopped) return;
       const at = Number(now);
       const stamp = Number.isFinite(at) ? at : clock();
       if (frameKind === "timer" || lastPaintAt === 0 || stamp - lastPaintAt >= VIDEO_FRAME_MS - 1) {
-        // setInterval already *is* the budget; the other two schedulers tick at
-        // the display or decode rate and have to skip frames themselves.
+        // setInterval is its own budget; the other two schedulers tick at display or decode rate and drop frames themselves.
         lastPaintAt = stamp;
         paint();
       }
@@ -569,13 +468,8 @@
     applyAppearance();
   }
 
-  /**
-   * Paint the uploaded file.
-   *
-   * The cache-buster is the file's stamp plus its size, so replacing
-   * `wallpaper.png` with another picture reloads the layer while an untouched
-   * file keeps the one it already decoded.
-   */
+    /** Paint the uploaded image. The cache-busting key is the file's timestamp plus size: a same-name replacement reloads
+     * this layer, while an untouched file keeps the copy already decoded. */
   async function showOwn(look) {
     const data = await readResult(OWN_WALLPAPER_URL);
     const file = data && data.file ? data.file : null;
@@ -596,7 +490,7 @@
     applyAppearance();
   }
 
-  /** Paint whatever DSH's wallpaper plugin is showing. */
+  /** Paint whatever the DSH wallpaper plugin is showing. */
   async function showPlugin(look) {
     const data = await readJson(SETTINGS_URL);
     const settings = data && data.settings ? data.settings : data;
@@ -620,9 +514,8 @@
   }
 
   async function tick() {
-    // Not skipped while hidden: 美化 off is a decision this window has to carry
-    // out the moment it reads it, and a window that is behind the settings page
-    // is exactly when the user flips that switch.
+    // Hidden is no reason to skip either: "beautify off" has to land the moment the window reads it, and the window sits
+    // behind the settings page exactly while the user flips that switch.
     const payload = await readResult(OWN_SETTINGS_URL);
     const own = payload && payload.settings ? payload.settings : payload;
     const wallpaper = own && own.wallpaper ? own.wallpaper : {};
@@ -635,8 +528,7 @@
       await showOwn(look);
       return;
     }
-    // Off means the window has no picture, not "fall back to the plugin": the
-    // switch is the user saying they do not want one here.
+    // Off means this window has no image, not "fall back to the plugin's": the switch is the user saying no.
     if (wallpaper.sync === false) {
       clear();
       return;
@@ -648,8 +540,7 @@
     if (disabled) return;
     const run = () => {
       tick().catch(() => {
-        // A window that outlived the host has nothing to show, and a layer that
-        // is not there is the correct picture of that.
+        // A window that outlives the host has nothing to show, and no layer is the correct picture then.
         clear();
       });
     };

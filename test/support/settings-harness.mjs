@@ -1,11 +1,7 @@
 /**
- * The settings page's render harness: a stateful React stand-in, the
- * settings document the host would answer with, and renderSettings(), which
- * renders the page against that document and hands back the tree plus the
- * calls the page made.
- *
- * Kept out of the test file so the assertions read as a list of behaviours
- * instead of a list of behaviours behind 460 lines of scaffolding.
+ * The settings page's render harness: a stateful React stand-in, the settings
+ * document the host would answer with, and renderSettings(), which renders the
+ * page against that document and hands back the tree plus the calls it made.
  */
 import { loadClientBundle, recordingFetch } from "./client-bundle.mjs";
 
@@ -17,13 +13,9 @@ function sameDeps(previous, next) {
   return previous.every((value, index) => Object.is(value, next[index]) || (typeof value === "function" && typeof next[index] === "function"));
 }
 
-/**
- * A React stand-in with working state.
- *
- * Hook storage is keyed by the component's position in the rendered tree, not by
- * a global call counter: a child that mounts on a later pass (`ComponentGroup`,
- * which waits for the document) must not inherit its parent's hook slots.
- */
+/** A React stand-in with working state: hook storage is keyed by the component's
+ * position in the tree, not by a global call counter, so a child that mounts on a
+ * later pass cannot inherit its parent's slots. */
 export function makeReact() {
   const scopes = new Map();
   const effectDeps = new Map();
@@ -71,10 +63,9 @@ export function makeReact() {
     },
     useEffect: (effect, deps) => {
       const key = cells.scope + ":" + readIndex();
-      // Dependencies are compared the way React compares them, except that two
-      // functions always count as equal: this stand-in keeps a callback's first
-      // identity, so a `[load]` list would otherwise re-run on every paint. An
-      // omitted list means `[]`, which is what the page means by it.
+// Dependencies are compared the way React does, except that two functions always
+// count as equal: this stand-in keeps a callback's first identity, so a `[load]`
+// list would re-run on every paint. An omitted list means `[]`.
       const list = Array.isArray(deps) ? deps : [];
       const previous = effectDeps.get(key);
       if (previous && sameDeps(previous, list)) return;
@@ -167,34 +158,31 @@ export const byClass = (name) => (element) => {
 export function settingsDocument(mode, component, uiLang = "auto", wallpaper = null, entry = "sidebar", entryPhysics = true, entryStyle = "folder", gpu = true) {
   return {
     settings: {
-      // 独立窗口美化: the panel at its default density until a case says otherwise.
+// The detached-window wallpaper: the panel at its default density unless a case says otherwise.
       wallpaper: wallpaper ?? { enabled: true, blur: 0, frost: 60, dim: 10, sync: true, custom: "", customName: "" },
       shell: {
         open: { mode },
         modal: { sizing: "fixed", size: "md", percent: "p70", dim: 0, closeOnBackdrop: true },
         window: { gpu, alwaysOnTop: false, bounds: null },
         header: { style: "auto" },
-        // 入口位置: the sidebar footer, the shape an upgraded install keeps;
-        // 物理效果 ships on, because a ball that falls is the built-in feel;
-        // 悬浮球样式 defaults to the folder, the mark an upgrade already shows.
+// The entry location is the sidebar footer, the shape an upgraded install keeps;
+// the physics effect ships on, because a ball that falls is the built-in feel;
+// the ball style defaults to the folder, the mark an upgrade already shows.
         entry: { mode: entry, physics: entryPhysics, style: entryStyle },
       },
       list: { autoCollapse: false, showArchived: true },
-      // 搜索索引: the index cache is on and the idle build is off, the
-      // same defaults a fresh install gets.
+// Search index: the cache is on and the idle build is off, the defaults of a fresh install.
       search: { indexIdle: false },
-      // AI 摘要: no model chosen yet, and every piece of session
-      // metadata goes into the prompt until the user says otherwise.
+// AI summary: no model chosen yet, and every piece of session metadata goes into the prompt.
       summary: { provider: "", model: "", effort: "", fields: { title: true, description: true, tags: true } },
-      // 界面语言: the shipped answer follows DSH; a case that pins one passes it in.
+// Interface language: the shipped answer follows DSH; a case that pins one passes it in.
       ui: { lang: uiLang },
       dataDir: { current: null },
     },
     revision: 4,
     capabilities: { component },
     dataDir: "C:/data",
-    // The build number rides along with the document so the 关于 group can print
-    // it without a request of its own.
+// The build number rides along so the about group can print it without a request.
     version: "1.0.0",
   };
 }
@@ -246,8 +234,8 @@ export function idleState() {
 }
 
 /** What `GET /release-notes` answers with: a title and the blocks the host
- *  parsed out of the document. The shapes here are the contract in
- *  src/domain/notes.js — h / p / list / hr. */
+ * parsed out of the document. The shapes here are the contract in
+ * src/domain/notes.js — h / p / list / hr. */
 export function releaseNotes() {
   return {
     title: "更新说明：V1.1.0",
@@ -267,8 +255,8 @@ export function releaseNotes() {
 export const page = (driver, api, t) => driver.render(driver.React.createElement(api.SettingsSection, { t }));
 
 /** The real `t` replaces `{name}` placeholders. Tests usually match on the bare
- *  key, so interpolation is opt-in — but a case that asserts on a number needs it,
- *  and the key is kept in front of the text so both assertions still work. */
+ * key, so interpolation is opt-in — but a case that asserts on a number needs it,
+ * and the key is kept in front of the text so both assertions still work. */
 export const interpolating = (key, vars = {}) =>
   key.replace(/\{(\w+)\}/g, (whole, name) => (name in vars ? String(vars[name]) : whole)) +
   (Object.keys(vars).length ? `(${Object.values(vars).join(", ")})` : "");
@@ -280,52 +268,51 @@ export async function renderSettings({
   update = null,
   clear = null,
   interpolate = false,
-  // 搜索索引: what GET /search/index answers, and what the two buttons
-  // are answered with. An object with ok: false makes the button fail.
+// Search index: what GET /search/index answers, and what the two buttons are
+// answered with. An object with ok: false makes the button fail.
   index = null,
   rebuildIndex = null,
   clearIndex = null,
-  // AI 摘要: the model catalogue, the queue's state, the stored
-  // summaries with their spend ledger, and whether the "uns summarized" button
-  // has anything to hand the host.
+// AI summary: the model catalogue, the queue's state, the stored summaries with
+// their spend ledger, and whether the "not summarized" button has work to hand over.
   catalog = null,
   summarizeState = null,
   summaries = null,
   pendingIds = [],
-  // What POST /summarize/pending answers, when a case needs the host to refuse.
+// What POST /summarize/pending answers, when a case needs the host to refuse.
   pendingReply = null,
-  // 更新说明: the parsed document, or { ok: false } when the host has no file.
+// Update notes: the parsed document, or { ok: false } when the host has no file.
   notes = null,
-  // 浏览器组件: what a scan of DSH's home finds. Mutable below, so an
-  // install or a borrow can change what the next status read says.
+// Browser component: what a scan of DSH's home finds. Mutable below, so an
+// install or a borrow can change what the next status read says.
   scan = null,
-  // The status payload, when a case needs more than a phase — a borrowed runtime
-  // is ready *and* remembers whose tree it is.
+// The status payload, when a case needs more than a phase — a borrowed runtime
+// is ready *and* remembers whose tree it is.
   componentInfo = null,
-  // 界面语言: which code the document holds, so a saved choice renders as selected.
+// Interface language: which code the document holds, so a saved choice renders as selected.
   uiLang = "auto",
-  // 数据目录: what GET /datadir answers. A case that restores leaves the stub
-  // holding the new location, the way the host would after the migration.
+// Data directory: what GET /datadir answers. A case that restores leaves the stub
+// holding the new location, as the host would after the migration.
   dataDirInfo = null,
-  // 独立窗口美化: what GET /settings answers for the wallpaper group.
+// Detached-window wallpaper: what GET /settings answers for the wallpaper group.
   wallpaper = null,
-  // 弹窗: what GET /settings answers for shell.modal (遮罩黑度 lives there).
+// Modals: what GET /settings answers for shell.modal (the scrim opacity lives there).
   modal = null,
-  // 入口位置: what GET /settings answers for shell.entry, so a case can open
-  // the page on an install that already chose the ball.
+// Entry location: what GET /settings answers for shell.entry, so a case can open
+// the page on an install that already chose the ball.
   entry = "sidebar",
-  // 物理效果: whether the ball falls, so a case can render the switch off.
+// Physics effect: whether the ball falls, so a case can render the switch off.
   entryPhysics = true,
-  // 悬浮球样式: which face the page should show as selected.
+// Ball style: which face the page should show as selected.
   entryStyle = "folder",
-  // GPU 加速: whether the detached window may use hardware acceleration, so a
-  // case can render the switch off or watch it turn itself off.
+// GPU acceleration: whether the detached window may use hardware acceleration, so
+// a case can render the switch off or watch it turn itself off.
   gpu = true,
-  // Milliseconds a settings write takes to answer, so a case can watch what a
-  // control does while its previous write is still out.
+// Milliseconds a settings write takes to answer, so a case can watch what a
+// control does while its previous write is still out.
   putDelay = 0,
-  // 快捷键: the overrides the keymap group starts from, so a case can render a
-  // custom chord, a lost conflict, and a reset button with something to clear.
+// Shortcuts: the overrides the keymap group starts from, so a case can render a
+// custom chord, a lost conflict, and a reset button with something to clear.
   keys = null,
 } = {}) {
   let componentState = componentInfo ?? { phase: component, version: "1.0.0", installed: component === "ready" };
@@ -375,8 +362,8 @@ export async function renderSettings({
     return { ok: true, result: { settings: doc.settings, revision: settingsRevision } };
   };
   const fetchImpl = recordingFetch((call) => {
-    // The page may name its interface language (`?lang=ja`); the route table
-    // matches paths, so the query stays on `call.url` for assertions only.
+// The page may name its interface language (`?lang=ja`); the route table matches
+// paths, so the query stays on `call.url` for assertions only.
     const path = call.url.replace(/^.*?\/api/, "").split("?")[0];
     if (path === "/settings" && call.method === "GET") {
       const doc = settingsDocument(mode, component, currentUiLang, currentWallpaper, currentEntry, currentEntryPhysics, currentEntryStyle, currentGpu);
@@ -390,8 +377,7 @@ export async function renderSettings({
       if (putDelay > 0) return new Promise((resolve) => setTimeout(() => resolve(answer()), putDelay));
       return answer();
     }
-    // AI 字段. The catalogue is what the model `<select>` and the
-    // effort `<select>` are both drawn from.
+// AI fields. The catalogue is what the model `<select>` and the effort one are drawn from.
     if (path === "/summarize/catalog") {
       return { ok: true, result: catalog ?? defaultCatalog() };
     }
@@ -423,10 +409,10 @@ export async function renderSettings({
     if (path === "/summarize/cancel") {
       return { ok: true, result: { ...idleState(), cancelled: true } };
     }
-    // The component group re-probes on mount and reports the phase upward, so
-    // the launch chips have to agree with it — a stub that answered nothing
-    // would leave 独立弹窗 disabled however the document was written.
-    // 搜索索引: a page that reports the index and has two buttons that change it.
+// The component group re-probes on mount and reports the phase upward, so the
+// launch chips have to agree with it — a stub that answered nothing would leave the
+// detached window disabled however the document was written. Below: search index,
+// a page that reports the index and has two buttons that change it.
     if (path === "/search/index") {
       return {
         ok: true,
@@ -499,14 +485,14 @@ export async function renderSettings({
     if (path === "/component/status") {
       return { ok: true, result: componentState };
     }
-    // The manual scan is read-only on the host and never touches the runtimes it
-    // finds, so the stub only has to name them.
+// The manual scan is read-only on the host and never touches the runtimes it finds,
+// so the stub only has to name them.
     if (path === "/component/scan") {
       if (scan && scan.ok === false) return scan;
       return { ok: true, result: { home: "C:/Users/me/.dsh", candidates: [], ...(scan ?? {}) } };
     }
-    // Borrowing arrives as an install with a path in the body; a real host then
-    // reports ready + borrowed, which is what the page must render.
+// Borrowing arrives as an install with a path in the body; a real host then reports
+// ready + borrowed, which is what the page must render.
     if (path === "/component/install") {
       componentState = call.body?.borrowed
         ? { phase: "ready", version: "1.0.0", installed: true, source: "borrowed", sizeBytes: 0, borrowed: call.body.borrowed }
@@ -517,9 +503,9 @@ export async function renderSettings({
       componentState = { phase: "absent", version: "1.0.0", installed: false };
       return { ok: true, result: componentState };
     }
-    // 关于: the update check, the cache clear and the link opener are the only
-    // routes on this page that do something irreversible-ish, so the stub
-    // answers each one explicitly instead of with a bare {}.
+// The about group: the update check, the cache clear and the link opener are the
+// only routes here that do something irreversible-ish, so the stub answers each
+// one explicitly instead of with a bare {}.
     if (path.startsWith("/update")) {
       return update
         ? { ok: true, result: update }
@@ -527,9 +513,9 @@ export async function renderSettings({
     }
     if (path === "/cache/clear") {
       const result = clear ?? { freedBytes: 0, caches: [], tmp: { removed: 0, bytes: 0 }, downloads: { removed: 0, bytes: 0 }, staging: { removed: 0, bytes: 0 }, manifest: { removed: 0, bytes: 0 }, skipped: [], tookMs: 1 };
-      // A real clear takes the bytes out of the data directory, which is what the
-      // 占用大小 row reads back: the stub has to shrink by as much or the refresh
-      // has nothing to show.
+// A real clear takes the bytes out of the data directory, which is what the
+// size-on-disk row reads back: the stub has to shrink by as much or the refresh
+// has nothing to show.
       if (result.ok !== false && dataDir && typeof dataDir.sizeBytes === "number") {
         dataDir = { ...dataDir, sizeBytes: Math.max(0, dataDir.sizeBytes - (result.freedBytes ?? 0)) };
       }
@@ -542,8 +528,8 @@ export async function renderSettings({
     if (path === "/about/open") {
       return { ok: true, result: { target: call.body?.target ?? "", url: "", opened: true } };
     }
-    // 清除数据: the stub answers with the summary a real host returns, so the
-    // page's "freed N" line has something to print.
+// Clear data: the stub answers with the summary a real host returns, so the page's
+// "freed N" line has something to print.
     if (path === "/data/reset") {
       return {
         ok: true,

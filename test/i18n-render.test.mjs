@@ -1,18 +1,7 @@
 /**
- * Every language, actually drawn.
- *
- * locale-parity.test.mjs holds zh and en against each other; this file is the
- * other half of the promise. Seven translated dictionaries ship, and a table can
- * be complete while never being read: a label that bypasses T(), or a lookup
- * that misses, leaves the user staring at Chinese while every JSON file looks
- * finished. So the assertions here are made against DOM text produced by the
- * real bundle, mounted with the same stub React and fake document
- * test/render-smoke.mjs uses — no jsdom, no production surface widened.
- *
- * panelLang is module state, and the panel sets it from the translator the host
- * hands it (t("langCode")). That is how DSH switches the panel, so that is how
- * this test switches it: mounting with a translator that answers one code. No
- * client source is touched to make it possible.
+ * Every language, actually drawn: the assertions read DOM text from the real
+ * bundle mounted with the stub React and fake document. A complete table can
+ * still never be read — a label that bypasses T() leaves the user on the old text.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +9,6 @@ import { readdirSync } from "node:fs";
 
 import { loadClientBundle } from "./support/client-bundle.mjs";
 
-// ── stub React ───────────────────────────────────────────────────────────────
 // Hooks return their initial values and effects never run, exactly as in
 // render-smoke: the panel's loading branch still paints the titlebar, command
 // bar and status bar, which is where the labels this test reads live.
@@ -38,8 +26,8 @@ let hookCalls = 0;
 const React = {
   Component: StubComponent,
   Fragment: Symbol("Fragment"),
-  // Children go into props.children as well as positionally: PanelBoundary is a
-  // class component and renders this.props.children.
+// Children go into props.children as well as positionally: PanelBoundary is a
+// class component and renders this.props.children.
   createElement: (type, props, ...children) => {
     const merged = { ...(props ?? {}) };
     if (children.length === 1) merged.children = children[0];
@@ -76,10 +64,9 @@ const React = {
   },
 };
 
-// ── fake document ───────────────────────────────────────────────────────────
-// The panel portals its shell into an overlay root appended to <body>. The
-// first mount creates that root; every later mount asks body.contains() whether
-// it is still alive, so the stub must answer yes instead of throwing.
+// The panel portals its shell into an overlay root appended to <body>. The first
+// mount creates that root; every later mount asks body.contains() whether it is
+// still alive, so the stub must answer yes instead of throwing.
 const documentStub = {
   querySelector: () => null,
   createElement: () => ({
@@ -103,17 +90,9 @@ const { bundle, test: api } = loadClientBundle({
 
 const { DICTS, LANGS, EN, LOCALE_TABLES, normalizeLang, T, panelTable, uiLang, aiLang } = api;
 
-// ── render helpers ──────────────────────────────────────────────────────────
 /** Hook calls per component, to catch a hook that a branch can skip. */
 const hookCounts = new WeakMap();
-
-/**
- * Walk an element tree, calling every function component once.
- *
- * The hook count is compared across renders of the same component: a component
- * that used a different number of hooks under another language would crash in
- * React, not merely paint the old text.
- */
+/** Walk an element tree, calling every function component once; the hook count is compared across renders of the same component. */
 function render(element) {
   if (element === null || element === undefined || element === false || element === true) return null;
   if (Array.isArray(element)) return element.map(render);
@@ -154,7 +133,6 @@ function textOf(element) {
   return (element.children ?? []).map(textOf).join(" ");
 }
 
-// ── mount the real slot ─────────────────────────────────────────────────────
 const registered = [];
 const ctx = {
   effect: () => {},
@@ -170,11 +148,7 @@ bundle.apply(ctx);
 bundle.panelStore.set(true);
 const footer = registered.find(([name]) => name === "sidebar.footer.action")[1];
 
-/**
- * The translator DSH would hand the footer: langCode answers the panel's
- * language, the named settings keys come from that language's table. Every
- * other label is drawn by T(), so this mirrors the host without inventing one.
- */
+/** The translator DSH would hand the footer: langCode answers the panel's language, the named settings keys come from that language's table. */
 function translatorFor(lang) {
   return (key) => {
     if (key === "langCode") return lang;
@@ -196,12 +170,10 @@ const hanRuns = (text, minimum = 1) =>
 
 const placeholdersOf = (value) => [...String(value).matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 
-// Labels the mounted panel draws without any host data. They are the first
-// thing a user sees, so a language that misses them is a language that does not
-// actually work.
+// Labels the mounted panel draws without any host data — the first thing a user
+// sees, so a language that misses them does not actually work.
 const LABELS = ["新建", "收藏", "待办", "筛选", "详细信息", "排序"];
 
-// ── 1. the dictionary set ──────────────────────────────────────────────────
 test("DICTS carries exactly the languages LANGS names", () => {
   assert.equal(Object.keys(DICTS).length, LANGS.length, "the bundle must inline every shipped dictionary");
   assert.deepEqual(Object.keys(DICTS).sort(), [...LANGS].sort());
@@ -217,14 +189,13 @@ test("the assets/i18n directory holds the same languages", () => {
   assert.deepEqual(onDisk, [...LANGS].sort(), "a dictionary that ships without a file (or the reverse) is invisible");
 });
 
-// ── 2. each table names itself ──────────────────────────────────────────────
 test("every table names itself and asks the model for its own language", () => {
   for (const code of LANGS) {
     const settings = DICTS[code].settings;
     assert.equal(settings.langCode, code, code + " settings.langCode must be its own code");
     assert.ok(settings.aiLang === "zh" || settings.aiLang === "en", code + " aiLang must be zh or en");
-    // 中文 and 繁體中文 are the two tables that ask the summariser for Chinese:
-    // the server's prompt templates only have a zh and an en branch.
+// The Chinese and Traditional Chinese tables are the two that ask the summariser
+// for Chinese: the server's prompt templates only have a zh and an en branch.
     assert.equal(settings.aiLang, code === "zh" || code === "zh-hant" ? "zh" : "en", code + " aiLang");
     assert.equal(LOCALE_TABLES[code], settings, "the locale service receives the same table the panel reads");
   }
@@ -235,7 +206,6 @@ test("every table names itself and asks the model for its own language", () => {
   );
 });
 
-// ── 3. one key set per section ──────────────────────────────────────────────
 test("the settings tables all carry one key set", () => {
   const base = Object.keys(EN).sort();
   assert.ok(base.length > 100, "the settings dictionary should still be a dictionary");
@@ -251,16 +221,15 @@ test("every panel table carries English's key set", () => {
     assert.deepEqual(Object.keys(DICTS[code].panel).sort(), base, code + " panel keys");
     assert.equal(panelTable(code), DICTS[code].panel, code + " panelTable() must return that table");
   }
-  // 中文's table is a copy of the source: every value repeats its key, so the
-  // Chinese copy lives in zh.json like any translation and can be re-worded
-  // there without touching the 465 call sites.
+// The Chinese table is a copy of the source: every value repeats its key, so the
+// Chinese copy lives in zh.json like any translation and can be re-worded there
+// without touching the 465 call sites.
   const zhPanel = DICTS.zh.panel;
   for (const key of Object.keys(zhPanel)) {
     assert.equal(zhPanel[key], key, "zh.panel." + key + " must repeat its key");
   }
 });
 
-// ── 4. placeholders are a multiset ──────────────────────────────────────────
 test("placeholders survive translation in every table", () => {
   for (const code of LANGS) {
     const settings = DICTS[code].settings;
@@ -289,7 +258,6 @@ test("placeholders survive translation in every table", () => {
   assert.ok(withPlaceholders.length > 0, "the panel table must carry at least one interpolated label");
 });
 
-// ── 5. the render ───────────────────────────────────────────────────────────
 test("each language draws its own labels in the panel", () => {
   const rendered = new Map();
   for (const code of LANGS) {
@@ -303,9 +271,9 @@ test("each language draws its own labels in the panel", () => {
       const expected = table ? (table[label] ?? DICTS.en.panel[label]) : label;
       assert.ok(text.includes(expected), code + ": " + label + " should render as " + JSON.stringify(expected));
       if (code !== "zh") {
-        // 繁體中文 writes some labels with the characters the simplified key
-        // already uses ("收藏", "排序"), so an identical substring proves nothing
-        // there; what proves the table was read is T() answering from it.
+// Traditional Chinese writes some labels with the characters the simplified key
+// already uses (the favorites and sort keys), so an identical substring proves
+// nothing there; what proves the table was read is T() answering from it.
         if (code !== "zh-hant") {
           assert.ok(!text.includes(label), code + ": " + label + " must not fall back to Chinese");
         }
@@ -319,7 +287,6 @@ test("each language draws its own labels in the panel", () => {
   assert.ok(rendered.get("en").includes("Details"), "the English panel reads English");
 });
 
-// ── 6. the reverse: no untranslated sentence survives ──────────────────────
 test("a translated panel leaves no Chinese sentence behind", () => {
   // A long Han run is the signature of a missed lookup: T() falls back to the
   // Chinese key, which is a sentence-length string. Punctuation alone is not a
@@ -333,10 +300,9 @@ test("a translated panel leaves no Chinese sentence behind", () => {
     if (code === "zh") continue;
     const { text } = mountPanel(code);
     const translated = Object.values(DICTS[code].panel ?? {});
-    // The tab title and the footer label are the host's names for the plugin:
-    // the panel asks the translator it was handed (t("title"), t("navLabel")),
-    // so those three strings come from this language's settings table rather
-    // than the panel table. They are translated, just not by the panel file.
+// The tab title and the footer label are the host's names for the plugin: the
+// panel asks the translator it was handed (t("title"), t("navLabel")), so those
+// strings come from this language's settings table, not the panel file.
     const hostNames = ["title", "footerLabel", "navLabel"]
       .map((key) => DICTS[code].settings?.[key])
       .filter((value) => typeof value === "string" && value.length > 0);
@@ -349,7 +315,6 @@ test("a translated panel leaves no Chinese sentence behind", () => {
   }
 });
 
-// ── 7. the boundary of normalizeLang ───────────────────────────────────────
 test("normalizeLang maps a locale onto a language, or onto nothing", () => {
   assert.equal(normalizeLang("zh-CN"), "zh");
   assert.equal(normalizeLang("en_GB"), "en");

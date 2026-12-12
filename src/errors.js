@@ -1,26 +1,7 @@
 /**
- * dsh-session-navigator — the one table of error codes.
- *
- * A code used to have three lives: the throw site picked it, a 52-case `switch`
- * at the bottom of the dispatcher picked its HTTP status, and a chain of
- * `if (code === ...)` in the panel picked the sentence a human reads. Adding a
- * code meant editing three files in two languages and remembering which of them
- * already knew the spelling.
- *
- * One row here is the whole contract: the status it is answered with, and the
- * sentence for each language the plugin speaks. `statusFor` reads the table,
- * `messageFor` reads the same row, and the contract test in
- * test/routes-contract.test.mjs pins every row so a new code cannot ship with a
- * 500 by accident.
- *
- * Two spellings of the same failure still live in the vocabulary, and both have
- * to keep working: DSH's own domain layer says `session/not-found` and
- * `workspace/session-active`, while this plugin's helpers say
- * `session-not-found`. The status is a property of the failure, not of the layer
- * that named it — a table that knew only the slashed spelling answered 500 for
- * the hyphenated 404, which is the bug this table exists to stop. Both spellings
- * therefore get a row, and `normalizeCode` folds the two forms together for
- * lookups so a third spelling cannot reopen the hole.
+ * The one error-code table: a row is a code's HTTP status plus a Chinese and an English sentence, and both statusFor and
+ * messageFor read that same row. Two spellings of one failure each get a row that normalizeCode folds into one lookup
+ * key, and test/routes-contract.test.mjs pins every row so a new code cannot quietly become a 500.
  */
 
 /**
@@ -31,14 +12,9 @@
  */
 
 /**
- * Every code the host can answer with.
- *
- * `zh` / `en` follow the panel's wording wherever the panel has one
- * (lib/client.js › describeError, and the 独立弹窗 hint), because those
- * sentences are the ones a user has already seen for that failure. A code the
- * panel has not named yet carries the sentence the host already shows for it, so
- * `messageFor` never returns a stack trace and never returns raw English inside
- * a Chinese window.
+ * Every error code the host can answer with. zh / en reuse the panel's existing sentences (lib/client.js › describeError)
+ * and codes the panel never named use the host's own wording, so messageFor never leaks a stack or English into a
+ * Chinese window.
  *
  * @type {Record<string, ErrorCode>}
  */
@@ -69,16 +45,13 @@ export const ERROR_CODES = {
     zh: "子智能体跟随父会话，不能单独操作：请选择父会话",
     en: "Subagents follow their parent and cannot be acted on alone: pick the parent session",
   },
-  // 清除数据 without, or with the wrong, confirmation word. A 400 says the
-  // request itself was malformed, which is precisely true and costs nothing:
-  // nothing was deleted.
+  // Purging data without the confirmation word, or with the wrong one: the request is malformed and nothing was deleted.
   "confirm-required": {
     status: 400,
     zh: "确认词不正确，什么都没有删除",
     en: "The confirmation word did not match; nothing was deleted",
   },
-  // The path handed in as `borrowed` is not a runtime this plugin can start
-  // (or it is inside our own data directory, where borrowing makes no sense).
+  // The path `borrowed` was given is not a runtime this plugin can launch, or it sits in its own data directory.
   "component-borrow-invalid": {
     status: 400,
     zh: "借用的运行时不可用：它不在别的插件里，或就在本插件的数据目录中",
@@ -86,9 +59,6 @@ export const ERROR_CODES = {
   },
 
   // ── 404: the thing named does not exist (any more) ────────────────────────
-  // The move/trash helpers raise the hyphenated spelling of the same two codes;
-  // a client switching on the status cannot tell which layer answered, so both
-  // spellings get the status the situation deserves.
   "session/not-found": {
     status: 404,
     zh: "这个会话不存在，或已经被永久删除",
@@ -119,9 +89,8 @@ export const ERROR_CODES = {
     zh: "回收站里已经没有这个会话了",
     en: "That session is no longer in the trash",
   },
-  // The media route is asked for a file that was never uploaded: a plain 404,
-  // not the 500 that `not-found` carries (that one is for a file this plugin
-  // needs for itself and could not find).
+  // A media route asked for a file that was never uploaded: an ordinary 404, not the 500 of not-found (that one is a
+  // file the plugin itself needs).
   "wallpaper-not-found": {
     status: 404,
     zh: "还没有设置自定义壁纸",
@@ -159,8 +128,7 @@ export const ERROR_CODES = {
     zh: "数据已被其他窗口修改，已重新载入，请再试一次",
     en: "Another window changed the data; reloaded \u2014 please try again",
   },
-  // The shared tag vocabulary is full: the write was valid, the store had no
-  // room, and the user has to free a slot first.
+  // The tag library is full: the write is valid, but a slot has to be freed first.
   "tag-library-full": {
     status: 409,
     zh: "标签库满了，先删掉一个标签再来",
@@ -181,8 +149,7 @@ export const ERROR_CODES = {
     zh: "数据目录正在迁移，暂时不能写入",
     en: "A data-directory migration is running; writes are paused",
   },
-  // The data directory is a drive root or sits on DSH's own tree, so the purge
-  // was refused rather than half-applied.
+  // The data directory is a drive root or inside DSH's own tree, so the whole purge is refused rather than half done.
   "reset-refused": {
     status: 409,
     zh: "这个目录是磁盘根目录或 DSH 自己的目录，已拒绝清空",
@@ -203,32 +170,26 @@ export const ERROR_CODES = {
     zh: "这个工作区里还有开着的会话，先关掉它们",
     en: "That workspace still has open sessions; close them first",
   },
-  // A delete is only a delete if DSH stops listing the session too. The registry
-  // refused the detach, so the move was rolled back and nothing changed.
+  // DSH did not drop the session from its workspace list, so the move was rolled back and nothing changed.
   "registry-detach-failed": {
     status: 409,
     zh: "DSH 没有把这个会话从工作区列表里移除，删除已撤销",
     en: "DSH did not drop the session from its workspace list, so the delete was undone",
   },
-  // The workspace record names a folder that resolves to a different string:
-  // another drive letter, a junction, a folder re-created with other
-  // capitalisation. DSH's `attachSession` compares `realpath(header.cwd)` with
-  // that record using `!==` (workspace/src/entity.ts:152), so no header this
-  // plugin can write would satisfy it — the session is not what is wrong, the
-  // workspace record is, and the sentence has to say so.
+  // The path in the workspace record and the one on disk are different strings, and DSH compares realpaths with `!==`
+  // (workspace/src/entity.ts:152), so no header is accepted: the workspace record is what is wrong.
   "workspace-path-mismatch": {
     status: 409,
     zh: "目标工作区的路径和磁盘上的真实路径对不上，DSH 认不出这个目录；删掉这个工作区再重新添加一次即可",
     en: "That workspace’s stored path no longer matches the folder on disk, so DSH cannot accept it; remove the workspace and add it again",
   },
-  // Nothing left to do is not a failure of the request, it is the answer.
+  // Having nothing to do is an answer, not a failed request.
   "nothing-pending": {
     status: 409,
     zh: "所有会话都已经有描述和标签了",
     en: "Every session already has a description and tags",
   },
-  // Nothing was switched on, or there is no generated field to apply yet:
-  // both are states of the configuration, not malformed requests.
+  // No field ticked, or no generated result yet: both are configuration states, not a malformed request.
   "ai/no-fields": {
     status: 409,
     zh: "没有勾选任何要生成的字段",
@@ -258,8 +219,7 @@ export const ERROR_CODES = {
     zh: "这个 DSH 版本没有提供这项能力",
     en: "This DSH build does not provide that capability",
   },
-  // `llm-unavailable` is a 501 for the same reason: the plugin can summarize,
-  // this profile has nothing to summarize with.
+  // The same holds for 501: the plugin can summarize, this profile has no model to summarize with.
   "llm-unavailable": {
     status: 501,
     zh: "没有可用的模型：先在设置里配置一个",
@@ -267,8 +227,7 @@ export const ERROR_CODES = {
   },
 
   // ── 413: one batch is bounded ─────────────────────────────────────────────
-  // Bounded so a 500-session library cannot queue a run that outlives the
-  // window it was started from.
+  // A batch is bounded: a 500-session library must not queue a job that outlives the window that started it.
   "too-many": {
     status: 413,
     zh: "一次最多处理这么多会话，请分批",
@@ -320,9 +279,7 @@ export const ERROR_CODES = {
     zh: "模型没有返回任何内容",
     en: "The model returned nothing",
   },
-  // The model tried to call a tool it was never given, twice, and never
-  // produced a word: the answer is unusable for the same reason an empty one
-  // is, so it gets the same status.
+  // Tools only, none of them given to it, not a word written: as unusable as an empty answer.
   "llm/tool-only": {
     status: 422,
     zh: "模型只调用了工具，没有写出内容",
@@ -338,8 +295,7 @@ export const ERROR_CODES = {
     zh: "没有可总结的内容",
     en: "There is nothing to summarize",
   },
-  // The model answered, but not with the object it was told to answer with,
-  // twice. 422: the request was understood and the answer cannot be used.
+  // The answer was not the requested object shape, twice in a row.
   "ai/bad-answer": {
     status: 422,
     zh: "模型返回的格式不对，不能用",
@@ -388,13 +344,9 @@ export const ERROR_CODES = {
   },
 
   // ── 500: internal faults, named so they are not anonymous ────────────────
-  // These are the codes the store, the component manager and the changelog
-  // reader raise when something on disk contradicts what the plugin expects.
-  //
-  // They are in the table even though a 500 is the default, for two reasons:
-  // `messageFor` can then say what happened in the user's language instead of
-  // echoing an English internal sentence, and the contract test can tell a code
-  // nobody mapped (a bug) from a code that is a server fault on purpose.
+  // The store, the component manager and the changelog reader throw when the disk disagrees with them; they are in the
+  // table so messageFor can say why in the user's language, and the contract tests can tell an unmapped bug from a
+  // deliberate server fault.
   "component-cancelled": {
     status: 500,
     zh: "Electron 组件的下载已取消",
@@ -461,15 +413,8 @@ export const ERROR_CODES = {
 const FALLBACK_STATUS = 500;
 
 /**
- * Fold the two spellings of a code into one lookup key.
- *
- * `session/not-found` and `session-not-found` are the same failure, so they must
- * answer the same status; normalising is how a third spelling — or a caller that
- * upper-cases what it passes — still lands on the right row instead of falling
- * through to 500.
- *
- * The result is a *lookup* key, not a code to send to a client: it is
- * lower-cased and hyphenated, so it is not what `fail()` should echo back.
+ * Fold the two spellings into one lookup key, so a third spelling or an upper-case call still lands on the right row. The
+ * result is for the table only (lower case, hyphens) and is never handed back to a client.
  *
  * @param {unknown} code
  * @returns {string} the folded key, or "" when there is no code at all
@@ -481,24 +426,14 @@ export function normalizeCode(code) {
 }
 
 /**
- * Row per normalised key, built once.
- *
- * A collision would mean two rows that normalise the same way and disagree
- * about the status — exactly the drift this table removes — so the first row
- * wins and the build stays quiet: throwing here would turn a data mistake into a
- * plugin that cannot load at all, and the two known spellings agree. The
- * contract test pins that agreement.
+ * The lookup by folded key, built once; on a key collision the first row wins — throwing here would stop the plugin from
+ * loading at all.
  *
  * @type {Map<string, ErrorCode>}
  */
 const ROW_BY_KEY = new Map(Object.entries(ERROR_CODES).map(([code, entry]) => [normalizeCode(code), entry]));
 
-/**
- * The row for a code, whichever of the two spellings it arrives in.
- *
- * @param {unknown} code
- * @returns {ErrorCode | undefined}
- */
+/** @param {unknown} code @returns {ErrorCode | undefined} */
 function rowFor(code) {
   if (typeof code !== "string") return undefined;
   const exact = ERROR_CODES[code];
@@ -507,11 +442,7 @@ function rowFor(code) {
 }
 
 /**
- * HTTP status for a plugin error code. Only codes a client can act on get a
- * non-500 status; anything unexpected is a server fault.
- *
- * A table lookup, deliberately: the old 52-case `switch` had to be edited by
- * hand for every new code, and the one time it was not, a 404 became a 500.
+ * The HTTP status for a code: only codes a client can act on are not 500, everything else counts as a server fault.
  *
  * @param {string} code
  * @returns {number}
@@ -521,11 +452,8 @@ export function statusFor(code) {
 }
 
 /**
- * The sentence for a code, in the language the caller is drawing in.
- *
- * `fallback` is what the host's own message already says, usually the more
- * specific half (which field, which id). It is used when the code has no row, so
- * an unknown code still shows the reason instead of a generic line.
+ * The sentence for a code in the caller's UI language; a code without a row uses fallback (the host's own wording,
+ * usually more specific), so an unknown code still says why instead of something generic.
  *
  * @param {string} code
  * @param {string} [fallback]

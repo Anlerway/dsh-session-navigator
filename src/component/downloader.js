@@ -1,27 +1,4 @@
-/**
- * dsh-session-navigator — streaming download with resume, mirrors and progress.
- *
- * The transport is **curl**, not `fetch`, and that is deliberate: inside the DSH
- * host process `fetch` fails on these release URLs (the bundled undici rejects
- * the request while the same URL works from a plain Node script). curl also
- * gives resume (`-C -`),
- * redirects, per-mirror timeouts and a hard speed floor for free.
- *
- * Progress comes from polling the partial file's size rather than parsing curl's
- * progress bar: the file is the source of truth, it works identically for a
- * resume, and it needs no terminal escape-sequence parsing.
- *
- * Behaviour worth pinning:
- *
- *   - A resume is only attempted for the same URL as the recorded `.part.json`;
- *     a different mirror starts from zero, because appending two different byte
- *     streams produces an archive that fails its checksum instead of a clean
- *     retry.
- *   - A server that ignores `Range` makes curl fail the resume; that failure
- *     truncates and re-runs once without `-C -` rather than leaving a mixed file.
- *   - A missing `content-length` leaves `totalBytes = 0`, which the UI renders as
- *     an indeterminate bar. It never becomes `NaN` or a fake 100%.
- */
+/** dsh-session-navigator - streaming download with resume, mirrors and progress. The transfer uses **curl**, not `fetch`: inside the DSH host process `fetch` fails for these release URLs (the same URL works from a plain Node script); curl also brings resume (`-C -`), redirects, per-mirror timeouts and a speed floor for free. Progress comes from polling the size of the `.part` file rather than parsing the curl progress line: the file is the fact. */
 
 import { spawn } from "node:child_process";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -35,28 +12,15 @@ import { dirname } from "node:path";
  * @property {boolean} switched whether a previous mirror failed first
  */
 
-/** How often the partial file's size is sampled for progress, in milliseconds. */
+/** How often, in milliseconds, the size of `.part` is sampled as progress. */
 const PROGRESS_INTERVAL_MS = 400;
 
-/**
- * Largest asset the plugin will download.
- *
- * The Electron zip is ~110 MB, so 1 GiB is generous by an order of magnitude and
- * still bounds what a hijacked mirror (or a DNS answer pointing at a huge file)
- * can write to disk before the digest check would reject it.
- */
+/** The largest asset this plugin downloads. The Electron zip is about 110MB and 1GiB is an order of magnitude of slack, while it also bounds how much disk a hijacked mirror (or a DNS answer pointing at a huge file) can fill before the digest check refuses it. */
 const MAX_ASSET_BYTES = 1024 * 1024 * 1024;
 
-/**
- * Security/robustness flags shared by every curl invocation.
- *
- * `--proto "=https"` pins every real mirror to TLS. A loopback URL is exempt so
- * the test suite can serve a fixture from a local HTTP server; nothing in the
- * plugin's own configuration can produce one.
- *
+/** The safety and robustness flags shared by every curl call: `--proto "=https"` pins real mirrors to TLS, and loopback URLs are the exception so a test can feed a sample.
  * @param {string} [url]
- * @returns {string[]}
- */
+ * @returns {string[]} */
 function curlFlags(url = "") {
   const loopback = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url);
   return [
@@ -64,18 +28,14 @@ function curlFlags(url = "") {
     "-L",
     "-sS",
     ...(loopback ? [] : ["--proto", "=https", "--proto-redir", "=https"]),
-    // Windows' schannel aborts when a revocation check cannot complete, which is
-    // common behind a corporate proxy. The archive is checksum-verified anyway.
+    // schannel on Windows aborts when the revocation check cannot finish (common behind a corporate proxy); the archive gets its digest checked anyway.
     ...(process.platform === "win32" ? ["--ssl-no-revoke"] : []),
   ];
 }
 
-/**
- * Read the resume metadata for a partial download.
- *
+/** Read the resume metadata of a partial download.
  * @param {string} file
- * @returns {Promise<{ url?: string, etag?: string, received?: number, totalBytes?: number } | null>}
- */
+ * @returns {Promise<{ url?: string, etag?: string, received?: number, totalBytes?: number } | null>} */
 async function readPartMeta(file) {
   try {
     const parsed = JSON.parse(await readFile(file, "utf8"));
@@ -85,10 +45,9 @@ async function readPartMeta(file) {
   }
 }
 
-/**
+/** Write the resume metadata (temporary file, then rename).
  * @param {string} file
- * @param {object} meta
- */
+ * @param {object} meta */
 async function writePartMeta(file, meta) {
   await mkdir(dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
@@ -96,12 +55,9 @@ async function writePartMeta(file, meta) {
   await rename(temp, file);
 }
 
-/**
- * How many bytes a `.part` file already holds.
- *
+/** How many bytes the `.part` file already has.
  * @param {string} file
- * @returns {Promise<number>}
- */
+ * @returns {Promise<number>} */
 export async function partSize(file) {
   try {
     return (await stat(file)).size;
@@ -110,14 +66,9 @@ export async function partSize(file) {
   }
 }
 
-/**
- * Run one command to completion, capturing its tail for the error message.
- *
- * @param {string} command
- * @param {string[]} args
- * @param {{ signal?: AbortSignal }} [options]
- * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
- */
+/** Run a command to completion and keep the tail of it for the error message.
+ * @param {string} command @param {string[]} args
+ * @param {{ signal?: AbortSignal }} [options] @returns {Promise<{ code: number, stdout: string, stderr: string }>} */
 function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
@@ -130,7 +81,7 @@ function run(command, args, options = {}) {
     child.stdout?.on("data", (chunk) => out.push(chunk));
     child.stderr?.on("data", (chunk) => {
       err.push(chunk);
-      // Keep the tail bounded: a failing mirror can be chatty.
+      // The tail has to be bounded: a failing mirror can be loud.
       if (err.length > 40) err.shift();
     });
     child.once("error", reject);
@@ -144,21 +95,14 @@ function run(command, args, options = {}) {
   });
 }
 
-/**
- * Ask a mirror how large the asset is, so the bar can show a percentage.
- *
- * A failure here is not fatal: the download still runs, it just reports an
- * indeterminate bar. That is strictly better than refusing to download because
- * a HEAD request was refused.
- *
+/** Ask how large the asset is on the mirror, so the progress bar can show a percentage; unknown is 0, because an uncertain bar is better than refusing to download since HEAD was rejected.
  * @param {string} url
- * @returns {Promise<number>} 0 when unknown
- */
+ * @returns {Promise<number>} 0 when unknown */
 async function probeTotal(url) {
   try {
     const { code, stdout } = await run("curl", [...curlFlags(url), "-I", "-m", "15", url]);
     if (code !== 0) return 0;
-    // Follow redirects can produce several header blocks; the last one wins.
+    // Following redirects produces several header blocks and the last one wins.
     const matches = [...stdout.matchAll(/^content-length:\s*(\d+)\s*$/gim)];
     const last = matches.at(-1);
     return last ? Number(last[1]) : 0;
@@ -167,19 +111,9 @@ async function probeTotal(url) {
   }
 }
 
-/**
- * Download one asset with curl, reporting progress from the file size.
- *
- * @param {object} options
- * @param {string} url
- * @param {string} part destination for the body
- * @param {number} totalBytes 0 when unknown
- * @param {boolean} resumable
- * @param {(progress: { receivedBytes: number, totalBytes: number }) => void} [options.onProgress]
- * @param {AbortSignal} [options.signal]
- * @param {number} [options.maxBytes] refuse a body larger than this
- * @returns {Promise<number>} bytes written
- */
+/** Download one asset with curl, progress taken from the size of the file.
+ * @param {object} options @param {string} url @param {string} part destination for the body @param {number} totalBytes 0 when unknown
+ * @param {boolean} resumable @param {(progress: { receivedBytes: number, totalBytes: number }) => void} [options.onProgress] @param {AbortSignal} [options.signal] @param {number} [options.maxBytes] refuse a body larger than this @returns {Promise<number>} bytes written */
 async function curlDownload({ url, part, totalBytes, resumable, onProgress, signal, maxBytes }) {
   await mkdir(dirname(part), { recursive: true });
   const args = [
@@ -190,10 +124,9 @@ async function curlDownload({ url, part, totalBytes, resumable, onProgress, sign
     "1",
     "--connect-timeout",
     "10",
-    // A mirror that answers with something far larger than the asset we asked
-    // for would fill the disk before the digest check could reject it.
+    // A mirror that answers with something much larger than the asset asked for would fill the disk before the digest check refuses it.
     ...(Number.isFinite(maxBytes) && maxBytes > 0 ? ["--max-filesize", String(maxBytes)] : []),
-    // Abandon a mirror that stops moving instead of hanging the install.
+    // A mirror that stalls is abandoned instead of hanging the install.
     "--speed-limit",
     "20000",
     "--speed-time",
@@ -242,9 +175,7 @@ async function curlDownload({ url, part, totalBytes, resumable, onProgress, sign
   return written;
 }
 
-/**
- * Download one asset, resuming when the partial file belongs to the same URL.
- *
+/** Fetch the next asset; a partial file for the same URL is resumed.
  * @param {object} options
  * @param {string[]} options.urls mirrors in preference order
  * @param {string} options.part destination for the body
@@ -252,8 +183,7 @@ async function curlDownload({ url, part, totalBytes, resumable, onProgress, sign
  * @param {(progress: { receivedBytes: number, totalBytes: number, url: string }) => void} [options.onProgress]
  * @param {AbortSignal} [options.signal]
  * @param {number} [options.maxBytes] refuse an asset larger than this
- * @returns {Promise<DownloadResult>}
- */
+ * @returns {Promise<DownloadResult>} */
 export async function downloadAsset({ urls, part, partMeta, onProgress, signal, maxBytes = MAX_ASSET_BYTES }) {
   await mkdir(dirname(part), { recursive: true });
   const previous = await readPartMeta(partMeta);
@@ -263,17 +193,14 @@ export async function downloadAsset({ urls, part, partMeta, onProgress, signal, 
   for (let index = 0; index < urls.length; index += 1) {
     const url = urls[index];
     if (signal?.aborted) throw abortError();
-    // Only a partial file from this same mirror may be resumed, and only when
-    // the sidecar still describes it. Another mirror's bytes are a different
-    // stream; appending them is how a resume produces a corrupt archive.
+    // Only a partial file from the same mirror can be resumed, and the sidecar has to describe it: bytes from another mirror are another stream, and appending them is how a resume produces a broken archive.
     const sameMirror = previous?.url === url;
     const existing = sameMirror ? await partSize(part) : 0;
     const resumable = sameMirror && existing > 0;
     if (!sameMirror && existing > 0) await rm(part, { force: true });
     const totalBytes = await probeTotal(url);
     if (Number.isFinite(maxBytes) && totalBytes > maxBytes) {
-      // Refuse before a byte is written: a mirror answering with the wrong
-      // asset must not get the chance to fill the disk first.
+      // Refused before the first byte is written: a mirror that answered with the wrong asset should get no chance to fill the disk first.
       const error = new Error(`${url} announces ${totalBytes} bytes, over the ${maxBytes} byte limit`);
       error.code = "component-download-too-large";
       throw error;
@@ -294,8 +221,7 @@ export async function downloadAsset({ urls, part, partMeta, onProgress, signal, 
       } catch (error) {
         if (signal?.aborted) throw abortError();
         if (!resumable) throw error;
-        // "Cannot resume" means the mirror served the whole file for a ranged
-        // request, or the partial file is gone. Start this mirror clean.
+        // Not resumable means the mirror answered a range request with the whole file, or the partial file is gone: this mirror starts over.
         await rm(part, { force: true });
         written = await curlDownload({
           url,

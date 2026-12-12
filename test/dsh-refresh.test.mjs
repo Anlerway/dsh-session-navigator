@@ -1,14 +1,7 @@
 /**
- * Which document is allowed to pull DSH's own session list.
- *
- * Deleting a session in the detached window left DSH's sidebar stale: the write
- * landed in this plugin, but nobody told DSH to re-read its store. The panel
- * does that by calling the `sessions` service DSH injects into it — and the
- * window looks like it has the same service, because the shim answers it with an
- * empty function. Asking "is there a refresh?" therefore says yes out there and
- * then does nothing, which is exactly the bug.
- *
- *   node --test test/dsh-refresh.test.mjs
+ * Which document is allowed to pull DSH's own session list. Deleting a session in the detached
+ * window left DSH's sidebar stale, and the window looks like it has the `sessions` service
+ * because the shim answers it with an empty function — asking then says yes and does nothing.
  */
 
 import test from "node:test";
@@ -16,12 +9,7 @@ import assert from "node:assert/strict";
 
 import { loadClientBundle } from "./support/client-bundle.mjs";
 
-/**
- * A host with only what the question touches.
- *
- * `hostBridge` is the shim's one unmistakable member — inside DSH no such
- * service exists — so a window can be described here without a shim.
- */
+/** A host with only what the question touches: `hostBridge` is the shim's one unmistakable member (inside DSH no such service exists), so a window can be described without a shim. */
 function makeHost({ sessions, hostBridge, uiWorkspace } = {}) {
   return {
     locale: { register: () => () => {}, bind: () => (key) => key },
@@ -67,14 +55,7 @@ test("a malformed host is not mistaken for the window", () => {
   assert.equal(api.canRefreshDsh(), true);
 });
 
-/**
- * The delete path, which must not pull a baseline.
- *
- * `sessions.refresh()` installs the server's answer as the new baseline and
- * drops every identity that answer does not name — a row this client is still
- * creating included. DSH's own `handleSessionRemoved(id)` is the frame the Host
- * sends when it disposes a session, and it costs exactly one row.
- */
+/** The delete path, which must not pull a baseline: `sessions.refresh()` installs the server's answer as the new baseline and drops every identity it does not name, a row this client is still creating included; `handleSessionRemoved(id)` costs exactly one row. */
 function loadRemovals(host) {
   const { bundle, test: api, fetch } = loadClientBundle({
     expose: ["requestDshRefresh", "removedIdsOf", "applyDshRemovals"],
@@ -140,15 +121,7 @@ test("only the ids the Host trashed become removals", () => {
   assert.deepEqual(api.removedIdsOf("/trash", { ids: ["a"] }, undefined), ["a"]);
   assert.deepEqual(api.removedIdsOf("/restore", { ids: ["a"] }, { restored: ["a"] }), []);
 });
-/**
- * The other half of a delete: the main view.
- *
- * `handleSessionRemoved` takes the row out of the sidebar but leaves
- * `uiWorkspace.mainReference` pointing at it. DSH's own archive path clears the
- * main view in exactly that case (`uiworkspace/lib/client.js:1544-1547`), and a
- * view still holding a removed id is what makes the next switch land on
- * "会话无效" until the app restarts.
- */
+/** The other half of a delete: `handleSessionRemoved` takes the row out of the sidebar but leaves `uiWorkspace.mainReference` pointing at it, and a view still holding a removed id makes the next switch land on "session invalid" until the app restarts. */
 function mainView({ current, clearThrows = false } = {}) {
   const calls = [];
   return {

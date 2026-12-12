@@ -1,14 +1,7 @@
 /**
- * The rows the list is handed after an announcement arrives.
- *
- * The detached window has no status service of its own, so the peer's rows are
- * all it has. They used to be handed back as the live map itself, and every
- * consumer memoises on that identity — `withDshStatus` folds the status into the
- * list, and the list only rebuilds when the folded input changes. Same map,
- * same identity, no rebuild: the badge on screen stayed a beat behind the data
- * the window had already received.
- *
- *   node --test test/status-merge.test.mjs
+ * Rows handed to the list after an announcement. Consumers memoise on the map's
+ * identity, so every announcement must hand over a fresh map even when the
+ * content repeats (`withDshStatus` rebuilds only when the folded input changes).
  */
 
 import test from "node:test";

@@ -1,13 +1,8 @@
 #!/usr/bin/env node
-// ── 文风检查 ──
-// 扫描 Markdown 里的假对比、递进拔高、预告式开头与套话收尾。
-// 规则来源：dev-notes/文档与注释规范.md §3；脚本只报不自动改写。
-// 用法：
-//   node scripts/check-prose.mjs            扫描仓库内全部 md，有 error 退 1
-//   node scripts/check-prose.mjs --strict   把 warning 也当失败
-//   node scripts/check-prose.mjs --json     机器可读输出
-//   node scripts/check-prose.mjs PATH...    只查指定文件
-// 豁免：在出问题的行尾写 <!-- prose-ok: 理由 --> 即可跳过该行。
+// ── Prose check ──
+// Scans Markdown for fake contrasts, false escalation, teaser openings and stock closings; the rules are
+// docs/comment-style.md §3 — report only, never rewrite.
+// Usage: node scripts/check-prose.mjs [--strict | --json | PATH...]; exempt a line with <!-- prose-ok: reason -->.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, extname } from "node:path";
@@ -19,7 +14,7 @@ const RULES = [
   {
     id: "pseudo-contrast",
     level: "error",
-    // 只认紧邻的两种形状：不是A，而是B / 不是A，是B / 不是A而是B
+    // Only adjacent shapes count: "not A, but B" / "not A, is B" / "not A but B".
     re: /不是[^。！？\n，,]{1,18}(?:，|,)\s*而是|不是[^。！？\n，,]{1,18}(?:，|,)\s*是|不是[^。！？\n，,]{1,18}而是/,
     hint: "先立后破。直接陈述后半句；前半句确实是读者误解时，另起一句写「常见误解：……」",
   },
@@ -50,7 +45,7 @@ const RULES = [
   {
     id: "contrast-cadence",
     level: "warning",
-    // 一行里连用两次以上「而不是」，读起来是排比而不是陈述
+    // Two or more "but rather" turns in one line read as anaphora instead of a statement.
     re: /而不是[^\n]*而不是[^\n]*而不是|而不是[^\n]*而不是/,
     hint: "对比句连用。留一处，其余改成并列陈述或拆句。",
   },
@@ -69,7 +64,7 @@ const RULES = [
   {
     id: "dash-chain",
     level: "warning",
-    // 一行内出现两次以上破折号
+    // Two or more em dashes in one line.
     re: /——[^\n]*——/,
     hint: "破折号串联。改成分句或列表。",
   },
@@ -96,9 +91,9 @@ function scanFile(file) {
     if (/^\s*```/.test(line)) { inFence = !inFence; return; }
     if (inFence) return;
     if (/prose-ok\s*:/.test(line)) return;
-    if (/^\s*\|?[-:| ]{0,8}\|?\s*$/.test(line)) return; // 表格分隔行
+    if (/^\s*\|?[-:| ]{0,8}\|?\s*$/.test(line)) return; // a table separator row
 
-    // 行内代码去掉再匹配，避免命中 `不是 x，是 y` 这类引用
+    // Inline code is stripped before matching, so a quoted example is not a hit.
     const stripped = line.replace(/`[^`]*`/g, "");
     for (const rule of RULES) {
       if (rule.re.test(stripped)) {
@@ -138,7 +133,7 @@ if (json) {
   }
   console.log(`\n文风检查：${errors} error / ${warnings} warning，扫描 ${files.length} 个文件`);
   if (errors || (strict && warnings)) {
-    console.log("改写规则见 dev-notes/文档与注释规范.md §3");
+    console.log("改写规则见 docs/comment-style.md §3");
     process.exit(1);
   }
 }

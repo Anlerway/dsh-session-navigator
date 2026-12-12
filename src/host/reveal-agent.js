@@ -1,18 +1,7 @@
 /**
- * A long-lived PowerShell used for reveal requests.
- *
- * A fresh `powershell.exe` per reveal costs about one second of process start
- * plus ~350ms of `Add-Type` compiling the same three P/Invokes every time.
- * Measured on this machine: 1.9–3.2s per click, which is what makes "打开" feel
- * slow. One process that stays up pays that once; a request after that is a line
- * of stdin and a line of stdout.
- *
- * The protocol is deliberately dumb: write one line, read until a sentinel.
- * Anything the shell prints on its own — prompts, progress records — is
- * ignored, because only `#R:<state>#` is ever matched.
- *
- * Failure is never fatal: any error here rejects, and the caller falls back to
- * the one-shot path. A missing agent costs speed, not function.
+ * A long-lived PowerShell for reveal requests: a fresh process costs ~1s of start
+ * plus ~350ms of `Add-Type`, which is what made "Open" feel slow. One stdin line
+ * in, one `#REND:<n>#` line out; any failure rejects and the caller falls back.
  */
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -44,16 +33,7 @@ let sequence = 0;
 /** @type {string | null} */
 let scriptPath = null;
 
-/**
- * Write the reveal script next to the OS temp directory, once per process.
- *
- * It is a file rather than an inline command because it contains a here-string
- * (`Add-Type -MemberDefinition @'…'@`), and stdin-mode PowerShell executes one
- * line at a time.
- *
- * @param {string} script
- * @returns {string}
- */
+/** Write the reveal script under the temp dir, once per process: it holds a here-string, and stdin-mode PowerShell executes one line at a time. @param {string} script @returns {string} */
 function ensureScript(script) {
   if (scriptPath) return scriptPath;
   const path = join(tmpdir(), `dsh-session-navigator-reveal-${process.pid}.ps1`);
@@ -71,12 +51,8 @@ function ensureAgent(script) {
     ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-"],
     { stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
   );
-  // A warm-up must never outlive its usefulness: this process exists to make a
-  // later click fast, so it may not hold an event loop open. Every process that
-  // merely serves GET /library warms it, and without unref a test run, a CLI
-  // probe or any script that imports the host would wait forever on the child's
-  // pipes. The bug only shows where koffi is absent, because the native reveal
-  // path skips the warm-up and never reaches this line.
+  // Warm-up must never hold the event loop open: every process serving GET /library
+  // warms it, and without unref a probe or test run would wait on the child's pipes.
   for (const stream of [child.stdin, child.stdout, child.stderr]) {
     if (stream && typeof stream.unref === "function") stream.unref();
   }
@@ -189,11 +165,8 @@ export function revealWithAgent(script, dir, name) {
 }
 
 /**
- * Start the agent before it is needed.
- *
- * The first reveal pays for PowerShell start plus `Add-Type`; opening the panel
- * is when that cost becomes likely, so it is paid there instead of on the click.
- * Never throws — a failed warm-up just means the first click pays it.
+ * Start the agent before it is needed: the first reveal pays PowerShell start plus
+ * `Add-Type`, and opening the panel is when that cost becomes likely. Never throws.
  *
  * @param {string} script
  */

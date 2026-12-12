@@ -1,57 +1,16 @@
-/**
- * dsh-session-navigator — borrow an Electron runtime another plugin already has.
- *
- * The detached window needs Electron, and DSH has no notion of a shared browser
- * runtime: every plugin that wants one ships its own copy of the same 150 MB
- * download. Two of them on one machine is 300 MB of identical bytes. This module
- * looks for the *other* copy so the user has the option of reusing it.
- *
- * Three rules make a borrow safe, and they are the whole design:
- *
- *   1. **Read-only.** Scanning lists directory entries and reads a version file.
- *      Nothing is created, renamed or deleted under the borrowed root — not even
- *      the app directory this plugin normally writes into `<runtime>/resources/app`.
- *      A tree another plugin owns must look exactly the same after a scan, a
- *      borrow, a window launch and an uninstall.
- *   2. **Bounded.** The walk is depth-limited from DSH's home and skips the bulky
- *      data directories (sessions, storages, caches, profiles). A user with
- *      10 000 session folders pays three `readdir` calls per plugin directory,
- *      not a full recursive scan.
- *   3. **Verifiable.** A candidate is an Electron runtime only if the platform's
- *      executable is there *and* a version file names a version. A stray
- *      `electron.exe` from an unrelated project is not offered.
- *
- * The one thing a borrow cannot promise is that the borrowed tree stays put. The
- * owning plugin can upgrade or uninstall it at any time; `inspectBorrowed` is
- * therefore re-run at launch, and a vanished runtime degrades to "absent" instead
- * of a window that never appears.
- */
+/** dsh-session-navigator - borrow the Electron runtime another plugin has already installed: DSH has no notion of a shared browser runtime, and two plugins each carrying the same 150MB download is 300MB of identical bytes. Three rules: read-only (nothing in the borrowed tree is created, changed or deleted, so it looks the same after opening a window and after uninstalling), bounded (walk from the DSH home with a depth limit and skip large directories such as sessions), verifiable. */
 
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { binaryPath } from "./layout.js";
 
-/**
- * How deep to walk under DSH's home.
- *
- * Both real layouts on disk sit within this: `~/.dsh/electron` (depth 1) and
- * `~/.dsh/<plugin>/electron-runtime` (depth 2). Depth 3 leaves room for one more
- * nesting level without turning the scan into a full walk of `~/.dsh`.
- *
- * @type {number}
- */
+/** How deep to walk under the DSH home. Both real layouts on disk are inside the bound: `~/.dsh/electron` (1 level) and `~/.dsh/<plugin>/electron-runtime` (2 levels); 3 leaves one level of slack without walking all of `~/.dsh`.
+ * @type {number} */
 const BORROW_SCAN_DEPTH = 3;
 
-/**
- * Directory names never worth walking.
- *
- * These are DSH's bulk data and dependency trees: megabytes to gigabytes of
- * files that are not runtime installs. `node_modules` is skipped because a
- * plugin's own dependencies are not a runtime this plugin may start.
- *
- * @type {ReadonlySet<string>}
- */
+/** Directory names not worth entering: the bulk data and dependency trees of DSH, from a few MB to several GB, none of them a runtime install. `node_modules` is skipped too - the dependencies of a plugin are not a runtime this plugin can launch.
+ * @type {ReadonlySet<string>} */
 const SKIPPED_DIRECTORIES = new Set([
   "node_modules",
   "sessions",
@@ -65,19 +24,12 @@ const SKIPPED_DIRECTORIES = new Set([
   "dsh-runtimes",
 ]);
 
-/** Files Electron's official zip writes the release version into. */
+/** The file the official zip writes its release version into. */
 const VERSION_FILES = ["version", "version.json"];
 
-/**
- * Paths of a runtime this plugin did not install.
- *
- * Only `binary` is ever executed; the rest exist so the settings page can say
- * what was found without opening anything (an `.asar` is never stat-ed — see
- * `DEFAULT_APP_ENTRY`).
- *
+/** The paths of a runtime this plugin did not install. Only `binary` is ever executed; the rest exist so the settings page can say what was found without opening anything (`.asar` is never stat-ed - see `DEFAULT_APP_ENTRY`).
  * @param {string} root the borrowed runtime directory
- * @param {string} [platform]
- */
+ * @param {string} [platform] */
 export function borrowedPaths(root, platform = process.platform) {
   return {
     root,
@@ -88,28 +40,18 @@ export function borrowedPaths(root, platform = process.platform) {
   };
 }
 
-/**
- * The directory entry name of the platform's Electron executable.
- *
+/** Name of the Electron executable for a platform, as it sits inside the directory.
  * @param {string} platform
- * @returns {string}
- */
+ * @returns {string} */
 function executableEntryName(platform) {
   if (platform === "win32") return "electron.exe";
   if (platform === "darwin") return "Electron.app";
   return "electron";
 }
 
-/**
- * `readdir` that answers `null` instead of throwing.
- *
- * The scan runs over directories this plugin does not own: permission errors,
- * a path that vanished mid-walk and a symlink loop are all normal events, not
- * failures the user should see.
- *
+/** A `readdir` that answers `null` instead of throwing: permission errors, vanishing paths and symlink cycles are normal events during a scan.
  * @param {string} dir
- * @returns {Promise<import("node:fs").Dirent[] | null>}
- */
+ * @returns {Promise<import("node:fs").Dirent[] | null>} */
 async function list(dir) {
   try {
     return await readdir(dir, { withFileTypes: true });
@@ -118,16 +60,9 @@ async function list(dir) {
   }
 }
 
-/**
- * The Electron version recorded inside a runtime directory.
- *
- * Electron's zip carries a plain `version` file; some repackers write
- * `version.json` instead. Anything else (a truncated file, a directory's name)
- * is reported as `null` rather than guessed.
- *
+/** The Electron version recorded in the runtime directory: the official zip carries a plain text `version`, a repack writes `version.json`, and neither is `null`.
  * @param {string} root
- * @returns {Promise<string | null>}
- */
+ * @returns {Promise<string | null>} */
 async function readVersion(root) {
   for (const name of VERSION_FILES) {
     let text;
@@ -151,20 +86,10 @@ async function readVersion(root) {
   return null;
 }
 
-/**
- * Decide whether `root` is a usable Electron runtime, reading nothing else.
- *
- * The executable must be a regular file (`Electron.app` a directory on macOS)
- * and a version file must name a version: the pair is what separates a runtime
- * from a folder that happens to be called `electron`. Whether the tree carries
- * `resources/default_app.asar` or `resources/app` is reported, not required —
- * this plugin passes its own app path on the command line, so a runtime whose
- * bundled app was stripped still starts the window.
- *
+/** Whether `root` is a usable Electron runtime. The executable must be a regular file (a directory on macOS) and the version file must yield a version - that pair is what separates a runtime from a folder that happens to be called electron. default_app.asar is only reported, never required: this plugin passes its own app path on the command line, so a runtime with the bundled app stripped still opens a window.
  * @param {string} root
  * @param {string} [platform]
- * @returns {Promise<{ root: string, binary: string, electronVersion: string, hasDefaultApp: boolean, hasApp: boolean } | null>}
- */
+ * @returns {Promise<{ root: string, binary: string, electronVersion: string, hasDefaultApp: boolean, hasApp: boolean } | null>} */
 export async function inspectBorrowed(root, platform = process.platform) {
   if (typeof root !== "string" || root.trim() === "") return null;
   const dir = root.trim();
@@ -190,30 +115,17 @@ export async function inspectBorrowed(root, platform = process.platform) {
   };
 }
 
-/**
- * Case- and separator-insensitive key for "is this the same directory".
- *
- * Windows paths compare case-insensitively, and a scan must not descend into
- * this plugin's own tree (its runtime is handled by the installer, not borrowed).
- *
+/** The key for whether two directories are the same, ignoring case and separators; a scan must also not walk into this plugin's own tree (its runtime belongs to the installer).
  * @param {string} dir
- * @returns {string}
- */
+ * @returns {string} */
 function keyOf(dir) {
   const unified = String(dir).replace(/\\/g, "/");
   return process.platform === "win32" ? unified.toLowerCase() : unified;
 }
 
-/**
- * Every Electron runtime under DSH's home that this plugin could borrow.
- *
- * The walk stops at the first directory that looks like a runtime: descending
- * into an extracted Electron tree would list tens of thousands of files for no
- * gain.
- *
+/** Every Electron runtime under the DSH home that can be borrowed. The walk stops at the first directory that looks like a runtime: entering an extracted Electron tree lists tens of thousands of files for no gain.
  * @param {{ home?: string, platform?: string, depth?: number, skip?: string[] }} [options]
- * @returns {Promise<Array<{ root: string, binary: string, electronVersion: string, hasDefaultApp: boolean, hasApp: boolean }>>}
- */
+ * @returns {Promise<Array<{ root: string, binary: string, electronVersion: string, hasDefaultApp: boolean, hasApp: boolean }>>} */
 export async function scanBorrowedRuntimes(options = {}) {
   const home = options.home;
   if (typeof home !== "string" || home.trim() === "") return [];
@@ -250,7 +162,7 @@ export async function scanBorrowedRuntimes(options = {}) {
     }
   }
 
-  // Newest first: a runtime closer to the pinned version is the better borrow.
+  // Newest first: the runtime closest to the pinned version is the best one to borrow.
   return found.sort((a, b) => {
     if (a.electronVersion !== b.electronVersion) return a.electronVersion < b.electronVersion ? 1 : -1;
     return a.root.localeCompare(b.root);

@@ -1,10 +1,7 @@
 /**
- * The 数据目录 group: where the folder lives, how big it is, and how the row
- * catches up after something else on the page moved bytes around.
- *
- * Its own file because the size row has to notice that something else changed
- * the directory — a clear pressed inside the group, or a component installed
- * from the group below.
+ * The data-directory group: where the folder lives, how big it is, and how the
+ * size row catches up after something else on the page moved bytes around — a
+ * clear pressed inside the group, or a component installed from the group below.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +17,7 @@ const componentGroup = (tree) =>
 
 const CANDIDATE = { root: "C:/Users/me/.dsh/dsh-orb/electron-runtime", electronVersion: "44.0.0", hasDefaultApp: true };
 
-/** The 数据目录 group, wherever it sits on the page. */
+/** The data-directory group, wherever it sits on the page. */
 const dataGroup = (tree) => collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupData"));
 
 test("数据目录 offers 还原至默认位置 only when there is a default to go back to", async () => {
@@ -37,8 +34,7 @@ test("数据目录 offers 还原至默认位置 only when there is a default to 
       contents: [],
     },
   });
-  // Order matters: the restore sits in front of 更改位置, because it is the
-  // cheaper action and the one a user who moved the directory wants most.
+  // Order matters: restore sits in front of "change location", because it is the cheaper action and the one a user who moved the directory wants most.
   assert.deepEqual(collect(dataGroup(away.tree), byClass("se-set-chip")).map(textOf), [
     "setDataDirRestore",
     "setDataDirChange",
@@ -100,8 +96,7 @@ test("还原至默认位置 inspects the default folder and confirms it as a res
 
   chipLabelled(tree, "setDataDirRestore").props.onClick();
   await tick();
-  // The client never builds a home path of its own; it asks the host to inspect
-  // the one the host named.
+  // The client never builds a home path of its own; it asks the host to inspect the one the host named.
   const inspect = calls.find((call) => call.method === "POST" && call.url.endsWith("/datadir/inspect"));
   assert.deepEqual(inspect.body, { target: info.defaultDir });
 
@@ -124,7 +119,7 @@ test("还原至默认位置 inspects the default folder and confirms it as a res
 /** How many times the page has asked the host for the directory's size. */
 const sizeReads = (calls) => calls.filter((call) => call.method === "GET" && /\/datadir$/.test(call.url)).length;
 
-/** The number the 占用大小 row is printing right now. */
+/** The number the size-on-disk row is printing right now. */
 const sizeText = (tree) => textOf(collect(dataGroup(tree), byClass("se-set-path"))[1] ?? { children: "" });
 
 test("占用大小 follows 清理缓存 instead of keeping the number from mount", async () => {
@@ -151,8 +146,7 @@ test("占用大小 follows 清理缓存 instead of keeping the number from mount
       tookMs: 3,
     },
   });
-  // One read on mount. The clear below the size row is what makes it read again:
-  // the button sits in this group, so the refresh is a plain call, not a token.
+  // One read on mount. The clear below the size row is what makes it read again: the button sits in this group, so the refresh is a plain call, not a token.
   assert.equal(sizeReads(calls), 1);
   const before = sizeText(tree);
 
@@ -178,10 +172,9 @@ test("安装 and 卸载组件 both refresh 占用大小", async () => {
   };
   const borrowed = await renderSettings({ component: "absent", dataDirInfo: info, scan: { candidates: [CANDIDATE] } });
   assert.equal(sizeReads(borrowed.calls), 1);
-  // A runtime arriving (~150 MB inside the data directory) and one leaving are
-  // both news to the size row. 借用 is used for the arrival because the stub
-  // leaves a plain install forever in `downloading`, and a poll that never ends
-  // keeps this test file alive.
+  // A runtime arriving (~150 MB) and one leaving are both news to the size row.
+  // The arrival borrows because the stub leaves a plain install forever in
+  // `downloading`, and a poll that never ends keeps this test file alive.
   collect(componentGroup(borrowed.tree), byClass("se-set-chip"))
     .find((chip) => textOf(chip) === "setCompScan")
     .props.onClick();

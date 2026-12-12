@@ -1,12 +1,7 @@
 /**
- * Unit tests for the `home` stamping shared by every list route.
- *
- *   node --test test/
- *
- * A delegation is drawn in the container its parent sits in, but the sidecar
- * only stores the row the user actually dragged. The client clears placements
- * and re-files rows when a workspace is re-targeted, so it has to know which
- * rows are inherited (write nothing) and which are stored (a real write).
+ * The `home` stamping shared by every list route: a delegation is drawn in its
+ * parent's container, but the sidecar stores only the row the user dragged. On a
+ * re-target the client must tell inherited rows (write nothing) from stored ones.
  */
 
 import test from "node:test";

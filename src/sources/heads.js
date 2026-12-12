@@ -1,52 +1,26 @@
 /**
- * dsh-session-navigator — L2 data source: session headers on disk.
- *
- * `<dshHome>/sessions/<encodedProjectDir>/<encodedSessionId>/session.v4.jsonl.zstd`
- *
- * The log is a concatenation of zstd frames; frame #1 holds the session header
- * line:
- *
- *   { type:"session", version:4, id, createdAt, cwd, isSeeded,
- *     delegationDepth, agentPreset, parentSession?, origin? }
- *
- * We decode *only* that frame. This costs a few hundred microseconds per
- * session and gives three things the projection cache cannot guarantee:
- *
- *   1. the session physically exists,
- *   2. its id and cwd (the cache's `identity` is a claim; the header is truth),
- *   3. headers for sessions the cache has not seen yet.
- *
- * Discovery walks the directory tree instead of re-deriving DSH's path encoding
- * (`C:\Users\mi\x` → `--C-Users-mi-x--`), which is an implementation detail that
- * has already changed once. Directory names are therefore treated as opaque;
- * identity comes from the decoded header, never from the path.
+  * The L2 data source: session headers on disk (`<dshHome>/sessions/<encProject>/<encSessionId>/session.v4.jsonl.zstd`),
+  * a row of zstd frames whose first is `{ type:"session", version, id, createdAt, cwd }`. Decoding only that frame proves
+  * the session exists and that id/cwd are real (`identity` is only a claim). Discovery walks directories, names opaque.
  */
 
 import { readdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { readFirstRecord } from "../dsh/zstd.js";
 import { sameVersion } from "./manifest.js";
-// The log name and format version are owned by sources/artifact.js (the writer);
-// importing them keeps a version bump from having to touch two files.
+// The log name and format version belong to the writer, sources/artifact.js, so a bump is a single edit.
 import { SESSION_FORMAT_VERSION, SESSION_LOG_FILE } from "./artifact.js";
 
 export { SESSION_FORMAT_VERSION, SESSION_LOG_FILE };
 
-/**
- * @param {string} dshHome
- * @returns {string} the sessions root
- */
+/** @param {string} dshHome @returns {string} the sessions root */
 export function sessionsDir(dshHome) {
   return join(dshHome, "sessions");
 }
 
-/**
- * Normalize one decoded header line into the shape the domain layer expects.
- *
+/** Shape a decoded header line the way the domain layer wants it; `null` when it is not a header or the version is unknown.
  * @param {any} raw
- * @param {{ logPath?: string, sizeBytes?: number, mtimeMs?: number }} [meta]
- * @returns {object | null} `null` for a non-header or unknown version
- */
+ * @param {{ logPath?: string, sizeBytes?: number, mtimeMs?: number }} [meta] @returns {object | null} */
 function normalizeHeader(raw, meta = {}) {
   if (!raw || typeof raw !== "object") return null;
   if (raw.type !== "session") return null;
@@ -63,45 +37,31 @@ function normalizeHeader(raw, meta = {}) {
     origin: typeof raw.origin === "string" ? raw.origin : null,
     logPath: meta.logPath ?? null,
     sizeBytes: Number.isFinite(meta.sizeBytes) ? meta.sizeBytes : null,
-    // Together with the size this is the cache key for the tail facts
-    // (`sources/logfacts.js`): a log only needs re-reading when it changed.
+    // With size this forms the tail-facts cache key (sources/logfacts.js): only a changed log needs a re-read.
     mtimeMs: Number.isFinite(meta.mtimeMs) ? meta.mtimeMs : null,
   };
 }
 
 /**
- * Decoded headers, one entry per log path.
- *
- * A header changes only when DSH rewrites the log, and a rewrite moves the
- * file's size, mtime or ctime. Decoding the same bytes again produced the same
- * header at 95 µs per session — 444 ms of every refresh at 5 000 sessions —
- * for an answer that was already in memory.
- *
- * ctime rides along because a rewrite can land on the same size and, on a
- * coarse filesystem, the same mtime; the inode change time still moves.
+  * Decoded headers, one per log. A header changes only when DSH rewrites the log, which moves size/mtime/ctime; decoding
+  * the same bytes again costs 95µs per session, 444ms per refresh of 5000, for an answer already in memory. ctime counts
+  * too: a rewrite can land on the same size, or the same mtime on a coarse filesystem, while inode change time moves.
  *
  * @type {Map<string, { key: string, header: object }>}
  */
 const headerCache = new Map();
 
-/** How many decoded headers stay cached. One entry is a small object. */
+/** How many decoded headers are cached: one entry is a small object. */
 const HEADER_CACHE_LIMIT = 20000;
 
-/**
- * @param {{ size: number, mtimeMs: number, ctimeMs: number }} info
- * @returns {string}
- */
+/** @param {{ size: number, mtimeMs: number, ctimeMs: number }} info @returns {string} */
 function versionKeyOf(info) {
   return `${info.size}\u0000${info.mtimeMs}\u0000${info.ctimeMs}`;
 }
 
-/**
- * Store one header, keeping the map bounded and its order most-recent-last.
- *
- * @param {string} logPath
+/** Remember a header, trimming the map to its cap and moving the newest use to the end. @param {string} logPath
  * @param {string} key
- * @param {object} header
- */
+ * @param {object} header */
 function rememberHeader(logPath, key, header) {
   headerCache.delete(logPath);
   headerCache.set(logPath, { key, header });
@@ -112,53 +72,31 @@ function rememberHeader(logPath, key, header) {
   }
 }
 
-/**
- * Drop cached headers for logs the walk did not find.
- *
- * Without this a DSH home the user moved away from keeps its headers for the
- * life of the process. The walk is the only moment the set of existing logs is
- * known, so it is also the moment to prune.
- *
- * @param {Set<string>} live
- */
+/** Drop headers of logs this walk did not find (else a home the user left keeps its headers until the process ends;
+  * the walk is the only moment holding the set of existing logs). @param {Set<string>} live */
 function sweepHeaderCache(live) {
   for (const logPath of headerCache.keys()) {
     if (!live.has(logPath)) headerCache.delete(logPath);
   }
 }
 
-/**
- * Drop every cached header.
- *
- * Tests use it; production never needs to, because a rewritten log changes the
- * version key and therefore misses on its own.
- */
+/** Drop every cached header. Tests use it; production does not, since a rewritten log simply misses. */
 export function clearHeaderCache() {
   headerCache.clear();
 }
 
-/**
- * Read one session header, reusing the decode when the log has not changed.
- *
- * The answer carries the `stat` the header was decoded against: the caller
- * writes it into the manifest (sources/manifest.js), and a scan that already
- * stat'ed the file must not pay for a second one.
- *
- * @param {string} logPath absolute path to `session.v4.jsonl.zstd`
- * @param {import("node:fs").Stats | null} [knownInfo] a stat the walk already took
- * @returns {Promise<{ header: object, info: import("node:fs").Stats } | null>}
- */
+/** Read one session header, reusing the last decode while the log is unchanged; the `stat` it was decoded against comes
+ * back too, so the manifest needs no second stat.
+ * @param {string} logPath @param {import("node:fs").Stats | null} [knownInfo] @returns {Promise<{ header: object, info: import("node:fs").Stats } | null> } */
 async function readSessionHeader(logPath, knownInfo) {
   /** @type {import("node:fs").Stats | null} */
   let info = knownInfo ?? null;
   if (info === null) {
     try {
-      // The log size is what the list shows in its 大小 column, and together with
-      // mtime it is also the version key of the cached decode.
+      // The log size is the list's size column, and with mtime it is also the key for a cached decode.
       info = await stat(logPath);
     } catch {
-      // A log the walk found a moment ago is gone now: report it as absent
-      // rather than as a broken read.
+      // A log the walk just saw is now gone: report absence, not a read failure.
       headerCache.delete(logPath);
       return null;
     }
@@ -184,27 +122,17 @@ async function readSessionHeader(logPath, knownInfo) {
   }
 }
 
-/** `session.v<N>.jsonl.zstd`: the format version is part of the file name. */
+/** `session.v<N>.jsonl.zstd`: the format version lives in the file name. */
 const LOG_NAME = /^session\.v(\d+)\.jsonl\.zstd$/;
 
-/**
- * How many header decodes run at once.
- *
- * Every header costs one open file and a small buffer. A few hundred sessions
- * read at once is a few hundred fds and tens of megabytes of buffers, and the
- * plugin shares the process with DSH itself.
- */
+/** How many headers decode at once: each keeps a file open plus a small buffer, so hundreds at once would mean hundreds
+  * of fds and tens of MB of buffers, while the plugin shares the process with DSH. */
 const HEAD_CONCURRENCY = 8;
 
-/**
- * Run `fn` over `items` with at most `limit` in flight, preserving order.
- *
+/** Run `fn` over `items`, at most `limit` in flight, keeping order.
  * @template T, R
- * @param {T[]} items
- * @param {number} limit
- * @param {(item: T, index: number) => Promise<R>} fn
- * @returns {Promise<R[]>}
- */
+ * @param {T[]} items @param {number} limit
+ * @param {(item: T, index: number) => Promise<R>} fn @returns {Promise<R[]>} */
 async function mapLimit(items, limit, fn) {
   /** @type {R[]} */
   const out = new Array(items.length);
@@ -221,18 +149,9 @@ async function mapLimit(items, limit, fn) {
   return out;
 }
 
-/**
- * The newest log in one session directory, or `null` when there is none.
- *
- * The name carries the format version, so building the path from the current
- * constant would make every session written by another DSH version invisible —
- * it would simply not appear in the list, with no error anywhere. Reading the
- * directory keeps old logs visible, and picking the highest version means a
- * session that was upgraded in place is read once.
- *
- * @param {string} dir
- * @returns {Promise<string | null>}
- */
+/** The newest log in a session directory, or `null`. Names carry the format version, so joining the current constant
+ * would silently lose sessions another version wrote; listing keeps old logs, and the highest version reads once.
+ * @param {string} dir @returns {Promise<string | null>} */
 async function newestLog(dir) {
   let entries;
   try {
@@ -256,22 +175,11 @@ async function newestLog(dir) {
 }
 
 /**
- * Discover every session log under `<dshHome>/sessions`.
- *
- * Layout is two levels deep (`<project>/<session>/<file>`), but both levels are
- * walked defensively: a stray file or a nested directory is skipped rather than
- * throwing, because a plugin must never take the app down over a data-dir quirk.
- *
- * The expensive part is the innermost level: a session directory is read only to
- * learn which format version its log is named after, and at 5 000 sessions that
- * is 5 000 directory reads for names the last run already recorded. `known` — the
- * manifest's log map — answers for those: the recorded path is stat'ed instead,
- * and the directory is read only for a session directory that is new, renamed, or
- * whose recorded log has gone (an in-place format upgrade). The two outer levels
- * still have to be walked, because a new session appears there and nowhere else.
- *
- * The result is sorted by path, so "the same session id was found twice" always
- * resolves the same way (see `scanHeaders`).
+  * Discover every session log under `<dshHome>/sessions`. The two-level layout (`<project>/<session>/<file>`) is walked
+  * defensively: stray files and extra nesting are skipped, never thrown, so a data-directory quirk cannot take the app
+  * down. The innermost level is the expensive one (it only learns the format version in the name); `known`, the
+  * manifest's log table, answers from recorded stats, so only new, renamed, or vanished records are listed. Sorted by
+  * path, so a duplicate id always resolves the same way.
  *
  * @param {string} dshHome
  * @param {{ known?: Map<string, { size: number, mtimeMs: number, ctimeMs?: number }> }} [options]
@@ -284,8 +192,7 @@ export async function discoverLogs(dshHome, options = {}) {
   /** @type {Array<{ dir: string, projectDir: string, knownPath: string | null }>} */
   const sessionDirs = [];
 
-  // Session directory → the log the last run found in it. A log path is
-  // `<dir>/<name>`, so the directory is the join key.
+  // Session directory → the log last found in it: a log path is `<dir>/<name>`, so the directory is the join key.
   /** @type {Map<string, string>} */
   const knownByDir = new Map();
   for (const logPath of options.known?.keys() ?? []) knownByDir.set(dirname(logPath), logPath);
@@ -322,8 +229,7 @@ export async function discoverLogs(dshHome, options = {}) {
         info = await stat(entry.knownPath);
         logPath = entry.knownPath;
       } catch {
-        // Written by a newer format version, renamed, or gone: ask the
-        // directory. One extra read for a session that was upgraded in place.
+        // Written by a newer version, renamed, or gone: ask the directory. An upgraded session just reads once more.
         info = null;
       }
     }
@@ -336,14 +242,9 @@ export async function discoverLogs(dshHome, options = {}) {
 }
 
 /**
- * Read every session header under the sessions root, and report the file
- * versions behind them.
- *
- * `known` is the manifest's log map (sources/manifest.js). A recorded path whose
- * size, mtime and ctime still match is answered without opening the log: at
- * 5 000 sessions that is the difference between ~440 ms of first-frame decoding
- * and none. Everything else — a rewritten log, a new session, a cache that was
- * never written — takes the ordinary decode.
+  * Read every session header under the sessions root and report the file versions behind them. `known` is the manifest's
+  * log table: a recorded path whose size/mtime/ctime still match is not opened — with 5000 sessions that is the
+  * difference between ~440ms of first-frame decoding and nothing; the rest decode as usual.
  *
  * @param {string} dshHome
  * @param {{ known?: Map<string, { size: number, mtimeMs: number, ctimeMs?: number, header: object }> }} [options]
@@ -354,10 +255,9 @@ export async function scanHeaders(dshHome, options = {}) {
   const logs = await discoverLogs(dshHome, { known });
   const results = await mapLimit(logs, HEAD_CONCURRENCY, async (found) => {
     const prior = known?.get(found.logPath);
-    // The manifest answered for this exact file version: no open, no decode.
+    // The manifest has an answer for this file version: no open, no decode.
     if (prior && found.info && sameVersion(prior, found.info)) {
-      // Keep the in-process cache in step — the log facts are keyed against it,
-      // and a listing that reopened the log would undo the point of the manifest.
+      // Keep the in-process cache in step: log facts key off it, so reopening the log would waste the manifest.
       rememberHeader(found.logPath, versionKeyOf(found.info), prior.header);
       return { logPath: found.logPath, header: prior.header, info: found.info };
     }
@@ -377,19 +277,17 @@ export async function scanHeaders(dshHome, options = {}) {
       ctimeMs: result.info.ctimeMs,
       header: result.header,
     });
-    // `discoverLogs` sorted the paths, and a `Map` keeps the first write, so two
-    // copies of one session id resolve to the same header on every scan instead
-    // of depending on which parallel read finished first.
+    // discoverLogs sorts by path and a Map keeps the first write, so two copies of one id get the same header every scan,
+    // regardless of which parallel read finishes first.
     if (!headers.has(result.header.id)) headers.set(result.header.id, result.header);
   }
-  // This walk just enumerated every log under the home, so anything cached for
-  // a path it did not see belongs to a home that is no longer being read.
+  // This walk just listed every log under home, so a cached path it did not see belongs to a home no longer read.
   sweepHeaderCache(new Set(logs.map((entry) => entry.logPath)));
   return { headers, logs: entries };
 }
 
 /**
- * Read every session header under the sessions root.
+  * Read every session header under the sessions root.
  *
  * @param {string} dshHome
  * @param {{ known?: Map<string, any> }} [options] see `scanHeaders`

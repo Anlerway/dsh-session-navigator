@@ -1,27 +1,8 @@
 #!/usr/bin/env node
 /**
- * Rebuild lib/client.js from the fragments in src/client/.
- *
- * The client half is one factory the module loader hands to us, so there is no
- * module system to split it into: the fragments are plain byte ranges of the one
- * file, and this script is the only thing that ever writes lib/client.js. It
- * concatenates the fragments named in src/client/manifest.json, in order,
- * prepends the one-line marker below, and performs exactly one transform: a
- * `@inline` marker is replaced by the text of the asset file it names. There is
- * no wrapper and no import, so what a reviewer reads in the fragments is what
- * the browser runs. The marker exists because the failure this file was written
- * to stop is somebody patching the bundle and losing the patch on the next
- * build.
- *
- * Usage:
- *   node scripts/build-client.mjs            write lib/client.js
- *   node scripts/build-client.mjs --check    compare with disk, exit 1 on drift
- *   node scripts/build-client.mjs --list     print the fragment table, write nothing
- *
- * `--check` is the drift guard: it says whether the checked-in bundle still matches
- * its sources, and it is cheap enough to run on every change. When it fails it
- * names the first byte that differs, because "the build is stale" is useless
- * without knowing which fragment moved.
+ * Rebuild lib/client.js from the src/client/ fragments: concatenate bytes in manifest order, put the GENERATED marker
+ * first, and make one transform (`@inline` becomes the asset it names). No wrapper, no imports — what a fragment reads
+ * is what the browser runs. `--check` reports the first differing byte; "stale" alone would be useless.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -34,16 +15,13 @@ const SRC_DIR = join(ROOT, "src", "client");
 const MANIFEST = join(SRC_DIR, "manifest.json");
 const OUTPUT = join(ROOT, "lib", "client.js");
 
-/**
- * The first line of every build. One line, so it survives being pasted into an
- * issue and so `git diff` on a real edit still starts at the edit.
- */
+/** First line of every artefact: one line, so it survives a paste into an issue and a real edit still opens the diff. */
 const HEADER = "// GENERATED FILE — edit src/client/ then run `node scripts/build-client.mjs`. Do not edit by hand.\n";
 
 /** `/* @inline <path> *\/ ""` or `/* @inline <dir>/*.json *\/ {}`. */
 const INLINE_RE = /\/\* @inline ([A-Za-z0-9_./*-]+) \*\/ (""|\{\})/g;
 
-/** A fragment larger than this means the split has drifted; warn, do not fail. */
+/** A fragment over this many lines means the split drifted; warn only, never fail. */
 const FRAGMENT_WARN_LINES = 2000;
 
 const USAGE = [
@@ -54,15 +32,9 @@ const USAGE = [
   "  --list     print the fragment table (order, lines, bytes) and exit",
 ].join("\n");
 
-/**
- * Read and validate the ordered fragment list.
- *
- * A manifest that silently drops a file is the worst failure mode this script
- * has — the app would lose code and every test would still pass — so an unlisted
- * fragment, a missing one, or a duplicate is a hard error rather than a warning.
- *
- * @returns {{ file: string, note: string }[]}
- */
+/** Read and validate the ordered manifest: one that silently misses a file is the worst failure mode — the app runs
+ * with less code and every test still passes — so unlisted, missing and duplicate entries are hard errors.
+ * @returns {{ file: string, note: string }[]} */
 function readManifest() {
   const raw = readFileSync(MANIFEST, "utf8");
   let entries;
@@ -108,16 +80,9 @@ function sha256(buffer) {
   return createHash("sha256").update(buffer).digest("hex");
 }
 
-/**
- * Concatenate the fragments in manifest order.
- *
- * Every fragment is read as bytes and appended as bytes: no decoding, so a
- * fragment cannot acquire or lose a line ending on the way through. The header
- * is the only bytes this script adds, and it is not in any fragment -- a marker
- * that lived in `00-head.js` would be an invitation to delete it.
- *
- * @returns {{ output: Buffer, parts: { file: string, bytes: number, lines: number }[] }}
- */
+/** Concatenate in manifest order. Every piece is read and appended as bytes, never decoded, so no line ending appears or
+ * vanishes on the way; this script's only added bytes are the marker line, which lives in no fragment on purpose.
+ * @returns {{ output: Buffer, parts: { file: string, bytes: number, lines: number }[] }} */
 function build() {
   const entries = readManifest();
   const parts = [];
@@ -138,27 +103,9 @@ function build() {
   return { output: inlined, parts };
 }
 
-/**
- * Expand every `@inline` marker into the asset it names.
- *
- * Two forms, both of which must sit in expression position so the built file
- * stays valid JavaScript:
- *
- *   const CSS   = /* @inline assets/panel.css *\/ "";
- *   const DICTS = /* @inline assets/i18n/*.json *\/ {};
- *
- * The first inlines one file as a JSON string literal, which is why quotes,
- * backslashes, newlines and `${}` inside the asset need no escaping in the
- * fragment. The second inlines a directory of .json files as one object keyed by
- * file name, so ten languages cost one marker instead of ten.
- *
- * Only `assets/` is readable here. A build script that can inline any path turns
- * a review of src/client/ into a review of the machine.
- *
- * @param {string} text the concatenated fragments
- * @returns {string} the same text with every marker replaced
- * @throws {Error} on an unknown path, a missing asset, or a marker left behind
- */
+/** Expand every `@inline` marker: `""` inlines one file as a template literal (so quotes, backslashes, newlines and
+ * `${}` in the asset need no escaping), `{}` inlines a directory of .json as an object keyed by name. Both forms must sit
+ * in expression position and may only read assets/. @param {string} text @returns {string} @throws {Error} on a marker */
 function applyInlines(text) {
   const expanded = text.replace(INLINE_RE, (whole, spec, placeholder, offset) => {
     const glob = spec.includes("*");
@@ -199,9 +146,8 @@ function applyInlines(text) {
       }
       return jsLiteral(key) + ": " + jsLiteral(parsed);
     });
-    // The object closes on the column its marker opened on: the bundle keeps a
-    // 4-space body indent, and a brace at column 0 would still parse but reads as
-    // a fragment boundary to anyone scanning lib/client.js.
+    // The object closes at the marker's own column: the artefact keeps its indent, a column-0 brace still parses, and a
+    // reader scanning the bundle sees a fragment boundary.
     const indent = lineIndentAt(text, offset);
     const body = entries.map((entry) => indent + "  " + entry).join(",\n");
     return "{\n" + body + "\n" + indent + "}";
@@ -215,37 +161,18 @@ function applyInlines(text) {
   return expanded;
 }
 
-/**
- * The leading whitespace of the line `offset` falls on.
- *
- * A marker sits at the end of an assignment, so its own column is what the
- * generated object lines up with; reading it back from the text keeps the
- * generator from hard-coding an indent that only one fragment happens to use.
- *
- * @param {string} text
- * @param {number} offset index of the marker's first character
- * @returns {string} spaces or tabs, possibly empty
- */
+/** The leading whitespace of the line `offset` sits on: markers land at the end of an assignment, so the artefact aligns
+ * to that column — read back from the text, never a hard-coded indent that is true of one fragment only. @param {string} text
+ * @param {number} offset index of the marker's first character @returns {string} */
 function lineIndentAt(text, offset) {
   const start = text.lastIndexOf("\n", offset - 1) + 1;
   const match = /^[ \t]*/.exec(text.slice(start, offset));
   return match ? match[0] : "";
 }
 
-/**
- * One file inlined as a template literal, verbatim.
- *
- * The product keeps the sheet one rule per line, which is what makes a diff of
- * lib/client.js readable and what the stylesheet tests query; a JSON string
- * literal would flatten the whole sheet into one line. Verbatim inlining is only
- * safe when the asset contains none of the three sequences that close a template
- * literal early, so this refuses instead of escaping: an escaped sheet is a sheet
- * nobody can grep.
- *
- * @param {string} text
- * @param {string} spec path shown in the error
- * @returns {string}
- */
+/** Inline one file verbatim as a template literal: one rule per line, so a diff reads and the style tests can check it.
+ * Verbatim is only safe when the asset holds none of the sequences that close a template early, so this rejects.
+ * @param {string} text @param {string} spec path shown in the error @returns {string} */
 function templateLiteral(text, spec) {
   const opener = "$" + "{";
   if (text.includes(String.fromCharCode(96)) || text.includes("\\") || text.includes(opener)) {
@@ -254,28 +181,15 @@ function templateLiteral(text, spec) {
   return String.fromCharCode(96) + text + String.fromCharCode(96);
 }
 
-/**
- * A JSON value as a JavaScript literal.
- *
- * JSON is already valid JavaScript for strings, numbers, objects and arrays; the
- * one gap is U+2028 and U+2029, legal in JSON but line terminators to older
- * engines, so they are escaped rather than dropped. Values arrive here either
- * already parsed (a dictionary object) or already a string (one asset), which is
- * why the caller decides and this only serializes.
- *
- * @param {unknown} value
- * @returns {string}
- */
+/** Write one JSON value as a JS literal. Strings, numbers, objects and arrays are already valid JS; the only seam is
+ * U+2028 / U+2029 — legal in JSON, a line terminator to older engines — so they are escaped, not dropped.
+ * @param {unknown} value @returns {string} */
 function jsLiteral(value) {
   return JSON.stringify(value).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 }
 
-/**
- * Read one asset and prove it lives under assets/.
- *
- * @param {string} spec path relative to the repository root
- * @returns {Buffer}
- */
+/** Read one asset and prove it lives under assets/. @param {string} spec path relative to the repository root
+ * @returns {Buffer} */
 function readAsset(spec) {
   const target = resolve(ROOT, spec);
   if (relative(ASSET_DIR, target).startsWith("..")) {
@@ -284,18 +198,9 @@ function readAsset(spec) {
   return readFileSync(target);
 }
 
-/**
- * The two lines the host looks for, checked on every build.
- *
- * A fragment can be reordered or renamed and every test can still pass: the panel
- * is only exercised through the bundle's own exports, so a bundle that no longer
- * announces itself as `dsh-session-navigator` loads as nothing at all. Catching
- * that here costs two regular expressions and turns a silent 空白面板 into a
- * failed build.
- *
- * @param {Buffer} output the assembled bundle
- * @throws {Error} when the loader call or the exported surface is missing
- */
+/** The two lines the host looks for, verified on every build: fragments can be reordered while every test stays green,
+ * but a package that no longer calls itself `dsh-session-navigator` loads as nothing, so the build fails instead.
+ * @param {Buffer} output the assembled bundle @throws {Error} when the loader call or exports are missing */
 function assertContract(output) {
   const head = output.subarray(0, 4000).toString("utf8");
   if (!/window\.__ModuleLoader__\.load\(\{\s*id:\s*"dsh-session-navigator"/.test(head)) {
@@ -309,13 +214,8 @@ function assertContract(output) {
   }
 }
 
-/**
- * Where the rebuild and the file on disk stop agreeing.
- *
- * @param {Buffer} expected
- * @param {Buffer} actual
- * @returns {{ offset: number, truncated: boolean }}
- */
+/** At which byte the rebuilt result first differs from the file on disk. @param {Buffer} expected @param {Buffer} actual
+ * @returns {{ offset: number, truncated: boolean }} */
 function firstDifference(expected, actual) {
   const limit = Math.min(expected.length, actual.length);
   let offset = 0;
@@ -323,10 +223,7 @@ function firstDifference(expected, actual) {
   return { offset, truncated: offset === limit };
 }
 
-/**
- * @param {Buffer} buffer
- * @param {number} offset
- */
+/** @param {Buffer} buffer @param {number} offset */
 function describeAt(buffer, offset) {
   const line = buffer.subarray(0, offset).toString("latin1").split("\n").length;
   const column = offset - buffer.subarray(0, offset).lastIndexOf(0x0a);
@@ -410,14 +307,13 @@ function main(argv) {
   try {
     current = readFileSync(OUTPUT);
   } catch {
-    // missing output is fine; it will be created
+    // No artefact yet is fine: it gets created.
   }
   if (current !== null && current.equals(built.output)) {
     console.log("lib/client.js unchanged: " + summarize(built));
     return 0;
   }
-  // lib/ holds nothing but this artifact, so a fresh checkout has no such
-  // directory; the build creates it rather than making the caller do it.
+  // lib/ holds only this artefact and a fresh clone has no such directory: the build creates it, no caller does.
   mkdirSync(dirname(OUTPUT), { recursive: true });
   writeFileSync(OUTPUT, built.output);
   console.log("wrote lib/client.js: " + summarize(built));
@@ -425,10 +321,8 @@ function main(argv) {
   return 0;
 }
 
-/**
- * A bad manifest is an operator mistake, not a crash: print the sentence and exit
- * 1 instead of dumping a stack trace at somebody who only forgot an entry.
- */
+/** A bad manifest is a slip, not a crash: print this line and exit 1 rather than hand a stack trace to whoever missed
+ * one entry. */
 try {
   process.exitCode = main(process.argv.slice(2));
 } catch (cause) {

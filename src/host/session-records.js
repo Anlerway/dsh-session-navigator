@@ -1,38 +1,12 @@
 /**
- * dsh-session-navigator — the records this plugin keeps about one session.
- *
- * Deleting a session removes its directory from DSH's sessions tree and nothing
- * else. The plugin, though, holds a few things *about* it:
- *
- *   - `annotations.v1.json`  tags, note, 收藏, 待办 — the user's own words about
- *     the session, which must not outlive it;
- *   - `summaries.v1.json`    the AI fields (标题/描述/标签) the user paid for, and
- *     the note they were merged into;
- *   - `tree.v1.json`         a `sessionPlacement` row and any 快捷方式 (shortcut)
- *     pointing at the session;
- *   - the 会话内容 index       the transcript text cached for search.
- *
- * Two callers need the same sweep, and they ask the opposite question:
- *
- *   - 永久删除 (purge) knows exactly which ids are gone. Its records must go at
- *     the same moment as the payload, or the bin empties while the annotations
- *     page still lists rows for sessions that cannot be opened.
- *   - 清理缓存 knows which ids *exist* and treats every other key as an orphan —
- *     a session deleted by DSH itself, by an earlier build of this plugin, or by
- *     anything else that never told us. Nothing else would ever collect those,
- *     because no code path revisits a key it has no session for.
- *
- * Both go through `prune`, so the two answers cannot drift apart.
+ * The records this plugin keeps about a session: annotations, summaries, tree
+ * placements and shortcuts, and cached transcript text. Permanent delete knows which ids
+ * are gone, Clear cache treats every other key as an orphan; both go through `prune`.
  */
 
 import { dropShortcutsTo } from "../domain/shortcuts.js";
 
-/**
- * The ids in `ids` that are usable as document keys.
- *
- * @param {any} ids
- * @returns {Set<string>}
- */
+/** @param {any} ids @returns {Set<string>} the ids usable as document keys */
 function idSet(ids) {
   /** @type {Set<string>} */
   const out = new Set();
@@ -42,18 +16,8 @@ function idSet(ids) {
   return out;
 }
 
-/**
- * Drop the cached transcript text of these sessions.
- *
- * Not a sidecar, but the same promise: the index holds the conversation itself,
- * and a purged session leaving its text in a file the user cannot see is exactly
- * the leak the rest of this module exists to prevent. The disk write is
- * best-effort — the index in memory is already correct, and a stale file is
- * dropped by the next flush.
- *
- * @param {any} api
- * @param {string[]} ids
- * @returns {Promise<number>} how many cached transcripts were dropped
+/** Drop the cached transcript text: the index holds the conversation itself, so a purged session leaving its text behind is the leak this module prevents.
+ * @param {any} api @param {string[]} ids @returns {Promise<number>} transcripts dropped
  */
 async function forgetContent(api, ids) {
   if (ids.length === 0) return 0;
@@ -71,15 +35,8 @@ async function forgetContent(api, ids) {
   return dropped;
 }
 
-/**
- * Delete every record whose session id `shouldDrop` accepts.
- *
- * A document is only written when it actually holds something to drop, because
- * every write bumps a revision and wakes the client's revision watcher.
- *
- * @param {any} api
- * @param {(id: string) => boolean} shouldDrop
- * @returns {Promise<{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }>}
+/** Delete every record whose session id `shouldDrop` accepts; a document is written only when it holds something to drop, since every write wakes the revision watcher.
+ * @param {any} api @param {(id: string) => boolean} shouldDrop @returns {Promise<{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }>}
  */
 async function prune(api, shouldDrop) {
   /** @type {{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }} */
@@ -125,11 +82,9 @@ async function prune(api, shouldDrop) {
 }
 
 /**
- * Forget everything this plugin stored about these sessions.
- *
- * Called the moment their payload is deleted permanently. Failures are not
- * swallowed here: purge reports them per id, the same way it reports a locked
- * file, so the user is not told the bin is empty while a record remains.
+ * Forget everything this plugin stored about these sessions, called the moment
+ * their payload is deleted permanently. Failures are not swallowed: purge reports
+ * them per id, so the bin is never declared empty while a record remains.
  *
  * @param {any} api
  * @param {string[]} ids
@@ -144,15 +99,10 @@ export async function forgetSessionRecords(api, ids) {
 }
 
 /**
- * Forget every record whose session no longer exists.
- *
- * `known` is the answer to "which sessions exist right now": the live ones and
- * the ones in the bin (a trashed session is not gone, and its annotation is what
- * makes the bin row readable). Anything else is an orphan.
- *
- * The 会话内容 index is deliberately left out: its own `sync` already drops
- * entries whose session left the listing, and 清理缓存 deletes the whole file
- * when it wants the bytes back.
+ * Forget every record whose session no longer exists. `known` is the answer to
+ * "which sessions exist right now": live ones and the bin, whose annotations keep
+ * its rows readable. The session-content index is left to its own `sync`, which drops
+ * entries whose session left the listing.
  *
  * @param {any} api
  * @param {Iterable<string>} known

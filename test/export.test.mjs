@@ -1,18 +1,7 @@
 /**
- * Tests for src/domain/export.js — turning a session log into Markdown/JSONL.
- *
- * Every fixture here is shaped the way a real v4 log is shaped, because that is
- * the bug these tests exist to prevent: the first version of this file invented
- * its own shapes (`at`, `data.content` on assistant messages, a `surfaceOp.kind`
- * mask), so it passed while the shipped export dropped *every* assistant
- * message and *every* tool call on real logs — a session of 18,700 calls
- * exported as 0. So: `time` not `at`, `data.message.content` for the model,
- * `source.kind` for who is speaking, `tool/call` as its own event, and the
- * checkpoint DSH writes when it compacts a long conversation.
- *
- * The other half is the contract: what was said is never dropped. Surface
- * operations and compaction are *reported* — a note, a labelled section, a count
- * in the header — never applied as a filter.
+ * src/domain/export.js: fixtures mirror a real v4 log; an export that invented
+ * its own shapes dropped every assistant message and tool call (18,700 → 0).
+ * What was said is never dropped — surface ops and compaction are only reported.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -65,8 +54,7 @@ test("the shapes a real log uses are the shapes that get read", () => {
   const turns = turnsOf(log().events);
   assert.deepEqual(turns.map((turn) => turn.role), ["user", "assistant"]);
   assert.equal(turns[0].text, "先看排序");
-  // data.message.content, not data.content: reading the wrong level emptied
-  // every assistant turn in the export.
+// data.message.content, not data.content: reading the wrong level emptied every assistant turn.
   assert.equal(turns[1].text, "好的。");
   assert.equal(turns[1].reasoning, "先读代码");
   assert.equal(turns[1].tools.length, 1, "the block and the event are one call");
@@ -116,8 +104,7 @@ test("the context DSH injects is not the user talking", () => {
 });
 
 test("a user message with no source at all is still the user", () => {
-  // Older logs had no source field; treating "unknown" as machine text dropped
-  // the human.
+// Older logs had no source field; treating "unknown" as machine text dropped the human.
   const turns = turnsOf([{ seq: 1, time: T0, type: "user/message", data: { content: [{ type: "text", text: "老日志" }] } }]);
   assert.deepEqual(turns.map((turn) => turn.text), ["老日志"]);
 });
@@ -185,8 +172,7 @@ test("a tool result whose call is gone keeps its output on a turn of its own", (
 
 test("blocksOf tolerates a plain string and unknown block types", () => {
   assert.deepEqual(blocksOf("hello"), { text: "hello", reasoning: "", tools: [] });
-  // An unknown type that carries words keeps them: dropping the block dropped
-  // the whole message when it was the only one in the turn.
+// An unknown type that carries words keeps them: dropping the block dropped the whole message when it was the only one in the turn.
   assert.deepEqual(blocksOf([{ type: "mystery", text: "x" }]), { text: "x", reasoning: "", tools: [] });
   assert.deepEqual(blocksOf([{ type: "image", source: {} }]), { text: "![图片]", reasoning: "", tools: [] });
   assert.deepEqual(blocksOf(null), { text: "", reasoning: "", tools: [] });
@@ -265,8 +251,7 @@ test("exportFileName strips characters a filesystem refuses", () => {
 });
 
 test("a title is truncated by code point, not by UTF-16 unit", () => {
-  // 79 characters then an emoji: a naive `.slice(0, 80)` keeps half the pair and
-  // the download route's encodeURIComponent then throws.
+// 79 characters then an emoji: a naive `.slice(0, 80)` keeps half the pair, and the download route's encodeURIComponent then throws.
   const title = "a".repeat(79) + "🎉" + "b".repeat(10);
   const name = exportFileName({ id: "x" }, title, "md");
   assert.equal(Array.from(name.replace(/\.md$/, "")).length, 80, "80 code points survive");

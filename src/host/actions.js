@@ -1,26 +1,7 @@
 /**
- * dsh-session-navigator — operations that must go through DSH itself.
- *
- * Rename, fork, archive and pin are all *native* concepts: DSH already owns the
- * session title event, the fork seed, the archived set and the pinned set. The
- * plugin therefore never stores them (hard constraint 2 / S8 in 实现粗规划.md);
- * it calls the same host services the official UI calls, then makes our own
- * derived view catch up.
- *
- * The service names below are the runtime ones registered by the desktop
- * profile (see `dsh-api-session-controller`, `dsh-api-workspace-controller`):
- *
- *   sessionController        rename / fork
- *   workspaceController      rename / archiveSession / unarchiveSession /
- *                            pinSession / unpinSession
- *   sessionProjectionCache   write(session) — flush the L1 projection cache
- *
- * The last one matters: the list title normally comes from the projection cache
- * on disk, which is written on session creation, on `turn/end` and on disposal,
- * and otherwise throttled (200 events / 5 s). A rename appends exactly one
- * `session/title` event, so without an explicit flush the new title could take
- * five seconds to appear. Flushing right after the rename closes that gap at the
- * source instead of papering over it with an in-memory overlay.
+ * Operations that must go through DSH itself: rename, fork, archive, pin and workspace delete are native concepts DSH already
+ * owns (hard constraint 2 / S8), so the plugin never stores them — it calls the same services the official
+ * UI calls (sessionController, workspaceController, sessionProjectionCache) and flushes the throttled L1 title cache.
  */
 
 import { spawn } from "node:child_process";
@@ -34,12 +15,7 @@ import { revealNatively } from "./native-reveal.js";
 import { revealWithAgent } from "./reveal-agent.js";
 import { FIXED_NODES } from "../constants.js";
 
-/**
- * The session controller, or a `capability-missing` error.
- *
- * @param {any} ctx
- * @returns {any}
- */
+/** The session controller, or a `capability-missing` error. @param {any} ctx @returns {any} */
 function sessionControllerOf(ctx) {
   const controller = getService(ctx, "sessionController");
   if (!controller) {
@@ -51,12 +27,7 @@ function sessionControllerOf(ctx) {
   return controller;
 }
 
-/**
- * The workspace controller, or a `capability-missing` error.
- *
- * @param {any} ctx
- * @returns {any}
- */
+/** The workspace controller, or a `capability-missing` error. @param {any} ctx @returns {any} */
 function workspaceControllerOf(ctx) {
   const controller = getService(ctx, "workspaceController");
   if (!controller) {
@@ -68,14 +39,7 @@ function workspaceControllerOf(ctx) {
   return controller;
 }
 
-/**
- * Bring the derived view back in line after a native mutation.
- *
- * The header scan is TTL-cached, so without this a caller that immediately
- * re-reads `/bootstrap` could still see the pre-mutation listing.
- *
- * @param {any} api
- */
+/** Bring the derived view back in line after a native mutation: the header scan is TTL-cached, so without this an immediate `/bootstrap` re-read could still see the pre-mutation listing. @param {any} api */
 function refresh(api) {
   try {
     api.reader.invalidate();
@@ -84,16 +48,7 @@ function refresh(api) {
   }
 }
 
-/**
- * Flush the L1 projection cache for one session, if this build has one.
- *
- * Best effort on purpose: the rename already succeeded, and failing the whole
- * request because a *cache* could not be refreshed would be worse than showing
- * the new title a few seconds late.
- *
- * @param {any} ctx
- * @param {string} sessionId
- */
+/** Flush the L1 projection cache for one session, if this build has one; best effort on purpose, since the rename already succeeded and a stale *cache* beats a failed request. @param {any} ctx @param {string} sessionId */
 async function flushProjection(ctx, sessionId) {
   try {
     const cache = getService(ctx, "sessionProjectionCache");
@@ -107,15 +62,9 @@ async function flushProjection(ctx, sessionId) {
 }
 
 /**
- * Rename a session by appending a user-authored `session/title` event.
- *
- * DSH treats a user rename as authoritative: it supersedes automatic title
- * generation, so the new name sticks across later turns. The session is resumed
- * first if it is cold — exactly what the official rename does.
- *
- * @param {any} api
- * @param {string} sessionId
- * @param {string} title
+ * Rename a session by appending a user-authored `session/title` event, which DSH treats as authoritative:
+ * it supersedes automatic title generation, so the name sticks across later turns.
+ * @param {any} api @param {string} sessionId @param {string} title
  * @returns {Promise<{ sessionId: string, title: string, seq: number }>}
  */
 export async function renameSession(api, sessionId, title) {
@@ -130,15 +79,9 @@ export async function renameSession(api, sessionId, title) {
 }
 
 /**
- * Rename a workspace.
- *
- * Duplicate names are rejected by DSH itself (`workspace/name-conflict`); the
- * plugin deliberately does not pre-validate, so its rule can never drift from
- * the host's.
- *
- * @param {any} api
- * @param {string} workspaceId
- * @param {string} title
+ * Rename a workspace. Duplicate names are rejected by DSH itself (`workspace/name-conflict`) and deliberately
+ * not pre-validated, so the plugin's rule can never drift from the host's.
+ * @param {any} api @param {string} workspaceId @param {string} title
  * @returns {Promise<{ workspaceId: string, title: string }>}
  */
 export async function renameWorkspace(api, workspaceId, title) {
@@ -152,16 +95,9 @@ export async function renameWorkspace(api, workspaceId, title) {
 }
 
 /**
- * Delete a workspace registration, keeping its files and its sessions.
- *
- * This is DSH's own delete: the registry entry goes away, the directory and
- * every session log stay on disk. A session that was grouped under it therefore
- * has no workspace any more, which is exactly what 未分组 is for — it shows up
- * there instead of vanishing. Re-registering the same directory brings the
- * workspace back, sessions and all.
- *
- * @param {any} api
- * @param {string} workspaceId
+ * Delete a workspace registration, keeping its files and its sessions: only the registry entry goes away, so a
+ * session grouped under it has no workspace any more and shows up under the ungrouped node instead of vanishing.
+ * @param {any} api @param {string} workspaceId
  * @returns {Promise<{ workspaceId: string, deleted: boolean }>}
  */
 export async function deleteWorkspace(api, workspaceId) {
@@ -171,15 +107,12 @@ export async function deleteWorkspace(api, workspaceId) {
   }
   const result = await controller.delete({ workspaceId });
   refresh(api);
-  // References die with their target (a shortcut row is not deletable by hand):
-  // a workspace's sessions move to 未分组, but a shortcut that pointed at the
-  // container itself has nothing left to open.
+  // References die with their target (a shortcut row is not deletable by hand): a shortcut that
+  // pointed at the container itself has nothing left to open.
   await api.documents.tree.mutate((draft) => {
     dropShortcutsTo(draft, "workspace", workspaceId);
-    // The workspace node is gone too, so the references that lived *inside* it
-    // would be parented to a node the projection no longer renders: the row
-    // would be invisible and undeletable. 收藏 is where a reference belongs
-    // when it has no container of its own.
+    // The workspace node is gone too, so references that lived *inside* it would be parented to a
+    // node the projection no longer renders — invisible and undeletable; favorites is where one belongs.
     liftShortcutsFrom(draft, `w-${workspaceId}`, FIXED_NODES.favorites);
     // The pin and the bookmark point at the node that just ceased to exist.
     const nodeId = `w-${workspaceId}`;
@@ -190,28 +123,18 @@ export async function deleteWorkspace(api, workspaceId) {
 }
 
 /**
- * Reveal a path in the OS file manager.
- *
- * The OS is asked directly and DSH is the fallback — the opposite order of the
- * first attempt, because DSH's hand-off cannot be trusted to tell the truth in
- * every build: `session.openWorkspacePath` **resolves successfully** where there
- * is no desktop host to receive it (the Web GUI), so the panel reported 已打开
- * while no window had opened. A native spawn either starts a process or fails;
- * that is a signal worth acting on, and DSH stays as the channel for platforms
- * this plugin cannot open by itself.
- *
- * @param {any} api
- * @param {string} path
- * @param {{ select?: boolean }} [options] `select` reveals the item inside its
- *   parent window instead of opening the path itself — the right gesture for a
- *   file, and the wrong one for a folder.
+ * Reveal a path in the OS file manager, asking the OS directly and falling back to DSH: `session.openWorkspacePath`
+ * **resolves successfully** where there is no desktop host to receive it (the Web GUI), which is how the panel came to
+ * report "opened" while no window had opened, whereas a native spawn either starts a process or fails.
+ * @param {any} api @param {string} path
+ * @param {{ select?: boolean }} [options] `select` reveals the item inside its parent window instead of opening the
+ *   path itself — right for a file, wrong for a folder.
  * @returns {Promise<{ path: string, opened: boolean, via: "native" | "dsh" }>}
  */
 export async function revealPath(api, path, options = {}) {
   const target = String(path ?? "");
   if (!target) throw codedError("bad-request", "path is required");
-  // Tests hand in their own opener; the host never sets this, so production
-  // always goes through the real spawn.
+  // Tests hand in their own opener; the host never sets this, so production always spawns.
   const outcome =
     typeof api.openInFileManager === "function"
       ? await api.openInFileManager(target, options.select === true)
@@ -226,8 +149,7 @@ export async function revealPath(api, path, options = {}) {
     detail: typeof outcome === "object" && outcome !== null ? outcome.detail : undefined,
   });
   if (native) {
-    // `detail` only rides along when the opener could report one: a test stub
-    // that answers `true` has no window state to describe.
+    // `detail` only rides along when the opener could report one: a test stub answering `true` has none.
     const detail = typeof outcome === "object" && outcome !== null ? outcome.detail : undefined;
     return { path: target, opened: true, via: "native", ...(typeof detail === "string" && detail ? { detail } : {}) };
   }
@@ -235,45 +157,20 @@ export async function revealPath(api, path, options = {}) {
   if (typeof controller.openWorkspacePath !== "function") {
     throw codedError("capability-missing", "this DSH build cannot open a path in the file manager");
   }
-  // No `action` by default: `reveal` asks the OS to *select* the item inside
-  // its parent window, which is right for a file and wrong for the thing the
-  // UI offers — "show me this folder". Opening the path itself hands a
-  // directory to Explorer and lands the user where they asked to be.
+  // No `action` by default: `reveal` *selects* the item inside its parent, right for a file and wrong
+  // for "show me this folder" — opening the path hands the directory to Explorer.
   if (options.select === true) await controller.openWorkspacePath({ path: target, action: "reveal" });
   else await controller.openWorkspacePath({ path: target });
   return { path: target, opened: true, via: "dsh" };
 }
 
-/**
- * The path in the shape the OS launcher needs.
- *
- * Windows accepts forward slashes almost everywhere, but not in the two places
- * this module actually uses: the shell automation interface ignores `C:/x/y`,
- * and `explorer.exe` opens Documents instead of failing. The caller's own path
- * is left untouched — it is what the panel shows and what the tests compare —
- * so the conversion happens only on the way out.
- *
- * @param {NodeJS.Platform} platform
- * @param {string} path
- * @returns {string}
- */
+/** The path in the shape the OS launcher needs: Windows accepts forward slashes almost everywhere but not here — the shell automation interface ignores `C:/x/y` and `explorer.exe` opens Documents — and the caller's own path stays untouched. @param {NodeJS.Platform} platform @param {string} path @returns {string} */
 export function nativePath(platform, path) {
   const given = String(path ?? "");
   return platform === "win32" ? given.replace(/\//g, "\\") : given;
 }
 
-/**
- * Start `command` detached and report whether the OS really launched it.
- *
- * `spawn` reports "no such command" asynchronously — as an `error` event, never
- * as a throw — so "did a window open" has to be awaited instead of read off the
- * return value. `stdio: "ignore"` plus `unref()` is what lets the host exit
- * without waiting for Explorer.
- *
- * @param {string} command
- * @param {string[]} args
- * @returns {Promise<boolean>}
- */
+/** Start `command` detached and report whether the OS really launched it: `spawn` reports "no such command" as an async `error` event, never a throw, so it has to be awaited; `stdio: "ignore"` + `unref()` lets the host exit without waiting. @param {string} command @param {string[]} args @returns {Promise<boolean>} */
 function spawnDetached(command, args) {
   return new Promise((resolve) => {
     try {
@@ -289,18 +186,7 @@ function spawnDetached(command, args) {
   });
 }
 
-/**
- * Hand a path to the OS file manager without going through DSH.
- *
- * Windows has its own tower (`revealOnWindows`); `open -R` is the select gesture
- * on macOS, and Linux has no select, so the containing directory is opened
- * instead. `ok: false` means the platform has no opener or the spawn never
- * started — that is what sends the caller back to DSH.
- *
- * @param {string} path
- * @param {boolean} select
- * @returns {Promise<{ ok: boolean, via: string, detail?: string }>}
- */
+/** Hand a path to the OS file manager without going through DSH: Windows has its own tower (`revealOnWindows`), `open -R` is the select gesture on macOS, and Linux has no select so the containing directory opens. `ok: false` sends the caller back to DSH. @param {string} path @param {boolean} select @returns {Promise<{ ok: boolean, via: string, detail?: string }>} */
 async function openNatively(path, select) {
   const platform = process.platform;
   const target = nativePath(platform, path);
@@ -323,16 +209,7 @@ async function openNatively(path, select) {
   return { ok: started, via: "native" };
 }
 
-/**
- * The Windows script that opens the folder, selects the file and brings the
- * window forward — then says whether a window is really there.
- *
- * `explorer.exe /select,<path>` returns 1 even when it does nothing, and the
- * shell may reuse a window on another desktop or leave it behind: the process
- * starting is not evidence a human saw anything. This goes through the shell
- * automation interface instead, which can be asked. `DSH_REVEAL_DIR` and
- * `DSH_REVEAL_NAME` carry the paths, so no path is ever spliced into code.
- */
+/** The Windows script that opens the folder, selects the file, brings the window forward and reports whether a window is really there: `explorer.exe /select` returns 1 even when it does nothing, and a spawned process is no evidence a human saw anything. Paths ride in `DSH_REVEAL_DIR`/`DSH_REVEAL_NAME`, never spliced into code. */
 export const WINDOWS_REVEAL_SCRIPT = `
 $ErrorActionPreference = 'SilentlyContinue'
 $dir = $env:DSH_REVEAL_DIR
@@ -385,28 +262,16 @@ try {
 if ($state -eq 'focused' -and $fresh) { '#R:opened#' } else { '#R:' + $state + '#' }
 `;
 
-/**
- * Windows: open + select + activate + verify.
- *
- * @param {string} target
- * @param {boolean} select
- * @returns {Promise<{ ok: boolean, via: string, detail?: string }>}
- */
+/** Windows: open + select + activate + verify. @param {string} target @param {boolean} select @returns {Promise<{ ok: boolean, via: string, detail?: string }>} */
 async function revealOnWindows(target, select) {
-  // Let the click settle first: the click is what the OS remembers as "input",
-  // First choice: the shell's own API. It opens *and* foregrounds the window in
-  // one call (~15ms) because Explorer performs the reveal itself. `select` only
-  // decides whether the item is highlighted, which the API does natively.
+  // First choice: the shell's own API, which opens *and* foregrounds in one call (~15ms) because
+  // Explorer performs the reveal itself; `select` only decides whether the item is highlighted.
   const native = revealNatively(target);
   if (native?.ok) {
     return { ok: true, via: "shell", detail: native.detail };
   }
   const dir = select ? dirname(target) : target;
   const name = select ? basename(target) : "";
-  // Fast path: the resident agent already has PowerShell and its compiled
-  // P/Invokes loaded, so a request costs a line of stdin (~100ms) instead of a
-  // process start plus `Add-Type` (~1.4s). Only if it fails do we pay for a
-  // fresh process — a missing agent costs speed, never function.
   try {
     return { ok: state !== "none", via: "powershell", detail: state };
   } catch {
@@ -441,8 +306,7 @@ async function revealOnWindows(target, select) {
     }
   });
   if (result.ok) return result;
-  // No shell automation (locked-down host, no PowerShell): the plain launcher is
-  // all that is left, and it cannot be verified — say so in `via`.
+  // No shell automation (locked-down host, no PowerShell): the plain launcher is left, and it cannot be verified.
   const started = await spawnDetached("explorer.exe", [select ? `/select,${target}` : target]);
   return started
     ? { ok: true, via: "explorer", detail: "unverified" }
@@ -450,16 +314,9 @@ async function revealOnWindows(target, select) {
 }
 
 /**
- * Where one session's log file lives on disk right now.
- *
- * The id is the only thing the client sends, and this is the lookup that turns
- * it into a path: a live session's log is in the snapshot the plugin already
- * built, and a trashed one's is in `<dataDir>/trash/<trashId>/` under the name
- * it had before it moved (the trash index records that origin). Anything the
- * plugin cannot place is refused rather than guessed at.
- *
- * @param {any} api
- * @param {string} sessionId
+ * Where one session's log file lives on disk right now: a live session's from the snapshot, a trashed one's from
+ * `<dataDir>/trash/<trashId>/` under its pre-move name (the trash index records that origin).
+ * @param {any} api @param {string} sessionId
  * @returns {Promise<string>}
  */
 export async function sessionLogFile(api, sessionId) {
@@ -477,16 +334,7 @@ export async function sessionLogFile(api, sessionId) {
   throw codedError("session-not-found", `${id} has no session log to locate`);
 }
 
-/**
- * The directory a workspace points at, for 复制文件夹地址.
- *
- * Same resolution as `POST /workspaces/:id/reveal`, minus the OS call: the panel
- * copies text, and a path can be pasted anywhere a window cannot open.
- *
- * @param {any} api
- * @param {string} workspaceId
- * @returns {Promise<{ path: string, name: string }>}
- */
+/** The directory a workspace points at, for the copy-folder-path action: same resolution as `POST /workspaces/:id/reveal` minus the OS call. @param {any} api @param {string} workspaceId @returns {Promise<{ path: string, name: string }>} */
 export async function workspaceDirPath(api, workspaceId) {
   const snapshot = await api.reader.snapshot({});
   const workspace = snapshot.registry?.workspaces?.get(workspaceId) ?? null;
@@ -497,16 +345,9 @@ export async function workspaceDirPath(api, workspaceId) {
 }
 
 /**
- * The session's log file as a plain path: no OS call, nothing opened.
- *
- * 复制文件路径 is the gesture that works everywhere — a path in the clipboard
- * can be pasted into an editor, a terminal or another machine's file dialog,
- * while an OS window can only open where the host is. Resolution is the same
- * one 定位 uses (including the trash index), so the copied path is the file
- * DSH actually wrote.
- *
- * @param {any} api
- * @param {string} sessionId
+ * The session's log file as a plain path for the copy-file-path action — the gesture that works everywhere, since a
+ * clipboard path can be pasted anywhere while an OS window can only open where the host is. Same resolution as reveal.
+ * @param {any} api @param {string} sessionId
  * @returns {Promise<{ path: string, name: string }>}
  */
 export async function sessionLogPath(api, sessionId) {
@@ -515,7 +356,7 @@ export async function sessionLogPath(api, sessionId) {
 }
 
 /**
- * 跳转至文件位置 for one session: select its log file in the file manager.
+ * Reveal one session's log file: select it in the file manager.
  *
  * @param {any} api
  * @param {string} sessionId
@@ -534,7 +375,7 @@ export async function revealSessionFile(api, sessionId) {
 }
 
 /**
- * 在文件管理器中显示 for one session: open the directory it belongs to.
+ * Show one session's directory in the file manager.
  *
  * A session has two plausible "its directory": the working directory it ran in
  * (`cwd`, what the user was doing) and the folder holding its log. The cwd is
@@ -562,27 +403,12 @@ export async function revealSessionDir(api, sessionId) {
   }
 }
 
-/**
- * Append one line per reveal attempt to `<dataDir>/logs/reveal.log`.
- *
- * 定位会话文件 fails in ways that leave no trace anywhere else: the click is a
- * POST from the panel, the failure surfaces as one line of hint text, and by the
- * time it is reported the toast is gone. A one-line audit trail is what turns
- * "点了没反应" into "the host tried this path and got this error".
- *
- * Never throws: logging is diagnostics, and a broken log directory must not be
- * the reason a reveal fails.
- *
- * @param {any} api
- * @param {{ sessionId?: string, path?: string, ok: boolean, via?: string, error?: string }} entry
- * @returns {Promise<void>}
- */
+/** Append one line per reveal attempt to `<dataDir>/logs/reveal.log`: a reveal otherwise fails without a trace, since the click is a POST and the toast is gone by the time it is reported. Never throws — diagnostics must not be why a reveal fails. @param {any} api @param {{ sessionId?: string, path?: string, ok: boolean, via?: string, error?: string }} entry @returns {Promise<void>} */
 async function traceReveal(api, entry) {
   try {
     const { mkdir, appendFile } = await import("node:fs/promises");
-    // `api.dataDir` is the root the plugin was opened on; `api.paths` is the
-    // derived layout and has no `dataDir` key of its own — reading it there
-    // threw, and the catch below swallowed every line.
+    // `api.dataDir` is the root the plugin was opened on; `api.paths` is the derived layout and has
+    // no `dataDir` key of its own — reading it there threw, and the catch below swallowed every line.
     const root = api?.dataDir ?? api?.paths?.dataDir;
     if (!root) return;
     const dir = join(root, "logs");
@@ -595,7 +421,7 @@ async function traceReveal(api, entry) {
 }
 
 /**
- * Archive a session (视觉降权, not deletion — hard constraint 3).
+ * Archive a session (de-emphasized in the UI, not deletion — hard constraint 3).
  *
  * A session with running work refuses to be archived unless `stopActivity` is
  * set; the client shows a confirmation and retries with it.
@@ -690,10 +516,7 @@ export async function forkSession(api, sessionId, atSeq) {
   return { sessionId: childId, parentSessionId: sessionId };
 }
 
-/**
- * @param {any} value
- * @returns {string[]}
- */
+/** @param {any} value @returns {string[]} */
 function listOf(value) {
   return Array.isArray(value) ? value.map((entry) => String(entry)) : [];
 }

@@ -1,19 +1,7 @@
 /**
- * Tests for cross-workspace move / copy.
- *
- *   node --test test/move.test.mjs
- *
- * The interesting properties are filesystem and accounting properties:
- *
- *   - the artifact leaves the source project directory and lands in the target
- *     workspace's directory under DSH's own encoding;
- *   - its header cwd is rewritten, its events are byte-identical;
- *   - the registry accounting is swapped, and a failure during the swap puts
- *     both the bytes and the header index back.
- *
- * Path encoding is pinned against the directory names observed on a real DSH
- * home (see 交接文档.md §5.4), because getting it wrong writes a session to a
- * directory DSH will never look in.
+ * Cross-workspace move and copy, tested against real filesystems: the artifact
+ * lands in the target's directory under DSH's encoding, its header cwd is
+ * rewritten, events stay byte-identical, and a failed swap puts the bytes back.
  */
 
 import test from "node:test";
@@ -39,15 +27,9 @@ import { canonicalRoot } from "./support/tmp-root.mjs";
 
 const LOG = "session.v4.jsonl.zstd";
 
-/**
- * Write a session log with a real header frame and one event frame.
- *
- * @param {string} home
- * @param {string} project
- * @param {string} sessionId
+/** Write a session log with a real header frame and one event frame.
  * @param {{ cwd?: string, events?: object[], origin?: string, parentSession?: string, delegationDepth?: number }} [extra]
- * @returns {Promise<{ dir: string, log: string }>}
- */
+ * @returns {Promise<{ dir: string, log: string }>} */
 async function writeSession(home, project, sessionId, extra = {}) {
   const dir = join(home, "sessions", project, sessionId);
   await mkdir(dir, { recursive: true });
@@ -72,11 +54,8 @@ async function writeSession(home, project, sessionId, extra = {}) {
   return { dir, log };
 }
 
-/**
- * A registry with the two methods the move path actually uses.
- *
- * @param {Array<{ id: string, title: string, path: string, sessionIds: string[] }>} workspaces
- */
+/** A registry with the two methods the move path actually uses.
+ * @param {Array<{ id: string, title: string, path: string, sessionIds: string[] }>} workspaces */
 function fakeRegistry(workspaces) {
   const entities = workspaces.map((record) => ({
     id: record.id,
@@ -147,12 +126,8 @@ async function sandbox() {
   return { root, home, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
-/**
- * An api whose ctx resolves a specific registry.
- *
- * @param {string} home
- * @param {any} registry
- */
+/** An api whose ctx resolves a specific registry.
+ * @param {any} registry */
 function apiWith(home, registry) {
   return {
     ctx: { get: (name) => (name === "workspaceRegistry" ? registry : undefined) },
@@ -286,9 +261,9 @@ test("the registry index is refreshed through the host's list API", async () => 
       { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
       { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
     ]);
-    // A running host has already indexed this session, so its cache names the old
-    // cwd — and for a session that is not live the host answers from that cache
-    // (workspace/src/index.ts:1025-1026) until it restarts.
+// A running host has already indexed this session, so its cache names the old cwd —
+// and for a session that is not live the host answers from that cache
+// (workspace/src/index.ts:1025-1026) until it restarts.
     registry.headers.set("s1", { id: "s1", cwd: "C:\\work\\source" });
     registry.headers.set("s2", { id: "s2", cwd: "C:\\work\\elsewhere" });
     const api = apiWith(box.home, registry);
@@ -297,9 +272,9 @@ test("the registry index is refreshed through the host's list API", async () => 
     const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
 
     assert.equal(result.results[0].moved, true);
-    // The double's `indexHeader` throws, so a successful move proves the plugin
-    // never reached for the private per-session call. The replacement list has to
-    // carry the untouched sessions too, or the refresh would erase them.
+// The double's `indexHeader` throws, so a successful move proves the plugin never
+// reached for the private per-session call. The replacement list has to carry the
+// untouched sessions too, or the refresh would erase them.
     assert.equal(registry.headers.get("s1").cwd, targetPath, "the index follows the payload");
     assert.equal(registry.headers.get("s2").cwd, "C:\\work\\elsewhere", "other sessions keep their entry");
   } finally {
@@ -345,9 +320,9 @@ test("moving into the workspace that already owns the session is a no-op", async
       { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
     ]);
     const api = apiWith(box.home, registry);
-    // The payload has to be where the registry says it is for the no-op to be a
-    // no-op: a session the registry calls "home" while its log sits in another
-    // project directory is exactly the state L5 refused to report as success.
+// The payload has to be where the registry says it is for the no-op to be a no-op:
+// a session the registry calls "home" while its log sits in another project
+// directory is exactly the state L5 refused to report as success.
     const project = projectKey("C:\\work\\source");
     const { dir } = await writeSession(box.home, project, "s1", { cwd: "C:\\work\\source" });
 
@@ -386,9 +361,9 @@ test("a subagent moves on its own", async () => {
       { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
     ]);
     const api = apiWith(box.home, registry);
-    // A delegation's log is a session directory like any other, so the row the
-    // user picked is the row that moves. Its parent keeps pointing at the id,
-    // which does not change.
+// A delegation's log is a session directory like any other, so the row the user
+// picked is the row that moves. Its parent keeps pointing at the id, which does not
+// change.
     const { dir } = await writeSession(box.home, "proj", "s1", { origin: "subagent", delegationDepth: 1 });
 
     const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
@@ -438,8 +413,8 @@ test("a fork is not a delegation and does not follow anything", async () => {
       { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
     ]);
     const api = apiWith(box.home, registry);
-    // A fork names a parent but declares no origin and depth 0: it is a copy the
-    // user asked for, and moving the original must not drag it along.
+// A fork names a parent but declares no origin and depth 0: it is a copy the user
+// asked for, and moving the original must not drag it along.
     await writeSession(box.home, "proj", "s1");
     const fork = await writeSession(box.home, "proj", "s2", { parentSession: "s1" });
 
@@ -486,9 +461,9 @@ test("an open but idle session is flushed, closed and moved without being taken 
     const api = apiWith(box.home, registry);
     const calls = [];
     const row = { id: "s1", detach() { calls.push("detach"); } };
-    // The persistence write handle the agent leaves behind. Closing it is what
-    // makes the rename legal on Windows; a scope dispose also closes it, but at
-    // the price of unloading the host's agent-creation scope.
+// The persistence write handle the agent leaves behind. Closing it is what makes the
+// rename legal on Windows; a scope dispose also closes it, but at the price of
+// unloading the host's agent-creation scope.
     const handle = { id: "s1", access: "write", close() { calls.push("close-writer"); } };
     const services = {
       sessions: {
@@ -505,17 +480,17 @@ test("an open but idle session is flushed, closed and moved without being taken 
         coordinator: { retirements: new Map(), states: new Map() },
       },
     };
-    // An agent record that is open but not generating: no reason to refuse. The
-    // move still has to *close* it — a live agent keeps the log writer open, and
-    // Windows refuses the directory rename until that handle is gone.
+// An agent record that is open but not generating: no reason to refuse. The move
+// still has to close it — a live agent keeps the log writer open, and Windows
+// refuses the directory rename until that handle is gone.
     const agent = {
       id: "s1",
       status: "idle",
       cancel(cause) { calls.push(`cancel:${JSON.stringify(cause)}`); },
       whenIdle() { calls.push("whenIdle"); return Promise.resolve(); },
-      // Never called: disposing the loop fiber unloads the Cordis scope the host
-      // creates agents on, and the next "new session" then fails with
-      // `cannot create effect on inactive context`.
+// Never called: disposing the loop fiber unloads the Cordis scope the host creates
+// agents on, and the next "new session" then fails with
+// `cannot create effect on inactive context`.
       scope: { dispose() { calls.push("dispose"); } },
     };
     api.ctx.get = (name) => (name === "workspaceRegistry" ? registry : services[name]);
@@ -555,15 +530,9 @@ test("a session DSH still has open moves out of the cwd it was opened from", asy
     const registry = fakeRegistry([
       { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
     ]);
-    // The registry asks the live session for its cwd before it asks its own
-    // index (workspace/src/index.ts:892-897), and that header is deep-frozen
-    // (core/session/src/index.ts:566-574) — a move cannot rewrite it. An attach
-    // issued while the session is still open is therefore compared against the
-    // workspace it was opened from: the `its cwd resolves to …` a user saw on a
-    // session that had already been moved. The fix is not to close the session
-    // (that drops the row from every client) but to teach the index the new
-    // path and write the membership ledger through the entity when the attach
-    // still refuses. This fixture keeps the row in `rows` to prove it.
+  // A live session's cwd is deep-frozen (core/session/src/index.ts:566-574), so an
+  // attach is compared against the workspace it was opened from; the fix teaches the
+  // index the new path instead of closing the session, whose row stays in `rows`.
     const rows = new Map();
     const services = {
       sessions: {
@@ -622,9 +591,9 @@ test("a log marked read-only is replaced instead of reported as EPERM", async ()
     ]);
     const api = apiWith(box.home, registry);
     const { log } = await writeSession(box.home, "proj", "s1");
-    // A read-only attribute survives a directory rename, and Windows refuses to
-    // replace such a file — the byte-for-byte shape of the `io-error: EPERM` a
-    // user hit on a log nobody was holding.
+// A read-only attribute survives a directory rename, and Windows refuses to replace
+// such a file — the byte-for-byte shape of the `io-error: EPERM` a user hit on a log
+// nobody was holding.
     await chmod(log, 0o444);
 
     const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
@@ -698,13 +667,9 @@ test("a workspace recorded under another spelling of its own folder still takes 
     const targetPath = join(box.root, "target-workspace");
     await mkdir(join(box.root, "detour"), { recursive: true });
     await mkdir(targetPath, { recursive: true });
-    // One folder, two spellings: what a hand-added workspace, a re-created
-    // folder or a stale record looks like. DSH's attach compares
-    // `realpath(header.cwd) === record.path` (entity.ts:152), so a record spelled
-    // this way can never win that comparison. The move must land anyway — with
-    // the header carrying the realpath spelling and the membership written
-    // through the entity — instead of refusing on a spelling the user did not
-    // type and cannot correct from here.
+// One folder, two spellings: what a hand-added workspace, a re-created folder or a
+// stale record looks like. DSH's attach compares `realpath(header.cwd) ===
+// record.path` (entity.ts:152), so the move must land anyway instead of refusing.
     const otherSpelling = join(box.root, "detour", "..", "target-workspace");
     const registry = fakeRegistry([
       { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
@@ -771,9 +736,9 @@ test("an unknown target workspace is refused before anything moves", async () =>
 // ── intent journal ──────────────────────────────────────────────────────────
 
 test("the paths a boot hands over carry the data directory the journal lives in", () => {
-  // The journal is written beside the sidecars, so the paths object has to name
-  // the directory: without this key every journal write is skipped and reconcile
-  // becomes a no-op that reports nothing.
+// The journal is written beside the sidecars, so the paths object has to name the
+// directory: without this key every journal write is skipped and reconcile becomes
+// a no-op that reports nothing.
   const dir = join(tmpdir(), "se-paths-data");
   assert.equal(dataPaths(dir).dataDir, dir);
 });
@@ -876,7 +841,7 @@ test("copying writes a second session with a fresh id and the same events", asyn
     assert.equal(titled.type, "session/title");
     assert.equal(titled.seq, original.events.at(-1).seq + 1, "the title continues the sequence");
     // This stub has no snapshot, so there is no source title to build on and the
-    // fallback name is used; with a real snapshot it becomes "<title>（副本）".
+    // fallback name is used; with a real snapshot it becomes the title plus a copy suffix.
     assert.equal(titled.data.title, "副本", "the copy gets a name of its own");
     assert.deepEqual(registry.find("w-target").record.sessionIds, [copy.sessionId]);
     assert.deepEqual(registry.find("w-source").record.sessionIds, ["s1"]);
@@ -885,12 +850,9 @@ test("copying writes a second session with a fresh id and the same events", asyn
   }
 });
 
-// A copied log carries the source's delivery markers verbatim, and each of them
-// names the session the delivery was accepted in. DSH v4 checks exactly that —
-// a marker of the current generation that names another session is fatal — so a
-// straight copy produced a session that refused to open. These two cases pin the
-// rewrite: the copy's own markers follow the copy, inherited ones stay with the
-// session they were accepted under.
+  // A copied log carries the source's delivery markers verbatim, and each names the
+  // session it was accepted in. DSH v4 treats a current-generation marker naming
+  // another session as fatal, so a straight copy produced a session that never opened.
 test("a copy's delivery markers are retargeted to the copy", async () => {
   const box = await sandbox();
   try {

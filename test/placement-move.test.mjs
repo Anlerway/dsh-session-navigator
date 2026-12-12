@@ -1,13 +1,7 @@
 /**
- * Tests for POST /sessions/placement (a folder inside a workspace re-homes the
- * session for real when `move: true` is passed).
- *
- *   node --test test/placement-move.test.mjs
- *
- * The route has two jobs that must not blur: a drop on 未分组 or on a workspace
- * is still virtual (the payload stays where DSH put it), while a drop on a
- * folder that lives *inside* another workspace has to move the payload — the
- * workspace's own count and the row in the list must agree afterwards.
+ * POST /sessions/placement: a folder inside a workspace re-homes the session for real when
+ * `move: true` is passed. A drop on Ungrouped or on a workspace stays virtual (the payload stays
+ * where DSH put it), while a drop on a folder inside another workspace moves the payload.
  */
 
 import test from "node:test";
@@ -25,15 +19,7 @@ import { canonicalRoot } from "./support/tmp-root.mjs";
 const LOG = "session.v4.jsonl.zstd";
 const placement = ROUTES["POST /sessions/placement"];
 
-/**
- * Write a session log with a real header frame and one event frame.
- *
- * @param {string} home
- * @param {string} project
- * @param {string} sessionId
- * @param {{ cwd?: string }} [extra]
- * @returns {Promise<{ dir: string, log: string }>}
- */
+/** Write a session log with a real header frame and one event frame. */
 async function writeSession(home, project, sessionId, extra = {}) {
   const dir = join(home, "sessions", project, sessionId);
   await mkdir(dir, { recursive: true });
@@ -55,12 +41,7 @@ async function writeSession(home, project, sessionId, extra = {}) {
   return { dir, log };
 }
 
-/**
- * The two shapes the route asks the tree about: a folder inside a workspace,
- * and the fixed containers around it.
- *
- * @param {{ folderParent: string }} options
- */
+/** The two shapes the route asks the tree about: a folder inside a workspace, and the fixed containers around it. */
 function fixtureTree({ folderParent }) {
   return {
     nodes: {
@@ -74,11 +55,7 @@ function fixtureTree({ folderParent }) {
   };
 }
 
-/**
- * A registry with the methods the move path actually uses.
- *
- * @param {Array<{ id: string, title: string, path: string, sessionIds: string[] }>} workspaces
- */
+/** A registry with the methods the move path actually uses. */
 function fakeRegistry(workspaces) {
   const entities = workspaces.map((record) => ({
     id: record.id,
@@ -104,10 +81,7 @@ function fakeRegistry(workspaces) {
   };
 }
 
-/**
- * An api with exactly what the route touches: the snapshot it validates
- * against, the tree document it writes, and the registry the move needs.
- */
+/** An api with exactly what the route touches: the snapshot it validates against, the tree document it writes, and the registry the move needs. */
 function fakeApi({ home, registry, tree, sessions, running = [] }) {
   const state = { revision: 7, sessionPlacement: { ...(tree.sessionPlacement ?? {}) } };
   const treeDocument = {
@@ -139,11 +113,7 @@ function fakeApi({ home, registry, tree, sessions, running = [] }) {
   };
 }
 
-/**
- * Two workspaces on disk, one or two logs in the source one.
- *
- * @param {{ folderParent?: string, ids?: string[], running?: string[] }} [options]
- */
+/** Two workspaces on disk, one or two logs in the source one. */
 async function scene(options = {}) {
   const ids = options.ids ?? ["s1"];
   const running = options.running ?? [];

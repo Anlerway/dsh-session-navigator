@@ -1,14 +1,7 @@
 /**
- * 双击要有时限.
- *
- * A double click used to be whatever the browser said it was, and the browser
- * asks the OS: with a slow double-click speed set, two leisurely presses on a
- * session row still counted and opened the session in DSH. Opening a session is
- * an expensive accident while the user was only picking rows, so the count is
- * the panel's own — same target, both presses inside DOUBLE_CLICK_MS.
- *
- * The clock is a parameter, so these assertions do not depend on how fast the
- * test machine runs.
+ * Double clicks are the panel's own count — same target, both presses inside
+ * DOUBLE_CLICK_MS — not the browser's, which follows the OS double-click speed
+ * and would open a session the user was only picking rows on.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -24,8 +17,7 @@ test("two presses on the same row inside the window are a double click", () => {
 test("a slow pair is two single clicks", () => {
   assert.equal(api.countsAsDoublePress("session:a", 1000), false);
   assert.equal(api.countsAsDoublePress("session:a", 1000 + api.DOUBLE_CLICK_MS + 1), false);
-  // …and the slow second press is not remembered as the start of a new pair by
-  // accident: the pair begins where the last press landed.
+  // The slow press starts a new pair where it landed, so the next press pairs with it.
   assert.equal(api.countsAsDoublePress("session:a", 1000 + api.DOUBLE_CLICK_MS + 60), true);
 });
 

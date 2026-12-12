@@ -1,33 +1,17 @@
 /**
- * dsh-session-navigator — workspace registry read path.
- *
- * DSH keeps its workspace registry in two places at once:
- *
- *   runtime:  ctx.workspaceRegistry  (live entities, includes sessions created
- *             but not yet flushed to disk)
- *   storage:  <dshHome>/storages/workspace.json  (durable, version 2)
- *
- * The service is preferred when present — it is the single source of truth and
- * sees sessions the file has not caught up with. The file is the fallback for a
- * stripped profile and for the self-test harness, which runs without a kernel.
- *
- * Only reads live here. Archive/pin *writes* stay on the service (see
- * `ctx.workspaceRegistry.archiveSession` / `pinSession`) because this plugin must
- * never write DSH's storage files behind the kernel's back.
+ * Reading paths for the workspace registry: DSH keeps two — the runtime `ctx.workspaceRegistry` (live entities, sessions
+ * the file has not caught up with) and `<dshHome>/storages/workspace.json` (durable, version 2). The service wins where
+ * it exists; the file is the fallback for a lean profile. Read-only: archive/pin writes stay on the service.
  */
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-/** Durable registry file, relative to the DSH home. */
+/** The durable registry file, relative to the DSH home. */
 const WORKSPACE_FILE = join("storages", "workspace.json");
 
-/**
- * Read `workspace.json`.
- *
- * @param {string} dshHome
- * @returns {Promise<{ workspaceIds: string[], workspaces: Map<string, {id:string,title:string,path:string,createdAt:string|null,updatedAt:string|null,sessionIds:string[]}>, archivedSessionIds: string[], pinnedSessionIds: string[], defaultWorkspaceId: string | null } | null>}
- */
+/** Read `workspace.json`; null when it is missing or unparsable. @param {string} dshHome
+ * @returns {Promise<{ workspaceIds: string[], workspaces: Map<string, {id:string,title:string,path:string,createdAt:string|null,updatedAt:string|null,sessionIds:string[]}>, archivedSessionIds: string[], pinnedSessionIds: string[], defaultWorkspaceId: string | null } | null>} */
 export async function readWorkspaceFile(dshHome) {
   let text;
   try {
@@ -58,8 +42,8 @@ export async function readWorkspaceFile(dshHome) {
       sessionIds: Array.isArray(record.sessionIds) ? record.sessionIds.map(String) : [],
     });
   }
-  // Order is authoritative: append any table entry the order forgot instead of
-  // dropping it, so a corrupt ordering never hides a session.
+  // The order is authoritative: table entries the order omits are appended rather than dropped, so a broken order still
+  // cannot hide a workspace.
   for (const id of workspaces.keys()) if (!workspaceIds.includes(id)) workspaceIds.push(id);
 
   return {
@@ -71,12 +55,8 @@ export async function readWorkspaceFile(dshHome) {
   };
 }
 
-/**
- * Normalize the live registry service into the same shape as the file reader.
- *
- * @param {any} service `ctx.workspaceRegistry`
- * @returns {ReturnType<typeof readWorkspaceFile> extends Promise<infer T> ? T : never | null}
- */
+/** Normalize the live registry service to the file reader's shape; null when the service is absent. @param {any} service `ctx.workspaceRegistry`
+ * @returns {ReturnType<typeof readWorkspaceFile> extends Promise<infer T> ? T : never | null} */
 export function readWorkspaceService(service) {
   if (!service || typeof service.list !== "function") return null;
   let entities;
@@ -107,15 +87,10 @@ export function readWorkspaceService(service) {
   const archivedSessionIds = Array.isArray(service.archivedSessionIds) ? service.archivedSessionIds.map(String) : [];
   const pinnedSessionIds = Array.isArray(service.pinnedSessionIds) ? service.pinnedSessionIds.map(String) : [];
 
-  // The registry keeps defaultWorkspaceId in its private domain state and
-  // exposes no getter for it (DSH's own sidebar reads that same state). Guessing
-  // from list position is wrong precisely in the case that matters: once the
-  // first-use Workspace is deleted its id stays in the state forever
-  // (initializeDefault returns early on it, so automatic creation never happens
-  // again), and the registry is empty of a default rather than re-pointed at
-  // whichever Workspace happens to sort first. Answering null is the truth;
-  // reader.js fills in the durable file's value when it still names a live
-  // Workspace.
+  // The registry keeps defaultWorkspaceId in private domain state with no getter (DSH's own sidebar reads that state).
+  // Guessing from list position gets it wrong exactly when it matters: once the first workspace is deleted its id stays
+  // in that state forever, so the registry has no default instead of pointing elsewhere. null is the honest answer, and
+  // reader.js fills it in from the durable file.
   return {
     workspaceIds,
     workspaces,
@@ -125,10 +100,7 @@ export function readWorkspaceService(service) {
   };
 }
 
-/**
- * @param {string} path
- * @returns {string}
- */
+/** @param {string} path @returns {string} */
 function baseName(path) {
   const trimmed = String(path ?? "").replace(/[\\/]+$/, "");
   const index = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));

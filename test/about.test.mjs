@@ -1,11 +1,7 @@
 /**
- * The two host helpers behind the 关于 group: the link allowlist and the cache
- * clear.
- *
- * Both are the kind of code that is easy to get wrong in a way nobody notices
- * until it costs a user something — an opener that takes any URL, or a "clean"
- * that takes the quarantine with it — so both are pinned here rather than
- * covered by the page tests, which cannot see the filesystem.
+ * The two host helpers behind the About group: the link allowlist and the cache clear. Both
+ * fail silently until they cost a user something — an opener that takes any URL, or a "clean"
+ * that takes the quarantine with it — and the page tests cannot see the filesystem.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -86,13 +82,7 @@ test("openLink refuses a URL, a near-miss and an empty target", async () => {
   assert.deepEqual(opened, [], "nothing was opened");
 });
 
-/**
- * A stand-in for a spawned opener.
- *
- * `plan` maps a command name to what that child does: emit an error, exit with
- * a code, or (absent) whatever the last entry says. Every strategy the chain
- * runs is recorded, which is the only way to see the order from out here.
- */
+/** A stand-in for a spawned opener: `plan` maps a command name to what that child does (emit an error, exit with a code, or whatever the last entry says), and every strategy the chain runs is recorded — the only way to see the order from out here. */
 function fakeSpawn(plan) {
   const calls = [];
   const spawnImpl = (command, args, options) => {

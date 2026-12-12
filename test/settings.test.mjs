@@ -1,9 +1,7 @@
 /**
- * Settings document — defaults, merging and normalisation.
- *
- * The settings document is the one place where a bad value can leak into the UI
- * from disk, so every branch of `normalizeSettings` is checked here rather than
- * discovered in a screenshot.
+ * The settings document: defaults, merging and normalisation. It is the one place where a bad
+ * value can leak into the UI from disk, so every branch of `normalizeSettings` is checked here
+ * rather than discovered in a screenshot.
  */
 
 import test from "node:test";
@@ -50,11 +48,11 @@ test("defaults keep the panel plain: 浮窗, fixed medium, no scrim", () => {
   // The plugin stores no runtime preference: the browser component is not
   // shared with, or adopted from, any other plugin.
   assert.equal("component" in settings, false);
-  // 默认打开方式 defaults to 浮窗: the detached window needs the browser
+  // The default open mode is the floating window: the detached window needs the browser
   // component, and a launch that lands nowhere is worse than a modest one.
   assert.equal(settings.shell.open.mode, "panel");
-  // 浮窗, 独立弹窗 and 右侧栏 — the third lands in DSH's own sidebar, and a
-  // build without one falls back at launch rather than at save time.
+  // Floating window, detached popup and right sidebar — the third lands in DSH's own sidebar,
+  // and a build without one falls back at launch rather than at save time.
   assert.deepEqual([...OPEN_MODES], ["panel", "detached", "docked"]);
   // The retired "native modal" axis is gone too: it lived on shell.modal.
   assert.equal("presentation" in settings.shell.modal, false);
@@ -74,7 +72,7 @@ test("默认打开方式 is a closed vocabulary of three launch modes", () => {
     assert.equal(normalizeSettings({ shell: { open: { mode } } }).shell.open.mode, mode);
   }
   // Anything else — including a hand-edited file, and the retired shell.openMode
-  // that used to hold the same vocabulary one level up — lands on 浮窗 instead
+  // that used to hold the same vocabulary one level up — lands on the floating window instead
   // of reaching the launch path as an unknown string.
   for (const legacy of ["window", "detached-window", "float", "auto", "nonsense", 42]) {
     assert.equal(normalizeSettings({ shell: { open: { mode: legacy } } }).shell.open.mode, "panel");
@@ -102,16 +100,16 @@ test("侧边栏 is 原生 unless the document asks for the tree", () => {
     assert.equal(normalizeSettings({ shell: { sidebar: { mode: bad } } }).shell.sidebar.mode, "native");
   }
   // Three fields, one group. The client sends all three together, and the
-  // settings page still writes only `mode` — a replace would reset the 视图
-  // choice every time that page was saved, so the merge keeps what it had.
+  // settings page still writes only `mode` — a replace would reset the view choice every time
+  // that page was saved, so the merge keeps what it had.
   const merged = mergeSettings(defaultSettings(), { shell: { sidebar: { mode: "tree" } } });
   assert.deepEqual(merged.shell.sidebar, { mode: "tree", layout: "tree", archive: "hide", entry: true });
   assert.equal(merged.shell.open.mode, "panel", "the launch mode is untouched");
 });
 
 test("侧边栏的 视图 选择：按会话树 + 隐藏已归档, and a closed vocabulary", () => {
-  // The host's own browser header ships 按会话树 and 隐藏已归档; the tree asks
-  // the same two questions, so it starts with the same answers.
+  // The host's own browser header ships by-session-tree and hide-archived; the tree asks the
+  // same two questions, so it starts with the same answers.
   assert.equal(defaultSettings().shell.sidebar.layout, "tree");
   assert.equal(defaultSettings().shell.sidebar.archive, "hide");
   assert.deepEqual([...SIDEBAR_LAYOUTS], ["tree", "list"]);
@@ -147,14 +145,14 @@ test("a header-style patch merges without disturbing its siblings", () => {  con
   assert.equal(merged.shell.header.style, "icon");
   assert.equal(merged.shell.open.mode, "panel");
   assert.equal(merged.shell.modal.size, "md");
-  // A later patch that only touches 打开方式 keeps the saved button style.
+  // A later patch that only touches the open mode keeps the saved button style.
   const again = mergeSettings(merged, { shell: { open: { mode: "detached" } } });
   assert.equal(again.shell.header.style, "icon");
 });
 
 test("入口位置 is a closed vocabulary of four, defaulting to the sidebar footer", () => {
   // off is the fourth: no launcher at all, for someone who opens the panel
-  // with the 打开面板 shortcut and wants the corner left alone.
+  // with the open-panel shortcut and wants the corner left alone.
   assert.deepEqual([...ENTRY_MODES], ["sidebar", "ball", "both", "off"]);
   // A document written before the key existed keeps the entry where it always
   // was: an upgrade must not grow a second button nobody asked for.
@@ -202,8 +200,8 @@ test("每个入口都能单独关掉，名单按目录顺序存", () => {
   const merged = mergeSettings(swept, { shell: { header: { style: "icon" } } });
   assert.deepEqual(merged.shell.header.hidden, ["archive", "delete"]);
   assert.equal(merged.shell.header.style, "icon");
-  // 会话右键菜单 is replaced whole: JSON cannot express "drop this entry", and
-  // the page always writes the full list, so an empty list means none hidden.
+  // The session context menu is replaced whole: JSON cannot express "drop this entry", and the
+  // page always writes the full list, so an empty list means none hidden.
   const cleared = mergeSettings(swept, { shell: { menu: { hidden: [] } } });
   assert.deepEqual(cleared.shell.menu.hidden, []);
 });
@@ -260,7 +258,7 @@ test("折叠子智能体 and 过滤空会话 are switches, both on by default", 
     assert.equal(normalizeSettings({ list: { collapseSubagents: bad } }).list.collapseSubagents, true);
   }
   // A document from the picker era stored a mode word; it must not reset the
-  // user's 展开 choice back to folded on upgrade.
+  // user's expanded choice back to folded on upgrade.
   assert.equal(normalizeSettings({ list: { subagents: "expanded" } }).list.collapseSubagents, false);
   assert.equal(normalizeSettings({ list: { subagents: "collapsed" } }).list.collapseSubagents, true);
   // The new switch wins over a stale mode word in the same document.
@@ -269,8 +267,8 @@ test("折叠子智能体 and 过滤空会话 are switches, both on by default", 
     false,
   );
 
-  // 过滤空会话 hides a session that never started a turn; on by default, and
-  // only an explicit `false` turns it off.
+  // Hide empty sessions hides a session that never started a turn; on by default, and only an
+  // explicit `false` turns it off.
   assert.equal(defaultSettings().list.hideBlank, true);
   assert.equal(normalizeSettings({}).list.hideBlank, true);
   assert.equal(normalizeSettings({ list: { hideBlank: false } }).list.hideBlank, false);
@@ -286,7 +284,7 @@ test("折叠子智能体 and 过滤空会话 are switches, both on by default", 
 });
 
 test("日期格式 and 大小单位 are closed vocabularies, defaulting to what the list always showed", () => {
-  // 详细日期 / 自动转换 are the shipped behaviour: a new setting must not change
+  // Detailed dates and auto conversion are the shipped behaviour: a new setting must not change
   // how an existing panel looks until the user asks for it.
   assert.equal(defaultSettings().list.dateFormat, "date");
   assert.equal(defaultSettings().list.sizeFormat, "auto");
@@ -512,7 +510,7 @@ test("a custom wallpaper name is a file name the route wrote, never a path", () 
 test("a keys patch replaces the whole override map, it does not merge per key", () => {
   // JSON has no "delete this entry", so a per-key merge could unbind a command
   // and never put its default back. The client always sends the full map, and
-  // `{}` is 恢复默认 — which only works if this replace is total.
+  // `{}` means reset to defaults — which only works if this replace is total.
   const stored = normalizeSettings({ keys: { bindings: { "session.rename": "mod+j", "list.cut": null } } });
   assert.deepEqual(stored.keys.bindings, { "session.rename": "mod+j", "list.cut": null });
 

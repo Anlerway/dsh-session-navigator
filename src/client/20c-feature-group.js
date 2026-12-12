@@ -1,9 +1,7 @@
-    // ── 功能入口 group ─────────────────────────────────────────────────────
-    // The plugin's footprint in DSH's own chrome: the five buttons above the
-    // conversation and the two rows this plugin adds to DSH's session menu.
-    // One row per entry and one checkbox per row — a strip that keeps only the
-    // buttons somebody uses is shorter than one that keeps all five, and
-    // "all or nothing" is no answer for a header five pixels too wide.
+    // ── Feature entries group ───────────────────────────────────────────────
+    // One checkbox per entry, for the five header buttons and the two session
+    // menu rows: keeping only the buttons somebody uses beats "all or nothing"
+    // when the header is five pixels too wide.
     const FEATURE_LABEL = {
       archive: "hdrArchive",
       favorite: "hdrFavorite",
@@ -12,20 +10,7 @@
       delete: "hdrDelete",
     };
 
-    /**
-     * One checkbox: `on` means the entry is drawn.
-     *
-     * The new opt-out list is rebuilt in catalog order rather than in click
-     * order, so the document reads the same whichever box was pressed last —
-     * two settings files that hide the same buttons are equal files.
-     *
-     * @param {(key: string, vars?: any[]) => string} t
-     * @param {string[]} keys every key the surface draws
-     * @param {string[]} hidden the ones currently turned off
-     * @param {string} key the one this row owns
-     * @param {boolean} saving
-     * @param {(hidden: string[]) => void} onHidden
-     */
+    /** One checkbox: `on` means drawn; the hidden list is rebuilt in catalog order. */
     function featureRow(t, keys, hidden, key, saving, onHidden) {
       const label = t(FEATURE_LABEL[key] ?? key);
       const on = hidden.indexOf(key) < 0;
@@ -52,10 +37,8 @@
         "div",
         { className: "se-set-grp" },
         h("div", { className: "se-set-h" }, t("setGroupHeader")),
-        // 侧边栏 — whose browser the left rail draws. 原生 is DSH's own list;
-        // 树状 is this plugin's tree, drawn in the same hole. The footer button
-        // flips the same setting, so this row is the discoverable half of a
-        // choice that has to be reversible from the rail itself.
+        // Which browser the left rail draws: DSH's native list or this plugin's
+        // tree in the same hole. The rail footer flips the same setting.
         h(
           SetRow,
           { label: t("setSidebarMode"), hint: t("setSidebarHint") },
@@ -69,10 +52,9 @@
             onPick: (next) => save({ shell: { sidebar: { mode: next } } }),
           }),
         ),
-        // 树状侧边栏入口 — whether the host's 工作区 header carries the switch
-        // button. Off is for someone who has made the choice already and does not
-        // want a plugin button in the host's chrome; the chips above still change
-        // the mode, so off never becomes a trap.
+        // Whether the host's workspace header carries the tree entry button. Off
+        // suits someone who already chose; the chips above still flip the mode,
+        // so off is never a trap.
         h(
           SetRow,
           { label: t("setSidebarEntry"), hint: t("setSidebarEntryHint") },
@@ -83,10 +65,9 @@
             onToggle: (next) => save({ shell: { sidebar: { mode: sidebarMode, entry: next } } }),
           }),
         ),
-        // 会话顶部按钮 — three shapes for the same five buttons. 自动 is the
-        // shipped responsive rule (words while they fit, glyphs when the bar is
-        // narrow); 仅显示图标 drops the words at every width; 关闭 drops the
-        // strip, for someone who works from the panel and 打开面板.
+        // Three shapes for the same five buttons: auto keeps the shipped
+        // responsive rule (words while they fit, glyphs when narrow), icon drops
+        // the words at every width, off drops the strip for panel users.
         h(
           SetRow,
           { label: t("setHeaderStyle"), hint: t("setHeaderStyleHint") },
@@ -110,9 +91,8 @@
               ),
             ),
           ),
-          // 会话右键菜单 — the two rows this plugin adds to DSH's own session
-          // menu, which the user finds by right-clicking a session in the
-          // sidebar. The host draws the rest of that menu and owns it.
+          // The two rows this plugin adds to DSH's session context menu; the host
+          // draws and owns the rest of that menu.
           h("div", { className: "se-set-card" },
             h("div", { className: "se-set-cardhead" }, t("setMenuRows"), h("span", { className: "se-set-count" }, String(MENU_ACTION_KEYS.length))),
             MENU_ACTION_KEYS.map((key) =>

@@ -1,9 +1,7 @@
 /**
- * Tests for `POST /nodes/:id/reorder`.
- *
- * The domain function ranks siblings inside the document; the route is what
- * decides whether the id names anything at all. A workspace is not stored in the
- * document, so an unchecked id would write a rank for a row nobody draws.
+ * Tests for `POST /nodes/:id/reorder`. The domain function ranks siblings in the
+ * document; the route decides whether the id names anything, because a workspace is
+ * not stored there — an unchecked id would write a rank for a row nobody draws.
  */
 import test from "node:test";
 import assert from "node:assert/strict";

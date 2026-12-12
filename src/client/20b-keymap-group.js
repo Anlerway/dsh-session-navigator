@@ -1,16 +1,9 @@
-    // ── 快捷键 group ───────────────────────────────────────────────────────
-    // One row per command, one chip per row. The chip is the whole editor: press
-    // it, press the keys, done — no dialog, because a shortcut is a keystroke and
-    // a dialog in between only makes the user wonder whether the modifier they
-    // are already holding counts.
-    //
-    // The rows are drawn from the *resolved* map, not from the overrides, so a
-    // command that was never touched shows the build's own chord: the page has to
-    // answer "what does this key do now", and only the resolved map knows that.
-    //
-    // The two groups fold. Twelve rows with a chip each is a wall of chrome in a
-    // settings page; a heading that answers a click shows one kind of command at
-    // a time and leaves the other one line tall.
+    // ── Shortcut group ───────────────────────────────────────────────────────
+    // One row per command, one chip per row: the chip is the whole editor (press it, press the keys,
+    // done), because a shortcut is a keystroke and a dialog in between only makes the user wonder
+    // whether the modifier they already hold counts. Rows come from the *resolved* map, not the
+    // overrides, so a command never touched shows the build's own chord. The two groups fold, because
+    // twelve chips at once is a wall of chrome in a settings page.
     const KEYMAP_GROUP_LABEL = {
       panel: "setKeysGroupPanel",
       action: "setKeysGroupAction",
@@ -54,18 +47,16 @@
 
     function KeymapGroup({ t, bindings, saving, onSave }) {
       const mac = keymapIsMac();
-      // Re-resolved on every render instead of memoised: the map is 12 entries and
-      // the page re-renders when the document does, which is exactly when the
-      // answer changes.
+      // Re-resolved on every render, not memoised: 12 entries, and the page re-renders when the
+      // document does, which is exactly when the answer changes.
       const view = keymapBindings(bindings, mac);
       const [recording, setRecording] = useState("");
-      // A press the platform swallowed (Win+K on Windows, Alt+Tab everywhere) is
-      // not a chord this app can ever see at runtime, so it must not be stored.
-      // It used to be dropped in silence, which the user read as "adding a
-      // shortcut does nothing"; the flag makes the recorder say so and stay open.
+      // A press the platform swallowed (Win+K on Windows, Alt+Tab everywhere) is not a chord this app
+      // can see at runtime, so it is not stored — and not dropped in silence either: the flag makes
+      // the recorder say why and stay open.
       const [refused, setRefused] = useState(false);
-      // Which press it was, in the platform's own spelling: "Process / KeyE" says
-      // the input method ate a key the chord reader had to rebuild from code.
+      // Which press it was, in the platform's own spelling: "Process / KeyE" says an input method ate
+      // a key the chord reader had to rebuild from code.
       const [refusedRaw, setRefusedRaw] = useState("");
       const [openGroups, setOpenGroups] = useState([]);
       const ownerOf = {};
@@ -80,24 +71,20 @@
         );
       };
 
-      // While a row is recording, this listener owns the keyboard — capture phase,
-      // so a key that some other listener would claim (Escape closing the page,
-      // Tab moving focus) is recorded or refused here first.
+      // While a row is recording this listener owns the keyboard, in the capture phase, so a key
+      // another listener would claim (Escape closing the page, Tab moving focus) lands here first.
       useEffect(() => {
         if (!recording) return undefined;
-        // A press the keydown already answered must not be answered twice, once
-        // from its release; the flag clears on that release.
+        // A press already answered on keydown must not be answered again from its release.
         let tookDown = false;
-        // One answer, two possible carriers: the keydown normally, the keyup when
-        // something upstream ate the press (see onUp).
+        // One answer, two carriers: keydown normally, keyup when something upstream ate the press.
         const apply = (outcome) => {
           setRefused(false);
           setRefusedRaw("");
           const next = { ...(bindings && typeof bindings === "object" ? bindings : {}) };
-          // 抢键: the chord just pressed belongs to this command from now on, and
-          // whatever held it is unbound in the same document. Catalog order used
-          // to give the keystroke back to the earlier command for ever, so
-          // rebinding 重命名 to Ctrl+E appeared to do nothing at all.
+          // Stealing the chord: what was just pressed belongs to this command from now on and whatever
+          // held it is unbound in the same document; without this, catalog order hands the keystroke
+          // back to the earlier command for ever (rebinding Rename to Ctrl+E would do nothing).
           const pressed = outcome.chord === null ? null : resolveChord(outcome.chord, mac);
           if (pressed) {
             for (const action of KEYMAP_ACTIONS) {
@@ -106,21 +93,20 @@
               if (held && resolveChord(held, mac) === pressed) next[action.id] = null;
             }
           }
-          // null is "no shortcut", and it has to survive the round trip: the
-          // document stores the intent, not the absence of a row.
+          // null is "no shortcut" and has to survive the round trip: the document stores the intent,
+          // not the absence of a row.
           next[recording] = outcome.chord === null ? null : outcome.chord;
           setRecording("");
           onSave(next);
         };
         const onKey = (event) => {
-          // A modifier on its own is how a chord starts, not an answer: staying
-          // quiet here keeps Ctrl (then K) from flashing the refusal message.
+          // A modifier on its own starts a chord, it is not an answer: stay quiet so Ctrl (then K)
+          // does not flash the refusal message.
           if (isModifierOnly(event)) return;
           const outcome = keymapRecord(event, mac);
           if (outcome.ignore) {
-            // The press is going to be refused on screen, so the details that
-            // explain it go to the console: a report of "the recorder does not
-            // take my key" is unanswerable without the raw spelling.
+            // The press will be refused on screen, so the details that explain it go to the console:
+            // "the recorder does not take my key" is unanswerable without the raw spelling.
             console.warn(
               "session-navigator: shortcut refused",
               event.key,
@@ -139,11 +125,10 @@
           tookDown = true;
           apply(outcome);
         };
-        // Some shells take a press before the page ever sees it: an input method
-        // owns Ctrl+Shift (its own Chinese/English switch on Windows), the OS owns
-        // Alt+Space and Win+key, the browser owns Ctrl+W. The release still arrives
-        // with the modifiers still down, so the chord is read from the keyup rather
-        // than the recorder looking dead on exactly the combos people try first.
+        // Some shells take a press before the page sees it: an input method owns Ctrl+Shift (its own
+        // Chinese/English switch on Windows), the OS owns Alt+Space and Win+key, the browser owns
+        // Ctrl+W. The release still arrives with the modifiers down, so the chord is read from the
+        // keyup instead of the recorder looking dead on exactly the combos people try first.
         const onUp = (event) => {
           if (tookDown) {
             tookDown = false;
@@ -151,8 +136,7 @@
           }
           if (isModifierOnly(event)) return;
           const outcome = keymapRecord(event, mac);
-          // A release only ever confirms a chord: Delete means "unbind" on the way
-          // down, not on the way up.
+          // A release only ever confirms a chord: Delete means "unbind" on the way down, not up.
           if (outcome.ignore || !outcome.chord) return;
           event.preventDefault();
           event.stopPropagation();
@@ -195,8 +179,8 @@
         }, label);
       };
 
-      // Leaving recording is a button, not Escape: Escape is 关闭面板 by default
-      // and has to stay recordable, so no keystroke can mean "give up".
+      // Leaving recording is a button, not Escape: Escape is the Close panel command by default and
+      // has to stay recordable, so no keystroke can mean "give up".
       const cancelBtn = (action) => h("button", {
         key: action.id + "-cancel",
         type: "button",
@@ -281,8 +265,8 @@
               onClick: () => {
                 setRecording("");
                 setRefused(false);
-                // {} is the whole reset: the document keeps no per-key undo, so
-                // "back to the build's keys" is the empty override map.
+                // {} is the whole reset: the document keeps no per-key undo, so "back to the build's
+                // keys" is the empty override map.
                 onSave({});
               },
             },

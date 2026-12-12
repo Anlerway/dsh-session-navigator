@@ -1,16 +1,7 @@
 /**
- * The wallpaper the window borrows from DSH.
- *
- * The script is a page asset, not a module: it boots from `document`, `location`
- * and `fetch` the way a static page does. This file runs it against the same
- * miniature DOM the window's other tests use, with the two HTTP answers the
- * plugin actually serves, and checks the layer that comes out.
- *
- * The interesting cases are the ones that are easy to get wrong: the media URL
- * only exists after the inventory was asked for (the token lives in the host's
- * memory), a Scene wallpaper has no media to play and falls back to the frame
- * the plugin already rendered, and a DSH without the plugin has to leave no
- * layer at all rather than an empty black one.
+ * The wallpaper the window borrows from DSH: a page asset booting from `document`,
+ * `location` and `fetch`, run here against the miniature DOM. The easy-to-break
+ * cases: a media token minted only after the inventory, a Scene fallback, no layer.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -53,17 +44,9 @@ const OWN = {
 /** The uploaded file the Host would describe, as `GET /wallpaper` answers it. */
 const UPLOAD = { file: "wallpaper.mp4", name: "海边.mp4", bytes: 2048, type: "video/mp4", modified: 1730000000000 };
 
-/**
- * Run the asset once, with the Host answering from these tables.
- *
- * Two sources answer here because the script reads two: this plugin's own
- * settings and uploaded file, and the wallpaper plugin's settings and inventory.
- *
- * @param {{ settings: object | null, wallpapers: object[], search?: string,
- *   later?: (object | null)[], own?: object, file?: object | null }} options
- *   `later` answers the plugin's settings on the polls after the first; `own` is
- *   this plugin's settings document and `file` what `GET /wallpaper` reports.
- */
+/** Run the asset once, the Host answering from these tables: both plugins' settings,
+ * the wallpaper inventory and `GET /wallpaper`.
+ * @param {{ settings: object|null, wallpapers: object[], search?: string, later?: (object|null)[], own?: object, file?: object|null }} options */
 async function boot({ settings, wallpapers, search = "", later = [], own = OWN, file = null }) {
   const { document } = createDom();
   document.readyState = "complete";
@@ -73,9 +56,9 @@ async function boot({ settings, wallpapers, search = "", later = [], own = OWN, 
   let answered = 0;
   const fetch = async (url) => {
     asked.push(String(url));
-    // The Host wraps every route in an envelope. Answering without one would
-    // let the script read a shape no real Host produces, which is exactly how
-    // "美化 off" once failed to take effect.
+// The Host wraps every route in an envelope. Answering without one would let the
+// script read a shape no real Host produces, which is exactly how "beautify off"
+// once failed to take effect.
     if (String(url) === "/session-navigator/api/settings") {
       return { ok: true, json: async () => ({ ok: true, result: { settings: own, revision: 1 } }) };
     }
@@ -363,7 +346,7 @@ test("模糊度 blurs the picture, and only the picture", async () => {
   const onPluginFilter = onPlugin.document.getElementById("se-wallpaper").style.filter;
   assert.match(onPluginFilter, /^blur\(4px\)/, "10% is 10% of the 40 px the slider can spend");
   assert.match(onPluginFilter, /brightness\(80%\)/, "the plugin's colour still counts");
-  // The three sliders are three surfaces: 模糊度 must not move the panel.
+// The three sliders are three surfaces: blur must not move the panel.
   assert.equal(
     onPlugin.document.documentElement.style.getPropertyValue("--se-wallpaper-alpha"),
     "88%",
@@ -471,8 +454,8 @@ test("the window's own bars let the picture through", () => {
     "the panel's alpha follows 磨砂度 instead of being frozen",
   );
 
-  // 壁纸暗度 needs a surface to be painted on: a veil between the picture and the
-  // panel, driven by the variable the script writes.
+// The wallpaper dim needs a surface to be painted on: a veil between the
+// picture and the panel, driven by the variable the script writes.
   const veil = css.match(/#se-wallpaper::after\s*\{[^}]*\}/);
   assert.ok(veil, "the dim slider has a layer of its own");
   assert.match(veil[0], /opacity:\s*var\(--se-wallpaper-dim/, "and its opacity is that variable");

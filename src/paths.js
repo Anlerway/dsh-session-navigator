@@ -1,26 +1,7 @@
 /**
- * dsh-session-navigator — data-directory resolution.
- *
- * The plugin keeps every piece of its own state (virtual tree, annotations,
- * settings, trash index, trash payloads) under a directory that is a **sibling**
- * of `~/.dsh`, not a child of it:
- *
- *   C:\Users\<user>\.dsh                 <- owned by DSH
- *   C:\Users\<user>\.dsh-session-navigator <- owned by this plugin
- *
- * Two reasons. First, the trash holds whole session directories (hundreds of MB),
- * and stuffing those into `~/.dsh` would pollute DSH's own data tree and make
- * backup/migration/cleanup ambiguous. Second, an env override lets the self-test
- * suite point at a throwaway directory, so tests never touch real user data.
- *
- * `DSH_SE_DATA_DIR` overrides the location. It is validated: a value that
- * resolves to a filesystem root (`/` or `C:\\`) is rejected, because a purge
- * of "the trash" under such a root would be catastrophic. Rejected values fall
- * back to the default and log a warning; the plugin never silently honours them.
- *
- * `os.homedir()` is used directly rather than DSH's `dshHomePath()` helper: that
- * helper only exists inside `cordis.yml` `!!js` expressions and is not
- * guaranteed to be reachable from plugin runtime.
+ * Data-directory resolution. All plugin state lives in `~/.dsh-session-navigator`, a **sibling** of `~/.dsh`: whole
+ * session directories in the trash would pollute DSH's own tree and blur backup/cleanup, so it keeps its own root.
+ * `DSH_SE_DATA_DIR` is honoured only when usable (a filesystem root would make "empty the trash" catastrophic).
  */
 
 import { homedir } from "node:os";
@@ -67,21 +48,13 @@ const CACHE_DOCUMENTS = ["content-index.v1.json", "sessions-manifest.v1.json"];
 const QUARANTINE_DIR_NAME = "quarantine";
 
 /**
- * The user's home directory as the rest of this file understands it.
- *
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {string}
+ * The user's home directory as the rest of this file understands it. @param {NodeJS.ProcessEnv} [env] @returns {string}
  */
 function homeOf(env = process.env) {
   return env?.HOME || env?.USERPROFILE || homedir();
 }
 
-/**
- * DSH's own data root (`~/.dsh`), the one directory this plugin must never own.
- *
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {string}
- */
+/** DSH's own data root (`~/.dsh`), the one directory this plugin must never own. @param {NodeJS.ProcessEnv} [env] @returns {string} */
 function dshRoot(env = process.env) {
   const configured = env?.DSH_HOME;
   if (typeof configured === "string" && configured.trim() !== "") return resolve(configured.trim());
@@ -142,12 +115,7 @@ export function isUsableDataDir(dir, env = process.env) {
   return !isInside(abs, dsh) && !isInside(dsh, abs);
 }
 
-/**
- * Resolve the plugin data directory.
- *
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {string} Absolute path to the data directory (never a filesystem root).
- */
+/** Resolve the plugin data directory. @param {NodeJS.ProcessEnv} [env] @returns {string} Absolute path (never a root). */
 function pluginDataDir(env = process.env) {
   const fallback = join(homeOf(env), DATA_DIR_NAME);
   const raw = env?.[DATA_DIR_ENV];
@@ -310,18 +278,7 @@ export function defaultDataDir(env = process.env) {
   return current;
 }
 
-/**
- * Follow `<dir>/.location` to the directory this one was migrated to.
- *
- * A directory that has been moved away is kept (mode `copy`) or deleted (mode
- * `move`). In the copy case the old tree is still on disk and a later start
- * would happily read the stale copy, so the migration leaves a pointer behind
- * and this function follows it. A chain is followed up to a small bound so a
- * hand-edited loop cannot hang the start-up.
- *
- * @param {string} dir
- * @returns {string} the directory to actually use
- */
+/** Follow `<dir>/.location` to the migrated directory (in `copy` mode the old tree is still on disk); bounded against hand-edited loops. @param {string} dir @returns {string} the directory to actually use */
 function followLocation(dir) {
   let current = dir;
   for (let hop = 0; hop < 8; hop += 1) {
@@ -332,10 +289,7 @@ function followLocation(dir) {
   return current;
 }
 
-/**
- * @param {string} dir
- * @returns {string | null}
- */
+/** @param {string} dir @returns {string | null} */
 function readMovedTo(dir) {
   try {
     const text = readFileSync(join(dir, LOCATION_FILE), "utf8");
@@ -348,16 +302,7 @@ function readMovedTo(dir) {
   }
 }
 
-/**
- * The `dataDir.current` recorded in a directory's own settings document.
- *
- * This is the third level of the resolution order: the settings file is what a
- * migration rewrites, so reading it is how a later start finds the new home
- * even when the old directory has been deleted.
- *
- * @param {string} dir
- * @returns {string | null}
- */
+/** The `dataDir.current` in a directory's own settings document (third level: a migration rewrites it, so a later start follows it). @param {string} dir @returns {string | null} */
 function readStoredLocation(dir) {
   // Two candidates: the document's current home, then the root where a build
   // before the userdata/ split left it. The fallback is what lets a start after
@@ -430,9 +375,9 @@ export function dataPaths(dir = pluginDataDir()) {
     settings: join(dir, USERDATA_DIR_NAME, "settings.v1.json"),
     trashIndex: join(dir, "trash", "index.v1.json"),
     trashDir: join(dir, "trash"),
-    // The 会话内容 index cache (src/sources/content.js). A derived file, not a
+    // The content-search index cache (src/sources/content.js). A derived file, not a
     // document: losing it costs one rebuild, so it is deleted rather than
-    // migrated, and 清理缓存 / 清除数据 both take it.
+    // migrated, and both "clear cache" and "clear data" take it.
     //
     // The `.v1` in this name is a slot, not the schema version — the payload
     // carries that (CACHE_VERSION), and a payload this build does not know is
@@ -445,13 +390,11 @@ export function dataPaths(dir = pluginDataDir()) {
     // losing it costs one full scan and never a session — and its `.v1` is a
     // slot, not the schema version.
     manifest: join(dir, CACHE_DIR_NAME, "sessions-manifest.v1.json"),
-    // AI 字段: one stored record per session, plus the cumulative
-    // token ledger. A document, not a cache — the text cost money to produce
-    // and cannot be reproduced, so it is written and kept like annotations are.
+    // AI fields: one stored record per session plus the cumulative token ledger — a document, not a cache, since the
+    // text cost money and cannot be reproduced, so it is written and kept like annotations are
     summaries: join(dir, USERDATA_DIR_NAME, "summaries.v1.json"),
-    // 更新说明 delivery record: which version's notes this install has already
-    // shown (src/host/notes-seen.js). On the host rather than in localStorage
-    // because the web GUI changes port — and therefore origin — every launch.
+    // Update-notes delivery record: which version's notes this install has shown (src/host/notes-seen.js); on the host
+    // rather than in localStorage because the web GUI changes port — and therefore origin — every launch
     notesSeen: join(dir, USERDATA_DIR_NAME, "notes-seen.v1.json"),
     tmpDir: join(dir, ".tmp"),
     quarantine: join(dir, QUARANTINE_DIR_NAME),

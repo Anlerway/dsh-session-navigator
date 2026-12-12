@@ -1,22 +1,13 @@
 /**
- * The list rows must open their own rename editor.
- *
- * `test/render-smoke.mjs` renders each component once with hooks that return
- * their initial values, so it can never see what a *click* does. This file
- * covers that gap for one behaviour that has broken twice: clicking the pencil
- * on a folder/workspace row in the main list must put that row into editing,
- * even if the panel never hands the row a `rename`.
- *
- * It loads the real bundle against a stub React whose `useState` keeps its
- * value across re-renders (hooks are addressed by call order inside one tree,
- * exactly as React resolves them), then clicks the pencil and re-renders.
+ * `render-smoke` renders each component once with initial hook values, so it
+ * cannot see what a click does: clicking the pencil on a folder/workspace row
+ * must put that row into editing even when the panel hands it no `rename`.
  */
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { decorateTree } from "../src/domain/tree-rules.js";
 
-// ── a stub React with real useState ────────────────────────────────────────
 const cells = new Map();
 let slot = 0;
 const resetHooks = () => {
@@ -80,8 +71,7 @@ const requireShim = (name) => {
   if (name === "react") return React;
   throw new Error("unexpected require: " + name);
 };
-// Same trick as render-smoke: append the export line to a copy of the bundle,
-// so the production module keeps its private surface.
+// Same trick as render-smoke: append the export line to a copy of the bundle, so the production module keeps its private surface.
 const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8").replace(
   "    exports.apply = apply;",
   "    exports.__test = { ContainerRow };\n    exports.apply = apply;",
@@ -116,7 +106,6 @@ const findAll = (element, match, out = []) => {
 };
 const hasClass = (name) => (cls) => cls.split(" ").includes(name);
 
-// ── the row under test ─────────────────────────────────────────────────────
 const tree = decorateTree({ nodes: {}, rootIds: [] });
 const folder = { id: "d-1", type: "folder", kind: "folder", name: "报表", fixed: false, parent: "f-root", order: 1 };
 tree.nodes["d-1"] = folder;

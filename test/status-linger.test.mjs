@@ -1,17 +1,7 @@
 /**
- * The badge a row wears while a turn is winding down.
- *
- * Answering a question and the turn actually stopping are announced by two
- * different things — the page's status snapshot drops the pending question the
- * moment it is answered, the running flag clears when the agent is done — so
- * the row used to walk 等待回答 → 进行中 → 空闲 inside a single glance. The middle
- * step was true for a few hundred milliseconds and was never the answer.
- *
- * These tests pin the hold that skips it: a question that was just answered
- * keeps its badge until the turn has had time to report itself, and then gets
- * out of the way.
- *
- *   node --test test/status-linger.test.mjs
+ * The badge a row wears while a turn winds down. Answering a question and the turn
+ * stopping are announced separately, so a row would flash answered → running → idle
+ * within one glance; the hold keeps the answered badge until the turn reports itself.
  */
 
 import test from "node:test";
@@ -36,9 +26,8 @@ test("an answered question is not held over a row the page calls live", () => {
   api.applyPeerStatus([{ id: "s1", pending: "question", running: true }], 1_000);
   assert.equal(api.statusOf(row("question", true)).cls, "warn", "the question is what is drawn while it is asked");
 
-  // Answered, and the row still says it is working: the page has spoken, so
-  // the old badge must not be drawn on top of it — that is the flash the hold
-  // was added to remove, facing the other way.
+  // Answered while the row still says it is working: the page has spoken, so the old
+  // badge must not be drawn on top of it — the same flash, facing the other way.
   api.applyPeerStatus([{ id: "s1", running: true }], 1_010);
   assert.equal(api.statusOf(row(null, true)).cls, "run", "a row the page still calls live says so");
 });
@@ -46,8 +35,8 @@ test("an answered question is not held over a row the page calls live", () => {
 test("the hold covers a row that goes quiet without saying why", () => {
   const api = load();
   api.applyPeerStatus([{ id: "s1", pending: "question", running: true }], 1_100);
-  // Answered and stopped in the same breath, which is the ordinary case: the
-  // question is gone before the turn has had time to report that it ended.
+  // Answered and stopped in one breath, the ordinary case: the question is gone
+  // before the turn has had time to report that it ended.
   api.applyPeerStatus([{ id: "s1", running: false }], 1_110);
   assert.equal(api.statusOf(row(null, false)).cls, "warn", "answered-then-stopped keeps the question, not 进行中");
 });

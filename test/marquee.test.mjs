@@ -1,12 +1,7 @@
 /**
- * 框选 — dragging a box over the list, and the click on blank that
- * clears the selection.
- *
- * The geometry is two pure functions, so most of it is answered without a DOM.
- * The rest drives the real drag through the fake elements it is handed, which is
- * where the "press that never moved is a click" rule lives.
- *
- *   node --test test/
+ * Marquee selection — dragging a box over the list, and the click on blank that clears the
+ * selection. The geometry is two pure functions, so most of it is answered without a DOM; the
+ * rest drives the real drag through fake elements, where "a press that never moved is a click".
  */
 
 import test from "node:test";
@@ -27,12 +22,7 @@ function row(id, top, { height = 32, check = true, left = 0, right = 600 } = {})
   };
 }
 
-/**
- * The list pane, its scrolling body, and the div the box paints into.
- *
- * `rows` and `box` may be functions: a list that scrolls moves its rows and a
- * pane pushed by an ancestor moves both, and the box has to follow them.
- */
+/** The list pane, its scrolling body, and the div the box paints into; `rows` and `box` may be functions, because a scrolling list moves its rows and a pane pushed by an ancestor moves both. */
 function pane(rows, box = { left: 0, top: 0, right: 600, bottom: 400 }) {
   const rowsNow = () => (typeof rows === "function" ? rows() : rows);
   const boxNow = () => (typeof box === "function" ? box() : box);
@@ -80,10 +70,7 @@ function box() {
   return { style: { display: "none" } };
 }
 
-/**
- * Start a drag and hand back the surface to drive it: the window listeners it
- * registered, the rAF queue it asked for, and every id set it reported.
- */
+/** Start a drag and hand back the surface to drive it: the window listeners it registered, the rAF queue it asked for, and every id set it reported. */
 function start({ target, x = 10, y = 10, ctrlKey = false } = {}) {
   const listeners = new Map();
   const frames = [];
@@ -218,10 +205,9 @@ test("a press on the blank that never moves clears the selection", () => {
 });
 
 test("a press on a row that cannot drag is that row's own click, not a clear", () => {
-  // 全选 + Ctrl: the row under the press is unticked, so it does not drag yet and
-  // the press starts a box instead. Reporting "blank" on mouseup wiped the set
-  // the user had just built, and the row's own click then put one id back —
-  // which is exactly the "先选的全没了" report.
+  // Select all + Ctrl: the row under the press is unticked, so it does not drag yet and the
+  // press starts a box instead. Reporting "blank" on mouseup wiped the set the user had just
+  // built, and the row's own click then put one id back — the "my whole selection is gone" report.
   const rows = [row("a", 0), row("b", 32)];
   const list = pane(rows);
   const rect = box();
@@ -293,8 +279,8 @@ function pressOnRow(id, control = null) {
 }
 
 test("rowDraggable only lets a picked row start a drag", () => {
-  // 拖动要先选中: the row's `draggable` and the box's predicate both
-  // read this, so the rule lives here rather than twice.
+  // Dragging starts from a picked row: the row's `draggable` and the box's predicate both read
+  // this, so the rule lives here rather than twice.
   assert.equal(api.rowDraggable({ selected: false, checked: false }), false);
   assert.equal(api.rowDraggable({ selected: true, checked: false }), true);
   assert.equal(api.rowDraggable({ selected: false, checked: true }), true);
@@ -380,8 +366,8 @@ test("with no predicate no row can drag, so every press is a box", () => {
 });
 
 test("only rows that own a checkbox can be boxed", () => {
-  // A subagent row and a 特殊文件夹 draw no box, so they cannot join a set that
-  // commands would then act on.
+  // A subagent row and a special folder draw no box, so they cannot join a set that commands
+  // would then act on.
   const rows = [row("a", 0), row("sub", 32, { check: false }), row("c", 64)];
   const list = pane(rows);
   const context = start();

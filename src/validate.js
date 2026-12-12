@@ -1,42 +1,20 @@
 /**
- * dsh-session-navigator — request validation.
- *
- * Every handler used to open-code its own reading of `req.body`: a `typeof`
- * here, an `Array.isArray` there. Two of those readings were the incidents this
- * file closes — a rename with no name answered 200 without writing anything,
- * and a reorder whose `order` was `"abc"` reached the document as `NaN`. A rule
- * written three times drifts twice; here it is written once.
- *
- * A route body should say *what* it needs ("a name", "a list of ids") and leave
- * *how* that is checked to this file. Every validator throws
- * `codedError("bad-request", …)`, which the dispatcher in src/index.js already
- * turns into a 400 with the standard envelope (`{ ok: false, error, code }`), so
- * nothing here touches a response object.
- *
- * Messages keep the shape they had inline (`"<field> must be a string"`,
- * `"<field> must not be blank"`) because the panel and the tests match on those
- * sentences. A call site whose sentence was already better passes it as
- * `message`, so moving a rule here never rewrites what a user reads.
+ * Request-body validation: routes declare what they want, the checks live here.
+ * Failures are `codedError("bad-request", …)`, which src/index.js turns into the
+ * 400 envelope; `options.message` overrides sentences the panel or tests match.
  */
 
 import { codedError } from "./store/sidecar.js";
 
-/**
- * The one error every validator throws: a malformed request, not a server fault.
- *
- * @param {string} message
- * @returns {Error & { code: string }}
- */
+/** @param {string} message @returns {Error & { code: string }} */
 function badRequest(message) {
   return codedError("bad-request", message);
 }
 
 /**
- * A request body that must be a JSON object.
- *
- * Arrays and `null` are refused: `typeof null === "object"` and an array reads
- * as an object, so a body that is really a list would otherwise walk through
- * `body.source` checks as `undefined` and look like an empty request.
+ * The body must be a non-array object: `typeof null === "object"` and a list
+ * reads as an object too, so letting either through turns `body.source` into
+ * `undefined` and the request looks merely empty.
  *
  * @param {any} value
  * @param {string} [field] name used in the message
@@ -51,11 +29,8 @@ export function requireObject(value, field = "body", options = {}) {
 }
 
 /**
- * A body that may legitimately be absent.
- *
- * `undefined` / `null` become `{}` — a request with no body is a request with no
- * options, which is what `fetch` sends for a button with nothing to configure.
- * Anything present must still be an object.
+ * An optional body: `undefined` / `null` become `{}` — a button with nothing to
+ * configure sends exactly that — but anything present must still be an object.
  *
  * @param {any} value
  * @param {string} [field]
@@ -67,12 +42,9 @@ export function optionalObject(value, field = "body") {
 }
 
 /**
- * A required, non-blank string.
- *
- * The value is trimmed: a rename to `"   "` is a rename to nothing, and the
- * whitespace never belonged to the name. `options.message` replaces both
- * sentences when a call site has its own wording (e.g. "borrowed must be a
- * runtime path").
+ * A required, non-blank string, returned trimmed: renaming to `"   "` means
+ * renaming to nothing, and blanks never belong in a name. `options.message`
+ * overrides both sentences ("is a string" and "is not blank") at once.
  *
  * @param {any} value
  * @param {string} field
@@ -87,11 +59,9 @@ export function requireText(value, field, options = {}) {
 }
 
 /**
- * One of a fixed set of words.
- *
- * `options.unknown` names the noun for the "not a value I know" case, which is
- * how `unknown install source: ftp` keeps saying exactly that instead of
- * listing the two sources — a typo should be echoed, not taught.
+ * One entry of a fixed vocabulary: `options.unknown` supplies the noun used when
+ * the value is not recognised, so `unknown install source: ftp` echoes the typo
+ * instead of reciting the whole allow-list back at the user.
  *
  * @template T
  * @param {any} value
@@ -107,12 +77,9 @@ export function requireEnum(value, allowed, field, options = {}) {
 }
 
 /**
- * A number, or the string form of one.
- *
- * Sorting sends `order` as JSON, so it arrives as a number; a form or a URL
- * query sends the same thing as text. Both are the same request. `NaN`, `""`,
- * `null` and `{}` are not: they become `NaN` and are refused here, because the
- * document would otherwise be written with an order nothing can sort by.
+ * A number, or a numeric string: JSON sends a number, forms and query strings
+ * send text, and both are the same request. `NaN`, `""`, `null` and `{}` are
+ * not — they become `NaN`, and an unsortable order lands in the document.
  *
  * @param {any} value
  * @param {string} field
@@ -127,18 +94,16 @@ export function requireFiniteNumber(value, field, options = {}) {
 }
 
 /**
- * A batch of ids.
+ * A batch of ids. Entries that are not strings, or are blank, are dropped rather
+ * than rejected: a selection can carry one stale row, and one stale row must not
+ * void the whole gesture.
  *
- * Entries that are not non-blank strings are dropped rather than refused: a
- * selection can carry a stale row, and one stale row must not void a gesture
- * that was otherwise valid. Whether an empty batch is an error is the caller's
- * question, and so is what counts as empty:
- *
- * - `emptyWhen: "filtered"` (default) — a batch that named nothing usable is
- *   an error, and the sentence is about ids (a placement of `[]`).
- * - `emptyWhen: "input"` — the caller only needs the batch to have been
- *   *named*; ids the domain cannot resolve are its business (`/trash`, where
- *   `withBoundChildren` answers with what it removed).
+ * Whether an empty batch is an error, and what counts as empty, is the caller's
+ * call:
+ * - `emptyWhen: "filtered"` (default) — nothing usable left after filtering is
+ *   an error (an `[]` placement).
+ * - `emptyWhen: "input"` — the caller only had to name something; ids the domain
+ *   cannot resolve are the domain's business (`/trash`).
  *
  * @param {any} value
  * @param {string} [field]
@@ -155,11 +120,9 @@ export function requireIdArray(value, field = "ids", options = {}) {
 }
 
 /**
- * Refuse keys nobody reads.
- *
- * Silently ignoring the rest of a body let a caller believe a choice was
- * honoured when nothing was even read — a `mirror` URL that never reached the
- * downloader, and a re-run install that restarted a finished component.
+ * Reject keys nobody reads: ignoring them silently lets the caller believe the
+ * choice took effect when nothing was read — a `mirror` URL that never reached
+ * the downloader, a re-run install that restarts an already finished component.
  *
  * @param {Record<string, any>} value
  * @param {readonly string[]} allowed

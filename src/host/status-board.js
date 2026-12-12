@@ -1,28 +1,7 @@
 /**
- * dsh-session-navigator — the last session states the DSH page announced.
- *
- * The rows only exist inside DSH's renderer: `uiSession.sessionStatus` is a live
- * service there, and the detached window runs a stub instead of it. So the page
- * announces a full snapshot whenever something changes and the Host fans it out
- * (see src/host/bridge.js). Two gaps were left, and both are about *time* rather
- * than content:
- *
- *   - a snapshot is only worth something while it is the newest one. The command
- *     bus drops commands after MAX_AGE_MS, and the page sends nothing when the
- *     snapshot has not changed, so a window opened a minute later asked into an
- *     empty bus and drew no badges at all;
- *   - a page whose document sits in the background is throttled by the browser.
- *     Its announcement is *sent*, just late, and nothing on the other side can
- *     tell "late" from "never" — the badge simply stayed absent until the user
- *     clicked back into DSH and the page published again.
- *
- * Keeping the latest snapshot here closes both: `GET /bridge/status` hands the
- * window the last thing the page said, on a beat the window owns, so it never
- * waits for a push and never has to ask a backgrounded page. `status-request`
- * is that same answer on demand, which is what the window's ask gets.
- *
- * The board keeps no history. A snapshot replaces the previous one, because "the
- * state is no longer in the list" is exactly how a badge goes away.
+ * The last session states the DSH page announced, kept because the rows exist
+ * only in DSH's renderer: the cached snapshot outlives the command bus's
+ * MAX_AGE_MS and a throttled background page. No history — a missing row is a gone badge.
  */
 
 /**
@@ -38,13 +17,7 @@ export function createStatusBoard(options = {}) {
   let at = 0;
 
   return {
-    /**
-     * Record a snapshot. The caller has already normalised it (the route does,
-     * through normalizeStatusRows); the board only remembers.
-     *
-     * @param {any} next
-     * @returns {{ rows: Array<any>, at: number }}
-     */
+    /** Record an already-normalised snapshot (normalizeStatusRows runs in the route). @param {any} next @returns {{ rows: Array<any>, at: number }} */
     set(next) {
       rows = Array.isArray(next) ? next : [];
       at = now();

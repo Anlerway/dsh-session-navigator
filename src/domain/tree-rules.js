@@ -1,32 +1,7 @@
 /**
- * dsh-session-navigator — the tree rules, in one place.
- *
- * Every question the UI asks about a tree node — which sessions it shows, where
- * a dragged node may land, what a dropped session may join — is answered here,
- * once. Three copies of one rule set (the host, `lib/client.js`, a static shell)
- * is a bug generator, so this module owns the answers and everybody else reads
- * them:
- *
- *   - `src/domain/tree.js` builds the tree and decorates every node with the
- *     answers (`accepts`, `scope`, `ref`, `hasWorkspace`);
- *   - `src/index.js` validates writes with `canMove` / `canAcceptSessions`;
- *   - `lib/client.js` holds no decision table at all — it reads those fields and
- *     only walks `children` for the two shapes it needs (a subtree, and the
- *     parent chain a move has to stay out of).
- *
- * Load-bearing rules (each covered in test/tree.test.mjs):
- *
- *   R1  a workspace never nests inside another workspace (folders may sit
- *       between the root and a workspace, never between two workspaces);
- *   R2  a session's container is its workspace node, or 未分组 when it has none;
- *   R3  a session is counted exactly once, on that container;
- *   R4  收藏 / 待办 hold shortcuts (references), not sessions — a shortcut never
- *       changes the total, and 根目录 itself holds no sessions (它只装目录);
- *   R5  a node whose parent vanished degrades to the root instead of orphaning
- *       its children, and a cycle can never be constructed.
- *
- * Everything here is a pure function of its inputs, so all of it is testable
- * without a kernel or a filesystem.
+ * dsh-session-navigator — the tree rules, in one place: which sessions a node shows, where a dragged node
+ * may land, what a dropped session may join. Rules R1–R5 are listed in buildTree (src/domain/tree.js);
+ * three copies of one rule set is a bug generator, so tree.js, src/index.js and lib/client.js all read here.
  */
 
 import { FIXED_NODES, WORKSPACE_NODE_PREFIX } from "../constants.js";
@@ -46,12 +21,7 @@ export const NODE_KINDS = Object.freeze({
   all: "all",
 });
 
-/**
- * How a node fills the list pane when it is selected.
- *
- * Shipped to the client as `node.scope`, so the browser never has to know which
- * node id means "everything" or "the bin".
- */
+/** How a node fills the list pane when selected — shipped as `node.scope`. */
 const SCOPE_MODES = Object.freeze({
   all: "all",
   favorites: "favorites",
@@ -61,18 +31,12 @@ const SCOPE_MODES = Object.freeze({
   none: "none",
 });
 
-/**
- * @param {string} workspaceId
- * @returns {string}
- */
+/** @param {string} workspaceId @returns {string} the node id that workspace is shown under */
 export function workspaceNodeId(workspaceId) {
   return WORKSPACE_NODE_PREFIX + workspaceId;
 }
 
-/**
- * @param {string} nodeId
- * @returns {string | null}
- */
+/** @param {string} nodeId @returns {string | null} the workspace id, or null for a non-workspace node */
 export function workspaceIdOfNode(nodeId) {
   return typeof nodeId === "string" && nodeId.startsWith(WORKSPACE_NODE_PREFIX)
     ? nodeId.slice(WORKSPACE_NODE_PREFIX.length)
@@ -80,7 +44,7 @@ export function workspaceIdOfNode(nodeId) {
 }
 
 /**
- * Ancestor chain of a node, root first. Used by the breadcrumbs.
+ * Ancestor chain of a node, root first (the breadcrumbs).
  *
  * @param {string} nodeId
  * @param {{ nodes: Record<string, any> }} tree
@@ -100,9 +64,8 @@ export function ancestorsOf(nodeId, tree) {
 }
 
 /**
- * The workspace a node belongs to, following the parent chain. A folder that
- * only holds folders has no workspace, which is why this is derived rather than
- * stored.
+ * The workspace a node belongs to, following the parent chain: a folder holding only folders has none,
+ * which is why it is derived rather than stored.
  *
  * @param {string} nodeId
  * @param {{ nodes: Record<string, any> }} tree
@@ -118,11 +81,8 @@ export function nearestWorkspace(nodeId, tree) {
 }
 
 /**
- * The node a shortcut points at, as a node id, or null when the target is gone.
- *
- * A workspace shortcut stores DSH's own workspace id (no prefix), a folder
- * shortcut stores a folder node id, and a session shortcut stores a session id —
- * one id space per kind, so resolving one never needs a guess.
+ * The node a shortcut points at, or null when the target is gone. Each kind stores its own id space: a
+ * workspace shortcut DSH's bare workspace id, a folder shortcut a node id, a session one a session id.
  *
  * @param {any} node
  * @param {{ nodes: Record<string, any> }} tree
@@ -139,18 +99,10 @@ export function shortcutTargetNodeId(node, tree) {
 }
 
 /**
- * Every node id at or below one node, the node itself included.
- *
- * A shortcut to a folder or a workspace contributes what it points at, without
- * the target moving here — that is what makes a reference row show real rows.
- * Cycle-safe: a shortcut pointing back into its own ancestor is simply skipped.
- *
- * `followReferences: false` answers the *structural* question instead: what
- * actually moves with this node. A reference is not part of the branch that
- * travels with a drag, so the two tree-shape rules (no workspace inside a
- * workspace, no node into its own subtree) must not follow one — a folder
- * holding a shortcut to workspace W is not "carrying W", and a shortcut to W is
- * not W's child.
+ * Every node id at or below one node, itself included; a shortcut contributes what it points at, so a
+ * reference row shows real rows. Cycle-safe.
+ * `followReferences: false` answers the *structural* question — what actually moves with this node — so the
+ * two tree-shape rules never treat a reference as a parent edge.
  *
  * @param {string} nodeId
  * @param {{ nodes: Record<string, any>, children: Record<string, string[]> }} tree
@@ -180,12 +132,9 @@ export function subtreeOf(nodeId, tree, options = {}) {
 }
 
 /**
- * The container node a session is *shown* in.
- *
- * Normally that is its DSH workspace node. A virtual placement in the sidecar
- * can override it — see the counts block in {@link buildTree} for why that
- * exists instead of a physical move. Null means "nowhere": the workspace it
- * names is gone, so the session shows up in 所有会话 but in no container.
+ * The container node a session is *shown* in: normally its DSH workspace node, overridable by a virtual
+ * placement in the sidecar (see the counts block in {@link buildTree}). Null means "nowhere" — the
+ * workspace it names is gone, so the session appears in the all-sessions view but in no container.
  *
  * @param {{ id: string, workspaceId?: string | null }} session
  * @param {{ nodes: Record<string, any>, sessionPlacement?: Record<string, string> }} tree
@@ -199,27 +148,12 @@ export function placementOfNode(session, tree) {
   return tree.nodes?.[nodeId] ? nodeId : null;
 }
 
-/**
- * Whether a stored placement still names a container this session may sit in.
- *
- * A session belongs to exactly one DSH workspace, and a folder is only a
- * sub-group of the workspace it lives in — that is what makes 工作区内再分类 a
- * filing decision instead of a second home. So an override is honoured while it
- * agrees with the session's own workspace: 未分组 always does, a workspace node
- * must be *its* workspace, and a user folder must sit somewhere inside it. A
- * folder dragged back out to the root (or a workspace DSH dropped) therefore
- * lets the row fall back to its real workspace instead of claiming a container
- * it cannot be in — the same "degrade, never orphan" answer R5 gives for
- * vanished nodes.
- *
- * A session with no workspace at all (未分组) keeps the permissive reading: any
- * live container can hold it.
- *
- * @param {{ id: string, workspaceId?: string | null }} session
- * @param {string} nodeId
- * @param {{ nodes: Record<string, any> }} tree
- * @returns {boolean}
- */
+// Whether a stored placement still names a container this session may sit in: an override is honoured only
+// when it agrees with the session's own workspace (the unfiled bucket always does, a workspace node must be
+// *its*, a user folder must sit inside it), so a folder dragged back out falls back instead of lying. A
+// session with no workspace keeps the permissive reading: any live container may hold it.
+/** @param {{ id: string, workspaceId?: string | null }} session @param {string} nodeId
+ * @param {{ nodes: Record<string, any> }} tree @returns {boolean} */
 function placementOverrideHolds(session, nodeId, tree) {
   const node = tree.nodes?.[nodeId];
   if (!node) return false;
@@ -231,22 +165,11 @@ function placementOverrideHolds(session, nodeId, tree) {
 }
 
 /**
- * The sessions a node draws as its own rows.
- *
- * A container draws the sessions that live *in* it: `placementOfNode()` equals
- * the node. It does not draw the sessions of a nested workspace — those belong
- * to that workspace's page, where the breadcrumb and the detail card state the
- * absolute path. Flattening them made a folder read as if it owned them and put
- * two levels on one line. A reference row answers for its
- * target instead, which is what a reference is for.
- *
- * The number beside a container is a *different* question — see
- * {@link sessionsUnderNode} — so it may exceed the rows here, never fall below.
- *
- * The fixed views are the exceptions they always were: 所有会话 is everything,
- * 收藏 / 待办 filter on the flags, 回收站 is the bin, and 根目录 lists directories
- * only (its badge is still the live total, because that is what the number next
- * to it means).
+ * The sessions a node draws as its own rows: the ones that live *in* it (`placementOfNode()` equals the
+ * node), never a nested workspace's — those belong to that workspace's page. A reference row answers for
+ * its target. The badge beside a container is a different question ({@link sessionsUnderNode}), so it may
+ * exceed these rows, never fall below. All-sessions is everything, favorites/todos filter on the flags,
+ * trash is the bin, the root lists directories only.
  *
  * @param {string} nodeId
  * @param {{ sessions: object[] }} view merged session view
@@ -269,8 +192,8 @@ export function sessionsOfNode(nodeId, view, tree, options = {}) {
       return live.filter((session) => session.todo);
     case NODE_KINDS.trash:
       return view.sessions.filter((session) => trashed.has(session.id));
-    // 根目录 holds directories, not sessions: its rows are the folders,
-    // workspaces and views below it. The flat list is one click away in 所有会话.
+    // The root holds directories, not sessions: its rows are the folders,
+    // workspaces and views below it. The flat list is one click away in all-sessions.
     case NODE_KINDS.root:
       return [];
     default:
@@ -282,24 +205,15 @@ export function sessionsOfNode(nodeId, view, tree, options = {}) {
     return live.filter((session) => session.id === node.targetId);
   }
 
-  // A container lists the sessions that live *in* it, never the ones that live
-  // somewhere below it. Flattening every nested workspace's sessions into the same
-  // list, one row under the workspace itself, makes a folder read as if it owned
-  // sessions it merely contains — and the two levels look alike. A session shows
-  // where it actually is: in its own workspace's page. A reference row shows what
-  // it points at, which is the whole point of a reference.
+  // A container lists the sessions that live *in* it, never those below: flattening a nested workspace's
+  // sessions made a folder read as if it owned them, and the two levels look alike.
   const holder = node.kind === NODE_KINDS.shortcut ? node.ref ?? nodeId : nodeId;
   return live.filter((session) => placementOfNode(session, tree) === holder);
 }
 
 /**
- * Sessions shown anywhere *below* a node, itself included.
- *
- * This is the number a container wears, not the list it draws: a folder's badge
- * says how many sessions live under it, the way a directory's count says how
- * many files are inside, while its own page only lists what it holds. 根目录 has
- * always worked this way — its badge is the live total and its rows are the
- * containers — and a folder is the same question one level down.
+ * Sessions shown anywhere *below* a node, itself included: the number a container wears, not the list it
+ * draws — a directory's count says how many files are inside, its page lists only what it holds.
  *
  * @param {string} nodeId
  * @param {{ sessions: object[] }} view merged session view
@@ -317,16 +231,10 @@ export function sessionsUnderNode(nodeId, view, tree, options = {}) {
   });
 }
 
-/**
- * Whether a node can hold a *directory* (folder or workspace) at all.
- *
- * Structural containers are the root, 未分组, user folders and workspaces.
- * 收藏 / 待办 are shortcut containers, 所有会话 is a view, 回收站 is a bin and a
- * shortcut is a reference, so none of them takes a directory.
- *
- * @param {any} node
- * @returns {boolean}
- */
+// Whether a node can hold a *directory* at all: the root, unfiled, user folders and workspaces are
+// structural containers; favorites/todos hold shortcuts, all-sessions is a view, trash a bin, a shortcut a
+// reference.
+/** @param {any} node @returns {boolean} */
 function holdsDirectories(node) {
   if (!node) return false;
   if (node.kind === NODE_KINDS.root || node.kind === NODE_KINDS.ungrouped) return true;
@@ -334,26 +242,12 @@ function holdsDirectories(node) {
   return node.kind === NODE_KINDS.folder || node.kind === NODE_KINDS.workspace;
 }
 
-/**
- * Whether a session may be filed directly in this container.
- *
- * Three answers:
- *   - 未分组 takes the sessions DSH registered without a workspace;
- *   - a workspace takes its own sessions (that is the default home);
- *   - a user folder that sits *inside* a workspace takes them too — 工作区里再分一层
- *     文件夹 is how a project gets sub-areas, and the session never leaves the
- *     workspace's count or colour because the folder is below it.
- *
- * 根目录 still refuses: it only holds directories (它只装目录). A folder that is
- * not inside any workspace refuses as well, for the same reason — it would take
- * a session out of every workspace it belongs to. 收藏/待办 are views over
- * references and 回收站 is a bin, so none of them is a home either.
- *
- * @param {string} nodeId
- * @param {any} node
- * @param {{ nodes: Record<string, any> }} tree
- * @returns {boolean}
- */
+// Whether a session may be filed directly in this container: unfiled takes the workspace-less ones, a
+// workspace its own, and a user folder *inside* a workspace too (a folder layer inside a workspace, and the
+// session keeps the workspace's count and colour). The root and a folder outside every workspace refuse —
+// that would take the session out of its workspace — and favorites/todos/trash are not homes either.
+/** @param {string} nodeId @param {any} node @param {{ nodes: Record<string, any> }} tree
+ * @returns {boolean} */
 function acceptsSessions(nodeId, node, tree) {
   if (nodeId === FIXED_NODES.ungrouped) return true;
   if (!node) return false;
@@ -362,46 +256,29 @@ function acceptsSessions(nodeId, node, tree) {
   return false;
 }
 
-/**
- * The answers a container gives a drag, as one object.
- *
- * `accepts.folder` — may a directory land here at all.
- * `accepts.workspace` — may a directory that carries a workspace land here
- *   (R1, asked from the target's side: no workspace may end up inside one).
- * `accepts.session` — may a session be filed directly here (a workspace, 未分组,
- *   or a folder that lives inside a workspace).
- * `accepts.shortcut` — may a reference be dropped here.
- *
- * The client paints a drop target straight from these four booleans, so it never
- * needs to know that 未分组 is an id or that 收藏 is a special case.
- *
- * @param {string} nodeId
- * @param {{ nodes: Record<string, any> }} tree
- * @returns {{ session: boolean, folder: boolean, workspace: boolean, shortcut: boolean }}
- */
+// The answers a container gives a drag, as one object: `accepts.folder` may a directory land here,
+// `accepts.workspace` may one that carries a workspace (R1 from the target's side), `accepts.session` may
+// a session be filed here, `accepts.shortcut` may a reference. The client paints a drop target from these
+// four booleans alone, so it never needs to know that unfiled is an id or favorites a special case.
+/** @param {string} nodeId @param {{ nodes: Record<string, any> }} tree
+ * @returns {{ session: boolean, folder: boolean, workspace: boolean, shortcut: boolean }} */
 function acceptsOf(nodeId, tree) {
   const node = tree.nodes?.[nodeId];
   const folder = holdsDirectories(node);
   return {
     session: acceptsSessions(nodeId, node, tree),
     folder,
-    // R1 from the target side: a workspace (or a folder carrying one) may only
-    // land where no workspace is above it — and a workspace is never its own
-    // parent chain's exception.
+    // R1 from the target side: a workspace (or a folder carrying one) lands only where none is above it.
     workspace: folder && node?.kind !== NODE_KINDS.workspace && nearestWorkspace(nodeId, tree) === null,
     shortcut: canHoldShortcuts(node),
   };
 }
 
 /**
- * Whether sessions may be dropped on / pasted into one node.
- *
- * A session belongs to exactly one workspace: its own workspace node, a folder
- * below that workspace (工作区内再分类), or 未分组 when DSH gave it none. 根目录, a
- * folder outside every workspace and the fixed views all refuse it, because
- * filing a session there would take it out of the workspace it belongs to.
- * Stated from the container's side so the client can grey out an invalid target
- * before a drop happens.
+ * Whether sessions may be dropped on / pasted into one node — stated from the container's side so the
+ * client can grey out an invalid target before a drop happens: a session belongs to exactly one workspace
+ * (its own node, a folder below it — sub-grouping inside a workspace — or unfiled when DSH gave it none),
+ * and the root, a folder outside every workspace and the fixed views all refuse it.
  *
  * @param {string} nodeId
  * @param {{ nodes: Record<string, any> }} tree
@@ -412,10 +289,8 @@ export function canAcceptSessions(nodeId, tree) {
 }
 
 /**
- * Whether a subtree contains a workspace (the node itself included).
- *
- * This is the "does moving this drag a workspace along" question, which is all
- * R1 needs once the target said it cannot take a workspace.
+ * Whether a subtree contains a workspace, the node itself included: "does moving this drag a workspace
+ * along", which is all R1 needs once the target said it cannot take one.
  *
  * @param {string} nodeId
  * @param {{ nodes: Record<string, any>, children: Record<string, string[]> }} tree
@@ -431,24 +306,11 @@ export function hasWorkspace(nodeId, tree) {
 }
 
 /**
- * Validate a placement: may `nodeId` become a child of `parentId`?
- *
- * Exactly two rules:
- *
- *   1. a workspace never nests inside another workspace (directly or through a
- *      folder that moves with it);
- *   2. a node never moves into its own subtree — that would detach the branch
- *      from the tree entirely.
- *
- * Everything else combines freely: folders inside folders, folders inside
- * workspaces, workspaces inside folders, workspaces at the root. 会话 placement
- * is a separate question (`canAcceptSessions`) and does not constrain the tree.
- *
- * Fixed nodes (根目录/收藏/待办/未分组/回收站) are not the user's to move.
- *
- * The client asks the same questions through `acceptsOf`-derived node fields, so
- * a target greys out before the pointer is released; the host re-checks here,
- * because a stale client must never be able to write an illegal tree.
+ * Validate a placement: may `nodeId` become a child of `parentId`? Exactly two rules — a workspace never
+ * nests inside another (directly or through a folder that moves with it), and a node never moves into its
+ * own subtree. Everything else combines freely; session placement is `canAcceptSessions`' own question.
+ * Fixed nodes are not the user's to move. The client greys a target out from the decorated fields; the
+ * host re-checks here, because a stale client must never write an illegal tree.
  *
  * @param {string} nodeId
  * @param {string} parentId
@@ -464,22 +326,14 @@ export function canMove(nodeId, parentId, tree) {
   if (parentId === nodeId) return { ok: false, code: "bad-request", message: "a node cannot contain itself" };
 
   const accepts = acceptsOf(parentId, tree);
-  // 收藏/待办 mirror a set of sessions and 回收站 is the bin: none of them is a
-  // container, so dropping a folder or workspace into one has no meaning. This
-  // is a "can it hold anything at all" question, not a tree-shape rule — and
-  // 未分组 *is* a container (it owns real sessions and holds folders), so it stays
-  // a legal parent here, exactly as `accepts.folder` says.
+  // Favorites/todos mirror a set of sessions and trash is the bin: none is a container. Unfiled *is* one, so
+  // it stays a legal parent here, exactly as `accepts.folder` says.
   if (!accepts.folder) {
     return { ok: false, code: "bad-request", message: `${parent.name ?? parentId} 不接收目录` };
   }
 
-  // The only structural rule: a workspace may not end up inside another one.
-  //
-  // "Inside" is transitive — a workspace placed under a folder that itself sits
-  // under a workspace is still nested, so the check asks the target's ancestor
-  // chain rather than looking at `parent.kind` alone. Symmetrically, a *folder*
-  // moving into a workspace is fine unless it carries a workspace with it,
-  // because then that workspace would become nested too.
+  // The only structural rule: a workspace may not end up inside another one. "Inside" is transitive, so the
+  // check asks the target's ancestor chain; a folder moving into a workspace is fine unless it carries one.
   if (!accepts.workspace) {
     if (node.kind === NODE_KINDS.workspace) {
       return { ok: false, code: "bad-request", message: "工作区不能放进工作区" };
@@ -489,9 +343,7 @@ export function canMove(nodeId, parentId, tree) {
     }
   }
 
-  // Refuse a cycle: moving a node into its own subtree would delete the branch.
-  // Structural only — a shortcut to the target is a reference, not a parent
-  // edge, so dropping one into the node it points at is not a cycle.
+  // Refuse a cycle — structural only, so a shortcut into the node it points at is not one.
   for (const id of subtreeOf(nodeId, tree, { followReferences: false })) {
     if (id === parentId) {
       return { ok: false, code: "bad-request", message: "不能把目录放进它自己的子目录" };
@@ -501,12 +353,7 @@ export function canMove(nodeId, parentId, tree) {
   return { ok: true };
 }
 
-/**
- * The scope mode a node's list pane uses.
- *
- * @param {any} node
- * @returns {string}
- */
+/** @param {any} node @returns {string} the scope mode its list pane uses */
 export function scopeOf(node) {
   switch (node?.kind) {
     case NODE_KINDS.all:
@@ -529,11 +376,9 @@ export function scopeOf(node) {
 }
 
 /**
- * Attach the derived answers to every node, in place.
- *
- * Called once by `buildTree`, so `/bootstrap` ships the answers instead of the
- * questions: the client reads `node.accepts` / `node.scope` / `node.ref` and
- * holds no rule of its own.
+ * Attach the derived answers to every node, in place. Called once by `buildTree`, so `/bootstrap` ships the
+ * answers instead of the questions: the client reads `node.accepts` / `node.scope` / `node.ref` and holds
+ * no rule of its own.
  *
  * @param {{ nodes: Record<string, any>, children: Record<string, string[]> }} tree
  * @returns {{ nodes: Record<string, any>, children: Record<string, string[]> }} the same tree
@@ -542,13 +387,8 @@ export function decorateTree(tree) {
   for (const [id, node] of Object.entries(tree.nodes ?? {})) {
     node.accepts = acceptsOf(id, tree);
     node.hasWorkspace = hasWorkspace(id, tree);
-    // The workspace a node *belongs to*, for the one caller that needs it before
-    // anything is written: 新建会话 while standing inside a folder. A folder never
-    // stores that id (it is derived, see `nearestWorkspace`), and the panel used to
-    // read `node.workspaceId`, which only a workspace node carries — so every
-    // draft made inside a folder landed in DSH's default workspace. The name is
-    // deliberately not `workspaceId`: that one means "this node *is* a workspace",
-    // and the drop handlers rely on the difference.
+    // The workspace a node *belongs to*, for a new session started inside a folder: derived, never stored,
+    // and deliberately not named `workspaceId` — that one means "this node *is* a workspace".
     node.homeWorkspaceId = nearestWorkspace(id, tree);
     node.ref = shortcutTargetNodeId(node, tree);
     node.scope = scopeOf(node);

@@ -1,19 +1,7 @@
 /**
- * The two halves of the bridge that keep DSH's sidebar and the panel in step.
- *
- * Reported symptom: deleting a session in the detached window left DSH's list
- * stale, deleting one in DSH left the window stale, and even 刷新 did nothing —
- * only restarting DSH helped. Three separate reasons, five tests below:
- *
- *   - a window cannot pull DSH's list, so its refresh has to travel as a
- *     command through the Host to the document that can (requestDshRefresh);
- *   - the command bus used to publish only while an EventSource was attached,
- *     so a dead stream was also a silent bus;
- *   - a stream can die without telling anyone, so the same bus is polled — and
- *     the first poll of a document that never got a `ready` frame is history,
- *     not news.
- *
- *   node --test test/bridge-poll.test.mjs
+ * The two halves of the bridge: a window cannot pull DSH's list, so its refresh
+ * travels as a command, and the bus is polled because a stream can die silently
+ * — the first poll of a document that never got `ready` is history, not news.
  */
 
 import test from "node:test";
@@ -101,9 +89,8 @@ test("a window asks the Host to refresh DSH instead of pretending it can", async
   await api.requestDshRefresh();
   assert.equal(pulled, 0, "the shim's refresh is not a pull");
   const handed = calls.filter((call) => call.url === "/session-navigator/api/bridge/commands");
-  // Mounting a window spends two slots on purpose: the ask covers a state that
-  // changed while it was closed, and the refresh is what it cannot do itself.
-  // Both signs travel through the one POST, so this counts kinds.
+  // Mounting spends two slots on purpose: the ask covers a state that changed
+  // while it was closed, the refresh is what the window cannot do itself.
   assert.deepEqual(handed.map((call) => call.body.kind), ["status-request", "refresh"]);
   const asked = handed.filter((call) => call.body.kind === "refresh");
   assert.equal(asked.length, 1);

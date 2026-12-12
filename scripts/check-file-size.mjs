@@ -1,18 +1,8 @@
 #!/usr/bin/env node
 /**
- * 文件行数预算门禁。
- *
- * 负责：给仓库里每个手写代码文件设一个行数上限，超限即失败；同时检查豁免表
- * 里有没有已经缩回上限以内、却还挂在表上的条目——豁免表只许变短。
- * 不负责：代码风格（scripts/lint.mjs）、文档引用（scripts/check-docs.mjs）。
- *
- * 上限取 1000 行，与 dsh-ops 的 scripts/check-file-size.mjs 同一个数字：跨千行
- * 的文件没人当整体读，测试也只能挑几处断言行，改动风险随行数线性上升。
- *
- * 用法：
- *   node scripts/check-file-size.mjs          报告并判定
- *   node scripts/check-file-size.mjs --json   机器可读输出
- *   node scripts/check-file-size.mjs --limit 800
+ * A per-file line budget: every hand-written source file has a ceiling, going over fails the run, and an exemption that
+ * no longer needs its headroom must be gone (the table only shrinks). 1000 lines, the same number dsh-ops uses: a
+ * thousand-line file is read by nobody as a whole and tests assert a few spots, so risk grows with the count.
  */
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -23,11 +13,8 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DEFAULT_LIMIT = 1000;
 const FRAGMENT_LIMIT = 2000;
 
-/**
- * 豁免表：路径 → { limit, reason, until }。
- * until 写清哪个阶段会消掉这条豁免；没有 until 的条目视为长期豁免，需要说明缘由。
- * 规则只减不增：文件回到 DEFAULT_LIMIT 以内后，条目必须一起删掉。
- */
+/** The exemption table: path → { limit, reason, until }. `until` names the stage that removes the entry; without one it
+ * is permanent and the reason has to carry it. It only shrinks: once a file is under DEFAULT_LIMIT the entry goes. */
 const EXEMPTIONS = new Map([
   ["lib/client.js", {
     limit: Infinity,
@@ -54,7 +41,7 @@ if (!Number.isFinite(baseLimit) || baseLimit < 100) {
   process.exit(2);
 }
 
-/** 收集待检查文件：只算 .js / .mjs / .cjs，跳过产物与依赖。 */
+/** Collect the files to check: .js / .mjs / .cjs only, skipping artefacts and dependencies. */
 function collect(dir, out) {
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
@@ -71,7 +58,7 @@ function collect(dir, out) {
 const files = [];
 for (const dir of CODE_DIRS) collect(join(ROOT, dir), files);
 
-/** 数行数，末尾没有换行的最后一行也算一行（与 wc -l 不同，这里不丢行）。 */
+/** Count lines, and count a final line with no trailing newline too (unlike `wc -l`, nothing is dropped here). */
 function countLines(path) {
   const text = readFileSync(path, "utf8");
   if (!text) return 0;
@@ -104,7 +91,8 @@ for (const full of files) {
   }
 }
 
-// 分片另有 2000 行上限：分片是拼接单位，粗到读不动就失去拆分意义。
+// Fragments have their own 2000-line ceiling: a fragment is the unit of concatenation, and one too coarse to read has
+// lost the point of splitting it.
 const fragments = [];
 const fragDir = join(ROOT, "src", "client");
 try {
@@ -123,7 +111,7 @@ try {
     }
   }
 } catch {
-  // 没有 src/client 目录的检出（例如 git archive 的子集）不影响本门禁。
+  // A checkout without src/client (say a git archive subset) does not affect this gate.
 }
 
 if (asJson) {

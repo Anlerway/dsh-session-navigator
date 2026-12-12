@@ -1,21 +1,7 @@
 /**
- * dsh-session-navigator — the detached-window helper processes.
- *
- * Two files, two processes, one job: show the explorer UI in a real OS window.
- *
- *   launcher.js  Host-side lifecycle: spawn / retry / focus / close, env setup,
- *                log redaction and the `node:net` control channel.
- *   main.cjs     runs *inside* the downloaded Electron runtime; owns the
- *                BrowserWindow and loads the local page.
- *
- * The one non-obvious detail is `ELECTRON_RUN_AS_NODE`. The DSH desktop app
- * itself runs with that variable set to `1`; a child that inherits it does not
- * start Chromium at all, so the window silently never appears. `launch()`
- * deletes it.
- *
- * The helper connects back over a local socket rather than being told what to
- * do over stdio: a socket survives a renderer reload, and it lets the Host know
- * the helper is alive without parsing logs.
+ * dsh-session-navigator — the detached-window helper processes: launcher.js is the Host-side lifecycle (spawn,
+ * retry, focus, close, env, the `node:net` control channel), main.cjs runs inside the downloaded Electron runtime
+ * and owns the BrowserWindow. `ELECTRON_RUN_AS_NODE` is the trap: inherited from DSH it leaves a plain Node child.
  */
 
 import { createServer } from "node:net";
@@ -30,16 +16,8 @@ import { normalizeLang } from "../lang.js";
 /** Retry delays for a crashing helper, in milliseconds. */
 const RETRY_DELAYS_MS = [1000, 3000, 8000];
 
-/**
- * The Chromium profile directory for one DSH profile.
- *
- * A dedicated `--user-data-dir` is mandatory: sharing the main app's profile
- * would fight its single-instance lock, and the helper would refuse to start.
- *
- * @param {string} dataDir
- * @param {string} profileKey
- * @returns {string}
- */
+/** The Chromium profile directory for one DSH profile: a dedicated `--user-data-dir` is mandatory, or the helper
+ * fights the main app's single-instance lock. @param {string} dataDir @param {string} profileKey @returns {string} */
 function helperProfileDir(dataDir, profileKey) {
   const id = createHash("sha256").update(profileKey).digest("hex").slice(0, 16);
   return join(dataDir, "detached", "chromium", id);
@@ -49,16 +27,9 @@ function helperProfileDir(dataDir, profileKey) {
 const PROFILE_NAME = /^[0-9a-f]{16}$/;
 
 /**
- * Remove the profiles an earlier profile key left behind.
- *
- * The directory name is the hash of the key, so a changed key leaves its
- * profile sitting under the current root where nothing will ever open it again
- * — tens of megabytes of Chromium cache that only an uninstall would take. The
- * launch that knows the key sweeps its siblings instead.
- *
- * Only names that look like a profile are candidates: whatever else lives in
- * that directory was put there by someone else.
- *
+ * Remove the profiles an earlier profile key left behind: the directory name is the hash of the key, so a changed
+ * key leaves tens of megabytes of Chromium cache under the current root that nothing will ever open again, and
+ * the launch that knows the key sweeps its siblings instead. Only names shaped like a profile are candidates.
  * @param {string} root the `detached/chromium` directory
  * @param {string} keep the profile this launch is about to use
  * @returns {Promise<number>} how many directories were removed
@@ -84,30 +55,23 @@ export async function sweepStaleProfiles(root, keep) {
   return removed;
 }
 
-/**
- * @param {string[]} lines
- * @returns {string[]} the lines that are safe to log
- */
+/** @param {string[]} lines @returns {string[]} the lines that are safe to log */
 function redactLines(lines) {
   return lines.filter((line) => line.trim() !== "" && !/token=|api[_-]?key|authorization|Bearer\s/i.test(line));
 }
 
 /**
  * Create the detached-window controller.
- *
  * @param {object} options
  * @param {string} options.dataDir
- * @param {string} options.helperMain absolute path to main.cjs (inside the component);
- *   handed to the helper as `DSH_SE_HELPER_MAIN`, because the app Electron starts
- *   lives inside the runtime and cannot know where the plugin was installed
- * @param {() => Promise<{ binary: string, ready: boolean, appDir?: string | null }>} options.runtime
- *   `appDir` is set only for a runtime borrowed from another plugin: it names the
- *   app directory to pass as the first argument, because a borrowed tree's own
- *   `resources` must stay untouched
+ * @param {string} options.helperMain absolute path to main.cjs (inside the component); handed over as
+ *   `DSH_SE_HELPER_MAIN`, because the app Electron starts lives inside the runtime and cannot know the install path
+ * @param {() => Promise<{ binary: string, ready: boolean, appDir?: string | null }>} options.runtime `appDir` is set
+ *   only for a runtime borrowed from another plugin: it names the app directory to pass as the first argument,
+ *   because a borrowed tree's own `resources` must stay untouched
  * @param {() => number} options.webPort
- * @param {() => Promise<boolean>} [options.hardwareAcceleration] whether the
- *   detached window may use the GPU; read before every launch (the switch is
- *   stored in settings and only applies to the next window)
+ * @param {() => Promise<boolean>} [options.hardwareAcceleration] whether the detached window may use the GPU; read
+ *   before every launch, since the switch is stored in settings and only applies to the next window
  * @param {(report: { available?: boolean, reason?: string, status?: any }) => void} [options.onGpu]
  *   called when the helper proves the GPU cannot be used
  * @param {(level: string, message: string) => void} [options.log]
@@ -128,34 +92,18 @@ export function createDetachedController(options) {
   let failures = 0;
   let retryTimer = null;
   let stopped = false;
-  /**
-   * Set when the window told us it closed itself.
-   *
-   * `close` is a *request*; the process exits a moment later, and the exit
-   * handler therefore cannot treat that as a crash and respawn the window —
-   * that is exactly "关掉之后它又自己弹出来". The control-channel message is the
-   * only signal that the exit was intentional, so it has to be remembered before
-   * the exit arrives.
-   */
+  /** Set when the window closed itself: `close` is only a *request*, and the exit a moment later must not be read as a crash and respawned. */
   let closedByUser = false;
   /**
-   * The language the window should draw in, as last reported by the panel.
-   *
-   * A detached window cannot see DSH's locale, so the answer is carried in the
-   * request that opens it and then in the environment of the helper. Kept here
-   * rather than read on every spawn because a language switch has to reach a
-   * window that is already on screen, which is a control message, not a launch.
-   *
+   * The language the window should draw in, as last reported by the panel: a detached window cannot see DSH's
+   * locale, so the answer rides in the open request and then in the helper's env. Kept here because a language
+   * switch has to reach a window already on screen, which is a control message rather than a launch.
    * @type {"zh" | "en"}
    */
   let lang = "zh";
 
-  /**
-   * Open the control socket. It listens on 127.0.0.1:0 — an ephemeral port that
-   * is handed to the helper through the environment, never written to disk.
-   *
-   * @returns {Promise<{ port: number, token: string }>}
-   */
+  /** Open the control socket on 127.0.0.1:0 — an ephemeral port handed to the helper through the environment, never written to disk.
+   * @returns {Promise<{ port: number, token: string }>} */
   async function bind() {
     if (server) return { port, token };
     server = createServer((socket) => accept(socket));
@@ -169,9 +117,7 @@ export function createDetachedController(options) {
     return { port, token };
   }
 
-  /**
-   * @param {import("node:net").Socket} socket
-   */
+  /** @param {import("node:net").Socket} socket */
   function accept(socket) {
     socket.setEncoding("utf8");
     let authed = false;
@@ -229,8 +175,7 @@ export function createDetachedController(options) {
           closedByUser = true;
           notify("closed");
         } else if (message?.type === "hello-ok") {
-          // The helper only writes this once the token matched, so it is the
-          // earliest proof that a window is actually alive and listening.
+          // The helper only writes this once the token matched: the earliest proof that a window is alive and listening.
           notify("hello");
         }
       }
@@ -239,10 +184,7 @@ export function createDetachedController(options) {
     socket.on("error", () => socket.destroy());
   }
 
-  /**
-   * @param {string} given
-   * @returns {boolean}
-   */
+  /** @param {string} given @returns {boolean} */
   function tokenMatches(given) {
     if (typeof given !== "string") return false;
     const a = Buffer.from(given);
@@ -258,11 +200,7 @@ export function createDetachedController(options) {
     await writeFile(file, `${JSON.stringify(bounds, null, 2)}\n`, "utf8");
   }
 
-  /**
-   * Launch the helper if it is not already running.
-   *
-   * @returns {Promise<{ pid: number | null, port: number }>}
-   */
+  /** Launch the helper if it is not already running. @returns {Promise<{ pid: number | null, port: number }>} */
   async function launch() {
     const runtime = await options.runtime();
     if (!runtime?.ready || !runtime.binary) {
@@ -277,10 +215,8 @@ export function createDetachedController(options) {
       return { pid: child.pid ?? null, port: control.port };
     }
 
-    // The switch belongs to settings, but the decision must be made before the
-    // child starts: `app.disableHardwareAcceleration()` cannot run later. A
-    // failed read keeps the default (on); an explicit env var still wins as
-    // the manual escape hatch.
+    // The switch belongs to settings, but the decision must be made before the child starts
+    // (`app.disableHardwareAcceleration()` cannot run later); an explicit env var still wins.
     let useGpu = true;
     if (typeof options.hardwareAcceleration === "function") {
       try {
@@ -297,11 +233,9 @@ export function createDetachedController(options) {
     const swept = await sweepStaleProfiles(dirname(userData), basename(userData));
     if (swept > 0) log("info", `detached: removed ${swept} stale Chromium profile(s)`);
 
-    // An owned runtime carries the app at `<runtime>/resources/app`, which
-    // Electron finds when nothing is passed on the command line; refreshing it
-    // here also repairs a runtime published by an older build. A *borrowed*
-    // runtime belongs to another plugin and must not be written to, so its app
-    // lives under this plugin's data directory and is passed as an argument.
+    // An owned runtime carries the app at `<runtime>/resources/app`, which Electron finds with no path argument;
+    // refreshing it here also repairs a runtime published by an older build. A *borrowed* runtime belongs to another
+    // plugin and must not be written to, so its app lives under this plugin's data dir and is passed as an argument.
     if (runtime.appDir) await writeHelperApp(runtime.appDir);
     else await installHelperApp(dirname(runtime.binary));
 
@@ -314,18 +248,14 @@ export function createDetachedController(options) {
       DSH_SE_DATA_DIR: options.dataDir,
       DSH_SE_HELPER_MAIN: options.helperMain,
     };
-    // ★ The DSH desktop app runs with ELECTRON_RUN_AS_NODE=1; inheriting it makes
-    // the child a plain Node process with no BrowserWindow at all.
+    // ★ The DSH desktop app runs with ELECTRON_RUN_AS_NODE=1; inheriting it leaves a plain Node process, no BrowserWindow.
     delete env.ELECTRON_RUN_AS_NODE;
     if (useGpu && process.env.DSH_SE_DISABLE_GPU !== "1") delete env.DSH_SE_DISABLE_GPU;
     else env.DSH_SE_DISABLE_GPU = "1";
 
-    // An owned runtime gets no path argument: `electron.exe <script>` is handled
-    // by the bundled `default_app.asar`, which this build does not install (it is
-    // the one file Windows never lets go of); `resources/app` is the app now, and
-    // Electron prefers it over a default app, so an older runtime keeps working
-    // with the same command line. A borrowed runtime does get one — `resources`
-    // inside it is not ours — and Electron then runs that directory as the app.
+    // An owned runtime gets no path argument: `electron.exe <script>` would go through the `default_app.asar` this
+    // build does not install, while `resources/app` is the app now and Electron prefers it. A borrowed runtime does
+    // get one — its `resources` is not ours — and Electron then runs that directory as the app.
     const args = runtime.appDir
       ? [runtime.appDir, `--user-data-dir=${userData}`]
       : [`--user-data-dir=${userData}`];
@@ -348,8 +278,7 @@ export function createDetachedController(options) {
     launched.once("exit", (code, signal) => {
       if (stopped) return;
       child = null;
-      // A window the user closed is not a crash: respawning it would ignore the
-      // one instruction they gave (see `closedByUser`).
+      // A window the user closed is not a crash: respawning it would ignore the one instruction they gave.
       if (closedByUser) {
         closedByUser = false;
         failures = 0;
@@ -361,9 +290,7 @@ export function createDetachedController(options) {
     return { pid: launched.pid ?? null, port: control.port };
   }
 
-  /**
-   * @param {string} reason
-   */
+  /** @param {string} reason */
   function scheduleRetry(reason) {
     failures += 1;
     const delay = RETRY_DELAYS_MS[failures - 1];
@@ -379,11 +306,7 @@ export function createDetachedController(options) {
     retryTimer.unref?.();
   }
 
-  /**
-   * Forward a lifecycle event to whoever asked for them.
-   *
-   * @param {string} event
-   */
+  /** Forward a lifecycle event to whoever asked for them. @param {string} event */
   function notify(event) {
     if (typeof options.onEvent !== "function") return;
     try {
@@ -393,9 +316,7 @@ export function createDetachedController(options) {
     }
   }
 
-  /**
-   * @param {any} message
-   */
+  /** @param {any} message */
   function broadcast(message) {
     const line = `${JSON.stringify(message)}\n`;
     for (const socket of sockets) {
@@ -408,16 +329,10 @@ export function createDetachedController(options) {
   }
 
   return {
-    /**
-     * Bring the window forward, starting it if needed.
-     *
-     * @param {{ lang?: string }} [request] the caller's UI language, one of
-     *   src/lang.js LANGS
-     * @returns {Promise<{ pid: number | null, port: number }>}
-     */
+    /** Bring the window forward, starting it if needed. @param {{ lang?: string }} [request] the caller's UI language,
+     * one of src/lang.js LANGS @returns {Promise<{ pid: number | null, port: number }>} */
     async open(request = {}) {
-      // An explicit open always wins over a previous close: the flag only
-      // suppresses the *automatic* restart of a window that just went away.
+      // An explicit open always wins over a previous close: the flag only suppresses the *automatic* restart.
       closedByUser = false;
       const next = normalizeLang(request.lang) || "zh";
       const switched = next !== lang;
@@ -425,9 +340,8 @@ export function createDetachedController(options) {
       lang = next;
       const result = await launch();
       broadcast({ type: "focus" });
-      // A window that is already on screen keeps drawing the old language:
-      // its dictionary was fixed when the page loaded, so the helper has to
-      // reload it. A window just spawned already read the new value.
+      // A window already on screen keeps drawing the old language: its dictionary was fixed when the page loaded,
+      // so the helper has to reload it; a window just spawned already read the new value.
       if (switched && wasRunning) broadcast({ type: "lang", lang });
       return result;
     },
@@ -437,13 +351,8 @@ export function createDetachedController(options) {
       broadcast({ type: "focus" });
       return { focused: true };
     },
-    /**
-     * Close the window.
-     *
-     * @returns {Promise<boolean>} whether nothing is left running: `false` means
-     *   a helper ignored the close message and SIGTERM, and is still holding the
-     *   executable's file handles
-     */
+    /** Close the window. @returns {Promise<boolean>} whether nothing is left running: `false` means a helper ignored
+     * the close message and SIGTERM and still holds the executable's file handles */
     async close() {
       // Nothing was running, so nothing is in the way.
       if (!child) return true;
@@ -460,8 +369,7 @@ export function createDetachedController(options) {
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
       if (helper.exitCode === null) {
-        // Last resort: a helper that ignored SIGTERM would otherwise keep the
-        // runtime locked while `remove` reports success.
+        // Last resort: a helper that ignored SIGTERM keeps the runtime locked while `remove` reports success.
         try {
           helper.kill("SIGKILL");
         } catch {

@@ -1,13 +1,7 @@
 /**
- * Tests for POST /trash on subagents (a child may be binned on its own).
- *
- *   node --test test/trash-subagent.test.mjs
- *
- * A subagent is a delegation inside its parent's run, so the store-writing
- * operations refuse it. Deleting is the exception: the bin only moves the
- * child's own payload and restore puts it back, which leaves the parent's
- * transcript pointing at a directory that still exists. The cascade in the
- * other direction is unchanged — binning a parent takes the whole chain.
+ * POST /trash on subagents, which may be binned on their own: a subagent is a delegation inside
+ * its parent's run, so the store-writing operations refuse it, and deleting is the exception — the
+ * bin moves the child's payload only and the parent's transcript keeps pointing at it.
  */
 
 import test from "node:test";
@@ -24,15 +18,7 @@ import { ROUTES } from "../src/index.js";
 const LOG = "session.v4.jsonl.zstd";
 const trash = ROUTES["POST /trash"];
 
-/**
- * Write a session log with a real header frame and one event frame.
- *
- * @param {string} home
- * @param {string} project
- * @param {string} sessionId
- * @param {{ cwd?: string, origin?: string }} [extra]
- * @returns {Promise<string>} the log path
- */
+/** Write a session log with a real header frame and one event frame; returns the log path. */
 async function writeSession(home, project, sessionId, extra = {}) {
   const dir = join(home, "sessions", project, sessionId);
   await mkdir(dir, { recursive: true });
@@ -56,12 +42,7 @@ async function writeSession(home, project, sessionId, extra = {}) {
   return log;
 }
 
-/**
- * An api with the three things trashSessions reads: the merged session view,
- * the bin index document, and the payload directory.
- *
- * @param {{ home: string, trashDir: string, sessions: object[] }} options
- */
+/** An api with the three things trashSessions reads: the merged session view, the bin index document, and the payload directory. */
 function fakeApi({ home, trashDir, sessions }) {
   const index = { entries: /** @type {Record<string, any>} */ ({}) };
   return {
@@ -94,11 +75,7 @@ function fakeApi({ home, trashDir, sessions }) {
   };
 }
 
-/**
- * One parent with a child, and a grandchild under the child.
- *
- * @param {{ running?: string[] }} [options]
- */
+/** One parent with a child, and a grandchild under the child. */
 async function scene(options = {}) {
   const running = options.running ?? [];
   const root = await mkdtemp(join(tmpdir(), "se-trash-"));

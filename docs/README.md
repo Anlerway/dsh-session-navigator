@@ -17,6 +17,7 @@
 | [i18n.md](i18n.md) | 十种语言的词典、清单的几份副本、`uiLang()` 与 `aiLang()`、插件自己的界面语言（`ui.lang`）、加一门语言的步骤 | 改界面文案或加语言 |
 | [changelog/](changelog/README.md) | 十种语言的更新说明：一版一文，十份一起改，条目数由测试对齐 | 发版前后写「更新了什么」 |
 | [testing.md](testing.md) | 九十九个测试文件各钉住什么、怎么跑 | 提交之前 |
+| [comment-style.md](comment-style.md) | 注释写什么、不写什么、行数预算、一律英文，由 `scripts/check-comments.mjs` 执行 | 动任何源码之前 |
 
 ## 三条最容易被违反的约定
 
@@ -30,7 +31,7 @@
 
 ```
 src/
-  index.js            93 条路由的键、分发、错误映射、apply() 装配（729 行）
+  index.js            93 条路由的键、分发、错误映射、apply() 装配
   routes/             路由表按域拆开：library / folders / layout / settings /
                       summaries / release / maintenance / sessions / tools /
                       bridge / detached / assets，外加 shared（助手）、
@@ -59,7 +60,7 @@ src/
 lib/
   client.js           面板与设置页的产物，由那 40 个分片拼成（gitignore，不入库）
 scripts/              零依赖闸门：build-client（拼接与 --check）、lint、check-docs、
-                      check-prose、check-file-size、check-i18n
+                      check-prose、check-file-size、check-i18n、check-comments
 assets/detached/      独立窗口的页面：index.html、window.css、shim.js（不自带 UI）
 assets/panel.css      面板样式（构建期内联）
 assets/i18n/          每种语言一份词典（构建期内联）

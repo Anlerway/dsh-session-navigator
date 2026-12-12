@@ -1,24 +1,14 @@
-    // ── 总结进度 ───────────────────────────────────────────────────────────
-    /**
-     * The AI 总结 run, as one progress bar.
-     *
-     * It subscribes on its own instead of being fed by `Panel`. A running batch
-     * emits once per finished session — about once a second — and a panel that
-     * held the subscription repainted every row, the whole tree and the detail
-     * pane at that rate, for a bar that is 156px wide. Here the emit reaches a
-     * component whose output is one bar, so the cost of the batch is the batch.
-     *
-     * `useSummaries` is also what keeps the poller alive while the panel is open,
-     * which is why the progress survives closing and reopening the panel mid-run.
-     */
+    // ── summary progress ───────────────────────────────────────────────────────────
+    // The AI summary run, as one progress bar. It subscribes on its own: a running batch emits once
+    // per finished session, and a panel holding that subscription repainted every row, the tree and
+    // the detail pane for a bar 156px wide. `useSummaries` also keeps the poller alive while open.
     function SummaryRunProgress({ onError }) {
       const summaryState = useSummaries();
       if (summaryState.state?.running !== true) return null;
       const state = summaryState.state ?? {};
       const done = Math.max(0, Number(state.done) || 0);
       const total = Math.max(0, Number(state.total) || 0);
-      // A batch whose size is still unknown walks an indeterminate bar rather
-      // than pretending to know how far it got.
+      // A batch whose size is unknown walks an indeterminate bar rather than pretending.
       const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null;
       const progress = T("正在生成 {0}/{1}", [formatCount(done), formatCount(total)]);
       const detail = state.current?.title ? T("{0} · {1}", [progress, state.current.title]) : progress;
@@ -49,26 +39,21 @@
 
     // ── Panel ──────────────────────────────────────────────────────────────
     function Panel({ t, host }) {
-      // 右侧栏 mounts this same tree inside a DSH tab instead of the
-      // viewport-wide overlay: no scrim, no fixed frame, and the pane that holds
-      // the tab is what gives the panel its size. Everything below branches on
-      // this one word, so the two mounts cannot drift into two panels.
+      // the side rail mounts this same tree inside a DSH tab instead of the viewport-wide overlay: no
+      // scrim, no fixed frame, the pane gives the size. Everything below branches on this word.
       const docked = host === "dock";
-      // Every T() below reads this. A saved 界面语言 outranks DSH's translator;
-      // a translator that does not know our namespace answers with the key
-      // itself, which normalizes to "" and leaves the panel as it was.
+      // Every T() below reads this. A saved UI language outranks DSH's translator; a translator that
+      // does not know our namespace answers with the key itself, which normalizes to "".
       panelLang = uiLangOverride || normalizeLang(typeof t === "function" ? t("langCode") : "") || panelLang;
       const [boot, setBoot] = useState({ phase: "loading", data: null, error: null });
-      // 日期格式 / 大小单位 / 界面语言 — read once per render, because the rows
-      // below call the formatters themselves and never receive a display prop.
+      // date format / size unit / UI language — read once per render: the rows call the formatters
+      // themselves and never receive a display prop.
       const display = boot.data?.settings?.list ?? {};
       applyUiLang(boot.data?.settings);
       panelFormat.date = display.dateFormat === "relative" ? "relative" : "date";
       panelFormat.size = display.sizeFormat === "kb" ? "kb" : "auto";
-      // Whether the host is serving a different build than the one this page is
-      // running. Without this check a panel that survived an update keeps
-      // calling the old routes and reporting the old messages, which reads as a
-      // bug in the new code.
+      // A host serving a different build than this page: without the check a panel that survived an
+      // update keeps calling the old routes and reporting the old messages.
       const [staleBuild, setStaleBuild] = useState(false);
       useEffect(() => {
         let alive = true;
@@ -81,24 +66,19 @@
           alive = false;
         };
       }, []);
-      // The palette only becomes reachable once this shell is in the document:
-      // DSH declares it on <body>, and apply() reported before anything was
-      // mounted. Without this the window would keep its fallback accent.
+      // The palette is only reachable once this shell is in the document (DSH declares it on
+      // <body>); apply() reported before anything was mounted, leaving the fallback accent.
       useEffect(() => {
         reportTheme();
       }, []);
-      // 快捷键 — resolved once per render: a command the user never touched keeps
-      // the build's chord, and `mod` is already ⌘ or Ctrl here. Three shards read
-      // it (the panel, the clipboard, the row menu's hints), so a rebound key is
-      // both what the panel answers and what its chrome prints.
+      // shortcuts — a command the user never touched keeps the build's chord, and `mod` is already ⌘
+      // or Ctrl. Three shards read it, so a rebound key is what the panel answers and prints.
       const keymapMac = keymapIsMac();
       const keymap = keymapBindings(boot.data?.settings?.keys?.bindings, keymapMac);
       const selectAllKey = formatChord(keymap.map["list.selectAll"], keymapMac);
-      // A switch of DSH's own language redraws this panel — every T() reads the
-      // new translator — but the detached window is a separate process whose
-      // dictionary was fixed by its URL when it loaded. Tell the Host on the
-      // transition (not on every render) and let it pass the new code on. The
-      // first run only records the baseline, so opening the panel is silent.
+      // A switch of DSH's language redraws this panel, but the detached window is a separate process
+      // whose dictionary its URL fixed. Tell the Host on the transition; the first run only records
+      // the baseline, so opening the panel is silent.
       const publishedLang = useRef(null);
       useEffect(() => {
         const previous = publishedLang.current;
@@ -108,22 +88,12 @@
         void sendBridgeCommand("lang-changed", { lang: panelLang });
       }, [panelLang]);
       const stored = useRef(readLayout()).current;
-      // 根目录 is the landing scope: its list shows the directories plus the
-      // 所有会话 folder, which is where the flat list of sessions lives.
+      // root is the landing scope: its list shows the directories plus all-sessions, where the flat
+      // list lives.
       const initialScope = typeof stored.scope === "string" ? stored.scope : FIXED.root;
-      /**
-       * Tabs.
-       *
-       * A tab is { id, scope, history, cursor, checked }: everything a tab is
-       * *for* is the ability to stand in two places at once without losing the
-       * other one's selection. Sort/view/filter stay panel-wide — they describe
-       * how a list is drawn, not which list is open, and duplicating them per
-       * tab would make the toolbar disagree with itself.
-       *
-       * The tab list is persisted with the rest of the layout, so reopening the
-       * panel restores the same tabs; a stale tab whose scope no longer exists
-       * degrades to 根目录 instead of failing the whole restore.
-       */
+      // Tabs: a tab is { id, scope, history, cursor, checked } — what it is *for* is standing in two
+      // places at once without losing the other one's selection. Sort/view/filter stay panel-wide
+      // (how a list is drawn, not which list). A stale tab degrades to root, not a failed restore.
       const initialTabs = Array.isArray(stored.tabs) && stored.tabs.length > 0
         ? stored.tabs
             .filter((tab) => tab && typeof tab.scope === "string")
@@ -144,37 +114,24 @@
       const [scope, setScope] = useState(() => initialTabs?.[initialTabIndex]?.scope ?? initialScope);
       const [history, setHistory] = useState(() => initialTabs?.[initialTabIndex]?.history ?? [initialScope]);
       const [cursor, setCursor] = useState(() => initialTabs?.[initialTabIndex]?.cursor ?? 0);
-      // Whether the Electron component is ready; refreshed by /bootstrap and by
-      // the settings page. Drives the 独立窗口 button and the mode chip.
+      // Whether the Electron component is ready; refreshed by /bootstrap and the settings page.
       const [componentReady, setComponentReady] = useState(
         (stored.componentPhase ?? "absent") === "ready",
       );
-      // Whether a detached window is on screen right now. Separate from
-      // componentReady on purpose: the component is a download that stays
-      // installed after the window closes, and the two were once the same flag,
-      // so closing the window made the 独立窗口 button claim the component was
-      // missing. The Host says when a window opens (its `hello`) and when it
-      // closes (`window-closed`).
+      // Whether a detached window is on screen — separate from componentReady, because the component
+      // stays installed after the window closes. The two were once one flag, so closing the window
+      // made the separate window claim it was missing. The Host says on `hello` and `window-closed`.
       const [detachedOpen, setDetachedOpen] = useState(false);
 
-      /**
-       * Open (or focus) the detached window.
-       *
-       * The button and Ctrl+Shift+D both land here. When the component is not
-       * installed the click is not a silent no-op: it says what is missing and
-       * where to get it, because "nothing happened" is the worst possible answer
-       * for a button that looks available.
-       */
+      // Open (or focus) the detached window: the button and Ctrl+Shift+D both land here. A missing
+      // component is not a silent no-op — it says what is missing and where to get it.
       const openDetachedWindow = useCallback(async () => {
-        // Asking for the window from inside the window means "focus me", not
-        // "open another copy and close this one" — the Host answers that with a
-        // focus, and the panel below must not treat it as a reason to close.
+        // Asking for the window from inside the window means "focus me": the Host answers with a
+        // focus, not a second copy.
         if (windowHost()) return;
         if (!componentReady) {
-          // The click buys the installer, not a sentence pointing three clicks
-          // into 设置. Installing and opening both happen here, and 打开独立窗口
-          // inside the dialog lands in the same two facts the success path
-          // records: a window is up, and the in-app panel steps aside.
+          // The click buys the installer, not a sentence pointing into settings: install and open both
+          // happen here, and open-in-separate-window in the dialog lands in the same two facts.
           openComponentDialog({
             onChanged: (next) => setComponentReady(next?.phase === "ready"),
             onOpened: () => {
@@ -187,8 +144,7 @@
         try {
           await apiSend("POST", "/detached/open", { lang: uiLang() });
           setDetachedOpen(true);
-          // The window is outside this page; leaving the in-app panel on top
-          // would just be a second copy of what the user asked to move out.
+          // The window is outside this page; leaving the in-app panel on top would be a second copy.
           panelStore.set(false);
         } catch (error) {
           setHint(String(error?.message ?? error));
@@ -198,25 +154,21 @@
       const [selected, setSelected] = useState(null);
       const [checked, setChecked] = useState(() => new Set());
       const [query, setQuery] = useState("");
-      // Sort state is a field plus a direction, not a cycle: the toolbar shows
-      // both, and a click on a column header only changes the field (keeping
-      // the direction the user chose).
+      // Sort is a field plus a direction, not a cycle: the toolbar shows both, and a header click
+      // only changes the field.
       const [sortKey, setSortKey] = useState(
         SORT_FIELDS.some((field) => field.key === stored.sortKey) ? stored.sortKey : "updated",
       );
       const [sortDir, setSortDir] = useState(stored.sortDir === "asc" ? "asc" : "desc");
       const [view, setView] = useState(stored.view ?? "details");
       const [showDetail, setShowDetail] = useState(stored.showDetail !== false);
-      // 根目录 starts open: it is the app's home, and a collapsed root would
-      // show an empty 目录 section on first launch.
+      // root starts open: it is the app's home, and a collapsed root shows an empty folder section.
       const [expanded, setExpanded] = useState(
         () => new Set(Array.isArray(stored.expanded) ? stored.expanded : [FIXED.root]),
       );
-      // 分组折叠: the band captions in 所有会话 — one per workspace — are
-      // buttons, and what they folded is remembered with the rest of the layout.
-      // The key is "scope\u0000band key" because 会话 and 置顶 exist in every
-      // folder: folding one folder's caption must not hide the same caption in
-      // another one, while a workspace band keeps its key everywhere.
+      // group folding: the band captions are buttons and what they folded is remembered with the layout.
+      // The key is "scope\u0000band key" — sessions exist in every folder, so folding one must not hide
+      // the caption elsewhere, while a workspace band keeps its key everywhere.
       const [foldedBands, setFoldedBands] = useState(
         () => new Set(Array.isArray(stored.foldedBands) ? stored.foldedBands.filter((key) => typeof key === "string") : []),
       );
@@ -229,22 +181,18 @@
           return next;
         });
       }, []);
-      // Collapsed parents in the session list (subagent disclosure), kept apart
-      // from `expanded` because the tree and the list collapse independently.
-      // This set holds the parents the user *explicitly* folded; the default for
-      // everyone else comes from the 折叠子智能体 setting (see effectiveCollapsed).
+      // Collapsed parents in the session list (subagent disclosure), apart from `expanded`: the tree
+      // and the list collapse independently. This set is explicit folds; the rest comes from the
+      // fold-subagents setting (see effectiveCollapsed).
       const [collapsed, setCollapsed] = useState(() => new Set());
-      // The opposite override: parents the user opened while the setting says
-      // "collapsed". Two sets, not one, because "the default folded this" and
-      // "I folded this" must survive a settings change in opposite directions.
+      // The opposite override: parents opened while the setting says "collapsed". Two sets, because
+      // "the default folded this" and "I folded this" must survive a settings change both ways.
       const [expandedChildren, setExpandedChildren] = useState(() => new Set());
       const [navWidth, setNavWidth] = useState(Number(stored.navWidth) || 260);
       const [detailWidth, setDetailWidth] = useState(Number(stored.detailWidth) || 320);
-      // 列 or 卡片: docked, the details are the third column and --detail-width
-      // sizes them; floating, the same pane is a card with its own geometry that
-      // the user drags and resizes. A null x/y means "pinned to the corner until
-      // first moved", so the card opens somewhere sensible at any pane size
-      // without measuring the body during the first render.
+      // columns or cards: docked, the details are the third column sized by --detail-width; floating, the
+      // pane is a card with its own geometry. A null x/y means "pinned to the corner until first
+      // moved", so the card opens sensibly at any pane size without measuring the body.
       const [detailMode, setDetailMode] = useState(stored.detailMode === "float" ? "float" : "dock");
       const [detailBox, setDetailBox] = useState(() => {
         const box = stored.detailBox && typeof stored.detailBox === "object" ? stored.detailBox : null;
@@ -260,71 +208,59 @@
         ...(stored.colWidths && typeof stored.colWidths === "object" ? stored.colWidths : {}),
       }));
       const [hint, setHint] = useState(peekLaunchHint);
-      // Failures get their own line, not the 2.6 s hint: on the hint a refused
-      // move flashes an English sentence at the bottom of the window for a moment
-      // and then vanishes, which reads as "nothing happened". This one stays until
-      // the next successful action or a click.
+      // Failures get their own line, not the 2.6s hint: there a refused move flashes an English
+      // sentence and vanishes, which reads as "nothing happened". This one stays until the next
+      // successful action or a click.
       const [errorText, setErrorText] = useState("");
       React.useEffect(() => {
         // One launch, one message: the panel has shown it now.
         clearLaunchHint();
       }, []);
-      // List filter (筛选). A view state, so it persists with the rest of the
-      // layout instead of being re-picked on every open.
+      // List filter: a view state, so it persists with the layout instead of per open.
       const [filter, setFilter] = useState(() => ({
         favorite: stored.filter?.favorite ?? "all",
         archived: stored.filter?.archived ?? "all",
         todo: stored.filter?.todo ?? "all",
         tags: Array.isArray(stored.filter?.tags) ? stored.filter.tags : [],
-        // 范围: "scope" narrows the current container, "all" applies the same
-        // predicates to every session the panel can see. It is part of the
-        // filter (not a separate switch) because "收藏 but only here" and
-        // "收藏 everywhere" are two readings of the same question.
+        // Scope: "scope" narrows the current container, "all" applies the same predicates
+        // everywhere. Part of the filter because "pinned but only here" and "pinned everywhere" are two
+        // readings of one question.
         scope: stored.filter?.scope === "all" ? "all" : "scope",
       }));
       const [filterOpen, setFilterOpen] = useState(false);
-      // 搜索范围: the fields the search box reads. A preference, so it
-      // persists with the layout instead of being re-picked every open.
+      // search scope: the fields the search box reads; a preference, persisted with the layout.
       const [searchScopes, setSearchScopes] = useState(() => normalizeSearchScopes(stored.searchScopes));
       const [scopeOpen, setScopeOpen] = useState(false);
-      // 会话内容 hits for the current needle, keyed by session id, plus the
-      // progress of the host index that produced them.
+      // content hits for the current needle, keyed by session id, plus the host index's progress.
       const [contentHits, setContentHits] = useState(() => EMPTY_HITS);
       const [contentState, setContentState] = useState(null);
-      // The 更多 menu is the only popover in the panel; null means closed.
+      // The More menu is the only popover in the panel; null means closed.
       const [more, setMore] = useState(null);
       const [sortOpen, setSortOpen] = useState(null);
       const [createOpen, setCreateOpen] = useState(null);
       const newSessionRef = useRef(null);
-      // The bridge reaches `openInDsh` through a ref for the same reason: the
-      // subscription outlives any one render of the panel.
+      // The bridge reaches `openInDsh` through a ref for the same reason: the subscription outlives
+      // any one render of the panel.
       const openInDshRef = useRef(null);
       const selectionTargetRef = useRef(null);
-      // The row context menu state moved into useContextMenu (declared below).
-      // F2 is registered once, above the callbacks it calls; the ref keeps the
-      // listener stable while still reaching the current implementation.
+      // F2 is registered once, above the callbacks it calls; the ref keeps the listener stable
+      // while still reaching the current implementation.
       const renameCurrentRef = useRef(null);
       const dialogOpenRef = useRef(false);
-      // The rename draft lives in the rename hook (13e), with its editor.
-      // Undo is deliberately shallow: it remembers the inverse of the last few
-      // destructive actions, not a full history (S6 asks for "one step back",
-      // not time travel). Entries are closures, so each one captures exactly
-      // the ids it touched.
+      // Undo is deliberately shallow: the inverse of the last few destructive actions, not a history
+      // (S6 asks for one step back, not time travel). Entries are closures capturing the ids they
+      // touched.
       const undoStack = useRef([]);
       const [now, setNow] = useState(() => Date.now());
-      // Laid out by measured width, not by media query: the panel is a surface
-      // whose width is independent of the window it sits in (浮窗, 右侧栏, a
-      // resized pane). The thresholds are not fixed numbers either — 三栏 as
-      // soon as the three panes *fit*, because a fixed 1000px went to a drawer
-      // while the body already had room for tree + list + details, and left the
-      // list buried under it. List keeps 320px before the drawer is deserved.
+      // Laid out by measured width, not by media query: the panel's width is independent of the
+      // window (floating, side rail, a resized pane). Three columns as soon as the panes *fit* — a fixed 1000px
+      // went to a drawer while the body already had room for tree + list + details.
       const [shellWidth, setShellWidth] = useState(0);
       const shellRef = useRef(null);
       const detailRoom = showDetail && detailMode === "dock" ? detailWidth : 0;
-      // 右侧栏 width is the shell's own width, and a tab there spends it on
-      // three columns before it deserves a drawer: 240px of list still shows
-      // names, while 320 kept a 875px tab in 抽屉 that could not be widened at
-      // all (the handle sat under the drawer).
+      // the side rail spends its width on three columns before it deserves a drawer: 240px of list still
+      // shows names, while 320 kept an 875px tab in a drawer that could not be widened (the handle sat
+      // under the drawer).
       const listFloor = host === "dock" ? 240 : 320;
       const bp =
         shellWidth <= 0
@@ -336,15 +272,13 @@
               : "narrow";
       const searchRef = useRef(null);
 
-      // The feed itself lives in a hook (13b-hook-live-refresh.js): the first
-      // load, the pushed updates and the clock tick, all on the same callbacks.
+      // The feed lives in a hook (13b-hook-live-refresh.js): first load, pushed updates and the
+      // clock tick on one set of callbacks.
       const { load } = useLiveRefresh({ setBoot, setComponentReady, setNow });
 
-      // 会话内容 is the one scope the client cannot answer from the rows
-      // it holds: the text lives in the session logs, and reading 63 of them here
-      // would freeze the window. The host keeps an index and answers this route
-      // with what it has covered so far, so the first search of a session builds
-      // in the background while the list fills in behind it.
+      // content search is the one scope the client cannot answer from its rows: the text lives in the
+      // session logs and reading 63 of them here would freeze the window. The host keeps an index
+      // and answers with what it has covered, so the first search fills in behind itself.
       useEffect(() => {
         const needle = query.trim();
         if (!searchScopes.content || !needle) {
@@ -363,8 +297,7 @@
             const state = { ready: data?.ready === true, indexed: data?.indexed ?? 0, total: data?.total ?? 0 };
             setContentHits(hits);
             setContentState(state);
-            // Poll until the index has covered every session; a ready index
-            // answers a new needle in milliseconds, so this is a first-use cost.
+            // Poll until the index has covered every session; a ready index answers in milliseconds.
             if (!state.ready) timer = setTimeout(run, 700);
           } catch (error) {
             if (cancelled) return;
@@ -379,15 +312,10 @@
         };
       }, [query, searchScopes.content]);
 
-      // Layout memory: the newest snapshot of what should be remembered, written
-      // at most every 150ms.
-      //
-      // Not every value here changes at human speed: `colWidths` moves with each
-      // pointermove of a column drag and `checked`/`cursor` with each row a
-      // marquee crosses, so writing on every change meant a full parse,
-      // serialise and store of the layout hundreds of times per gesture. Each
-      // patch is a complete snapshot of the same keys, so a pending write can be
-      // replaced rather than queued.
+      // Layout memory: the newest snapshot of the remembered keys, written at most every 150ms.
+      // `colWidths` moves per pointermove and `checked`/`cursor` per marquee row, so a write per
+      // change meant a parse/serialise/store per frame; each patch is a complete snapshot, so a
+      // pending write is replaced rather than queued.
       const layoutPending = useRef(null);
       const layoutTimer = useRef(0);
       const flushLayout = useCallback(() => {
@@ -408,9 +336,8 @@
           showDetail,
           navWidth,
           detailWidth,
-          // 卡片 geometry belongs to the layout, not to the tab: the mode and
-          // the card's box are what the user tuned, and they should come back
-          // with the window they come back in.
+          // card geometry belongs to the layout, not the tab: what the user tuned comes back with
+          // the window it came back in.
           detailMode,
           detailBox,
           colWidths,
@@ -418,8 +345,7 @@
           foldedBands: [...foldedBands],
           filter,
           searchScopes,
-          // The tabs as they should be remembered: the active tab carries the
-          // live editing state, every other tab what it had when it was left.
+          // The tabs as they should be remembered: the active one carries the live editing state.
           tabs: tabs.map((tab, index) =>
             index === activeTab ? { ...tab, scope, history, cursor, checked: [...checked] } : tab,
           ),
@@ -433,9 +359,8 @@
         }, 150);
       }, [scope, history, cursor, checked, view, sortKey, sortDir, showDetail, navWidth, detailWidth, detailMode, detailBox, colWidths, expanded, foldedBands, filter, searchScopes, tabs, activeTab, componentReady, flushLayout]);
 
-      // Closing the panel unmounts everything: the last gesture must land before
-      // the timer does, or resizing the detail pane and closing straight after
-      // would forget the width. Same for a reload, hence pagehide.
+      // Closing unmounts everything: the last gesture must land before the timer, or resizing the
+      // detail pane and closing straight after forgets the width. Same for a reload, hence pagehide.
       useEffect(() => {
         const flush = () => flushLayout();
         window.addEventListener("pagehide", flush);
@@ -445,16 +370,13 @@
         };
       }, [flushLayout]);
 
-      // Escape, F2, Ctrl+E, Ctrl+N, Ctrl+Z, Ctrl+A, Tab and the digits used to be
-      // five separate listeners, each with its own idea of who owned the keyboard.
-      // They are one keymap now (useKeymap, wired at the bottom of this
-      // component), which is what lets 快捷键 rebind them: the panel looks the
-      // press up in the user's table instead of comparing it to a literal.
+      // Escape, F2, Ctrl+E/N/Z/A, Tab and the digits were five listeners with their own idea of who
+      // owned the keyboard; they are one keymap now (useKeymap), which is what lets shortcuts rebind
+      // them — the panel looks the press up in the user's table instead of a literal.
 
-      // Ctrl+Z undoes the last destructive write (S6). The key itself is answered
-      // by the keymap; `undo` stays a callback because the toolbar's 撤销 and the
-      // hint text reach it directly. An inline editor keeps the key for the
-      // browser's own text undo, because the keymap ignores fields.
+      // Ctrl+Z undoes the last destructive write (S6); the key is answered by the keymap, `undo`
+      // stays a callback for the toolbar's undo and the hint. An inline editor keeps the key for text
+      // undo, because the keymap ignores fields.
       const undo = useCallback(async () => {
         const entry = undoStack.current.pop();
         if (!entry) {
@@ -472,9 +394,8 @@
       }, [load]);
 
 
-      // The prototype switches layout by measured width, not by media query,
-      // because the panel is a floating window whose width is independent of
-      // the window size.
+      // Measured width, not media query: the panel is a floating window whose width is independent
+      // of the window size.
       useEffect(() => {
         const element = shellRef.current;
         if (!element || typeof ResizeObserver === "undefined") return;
@@ -487,49 +408,33 @@
 
       const data = boot.data;
       const tree = data?.tree;
-      // Trashed sessions are not in `sessions` any more: their payload has left
-      // DSH's sessions tree, so the host can only describe them from the bin
-      // index. They still have to be listed here, because 回收站 is a view over
-      // this very array (and the detail pane edits them the same way).
-      // `dshStatuses` is DSH's own client status (running / pending interaction /
-      // unread completion); `withDshStatus` folds it into the rows so a badge
-      // says what DSH's sidebar says. Everything else in this array is still the
-      // host's description — see the rule at the top of the file.
+      // Trashed sessions are not in `sessions`: their payload left DSH's tree, so the host describes
+      // them from the bin index — and the bin is a view over this very array. `dshStatuses` is DSH's
+      // own client status, folded in by `withDshStatus` so a badge says what DSH's sidebar says.
       const dshStatuses = useDshSessionStatus();
       const allSessions = useMemo(
         () => withDshStatus([...(data?.sessions ?? []), ...(data?.trashed ?? [])], dshStatuses),
         [data, dshStatuses],
       );
 
-      // Settings live on the host so they follow the user across browsers; the
-      // shape is normalised there, so these fallbacks only matter for the first
-      // paint before /bootstrap lands.
+      // Settings live on the host so they follow the user across browsers; the shape is normalised
+      // there, so these fallbacks only matter before /bootstrap lands.
       const settings = data?.settings ?? null;
-      // The list switches (自动折叠 / 显示已归档) are panel-wide preferences that
-      // the 更多 menu toggles. They live in the settings document, so the
-      // settings page and this menu always agree — the menu is a shortcut, not
-      // a second source of truth.
+      // The list switches (auto-fold / show-archived) live in the settings document, so the settings page
+      // and the More menu always agree — the menu is a shortcut, not a second source of truth.
       const listSettings = {
         autoCollapse: settings?.list?.autoCollapse === true,
         showArchived: settings?.list?.showArchived !== false,
-        // 折叠子智能体 — folded by default: a run that delegated ten times would
-        // otherwise push ten non-actionable rows into the list.
+        // fold-subagents — folded by default: a run that delegated ten times pushes ten dead rows.
         collapseSubagents: settings?.list?.collapseSubagents !== false,
-        // 过滤空会话 — on by default: a session that never started a turn has
-        // nothing to show and only pads the list.
+        // filter empty sessions — on by default: a session that never started a turn only pads the list.
         hideBlank: settings?.list?.hideBlank !== false,
       };
 
-      /**
-       * The parents the session list should draw as folded.
-       *
-       * Three inputs, one answer: the setting decides the default, `collapsed`
-       * holds the parents folded against an "expanded" default, and
-       * `expandedChildren` holds the parents opened against a "collapsed"
-       * default. Only sessions that actually have a subagent below them enter
-       * the set — a caret on a childless row would promise a disclosure that
-       * does not exist.
-       */
+      // The parents the session list should draw as folded. Three inputs, one answer: the setting
+      // gives the default, `collapsed` holds folds against an "expanded" default and
+      // `expandedChildren` openings against a "collapsed" one. Only parents with a subagent enter —
+      // a caret on a childless row promises a disclosure that does not exist.
       const effectiveCollapsed = useMemo(() => {
         const set = new Set(collapsed);
         if (listSettings.collapseSubagents) {
@@ -543,11 +448,8 @@
         }
         return set;
       }, [allSessions, collapsed, expandedChildren, listSettings.collapseSubagents]);
-      /**
-       * Write one list preference and fold the answer back into the bootstrap
-       * document, so the toggle reflects the host's normalised value instead of
-       * the optimistic guess.
-       */
+      // Write one list preference and fold the host's answer back into the bootstrap document, so the
+      // toggle reflects the normalised value instead of the optimistic guess.
       const saveListSettings = useCallback(async (patch) => {
         try {
           const result = await apiSend("PUT", "/settings", { list: patch });
@@ -560,50 +462,33 @@
           setHint(String(error?.message ?? error));
         }
       }, []);
-      /**
-       * 更多设置… opens DSH's own settings window on this plugin's section.
-       *
-       * `openSettingsTarget` decides which document can do that: the panel
-       * opens it when it is running inside DSH, and asks the DSH page to open it
-       * when the panel *is* the detached window — see the comment there. The
-       * panel does not draw its own settings surface: DSH has one settings UI,
-       * and this button goes to it.
-       *
-       * The panel is only closed once the window is *verified* to be open, so a
-       * host that refuses leaves the user looking at something instead of
-       * staring at the desktop.
-       */
+      // more settings… opens DSH's own settings window on this plugin's section. `openSettingsTarget`
+      // decides which document can do that (the panel inside DSH, the DSH page from the detached
+      // window); the panel never draws its own settings surface. It closes only once the window is
+      // *verified* open, so a refusing host leaves something to look at.
       const openSettingsPage = useCallback(async () => {
-        // Only one layer at a time: a command menu left open behind the
-        // settings window would still answer the pointer when it closes.
+        // Only one layer at a time: a menu left open behind the settings window answers the pointer.
         setMore(null);
         const hintKey = await openSettingsTarget(t("navLabel"));
         if (hintKey) {
           setHint(t(hintKey));
           return;
         }
-        // The panel is an overlay over the app; the settings window wants the
-        // screen, so step out of the way.
+        // The panel is an overlay over the app; the settings window wants the screen.
         panelStore.set(false);
       }, [t]);
       const sizing = settings?.shell?.modal?.sizing === "percent" ? "percent" : "fixed";
-      // One attribute carries the size: the fixed presets and the percentage
-      // presets never overlap, so the CSS can key off data-size alone once
-      // data-sizing says which vocabulary it belongs to.
+      // One attribute carries the size: the fixed and percentage presets never overlap, so CSS keys
+      // off data-size once data-sizing says which vocabulary it belongs to.
       const modalSize = sizing === "percent"
         ? settings?.shell?.modal?.percent ?? "p70"
         : settings?.shell?.modal?.size ?? "md";
       const modalDim = Number(settings?.shell?.modal?.dim) || 0;
       const closeOnBackdrop = settings?.shell?.modal?.closeOnBackdrop !== false;
 
-      /**
-       * 自动折叠: entering a container folds its siblings.
-       *
-       * "Siblings" means the other children of the same parent, not the whole
-       * tree — collapsing everything on every navigation made the tree jump
-       * back to a single row, which is the opposite of a navigator. The node
-       * just entered is expanded; its parent stays open so the path is visible.
-       */
+      // auto-fold: entering a container folds its siblings — the other children of the same parent,
+      // not the whole tree, which made the tree jump back to a single row. The node entered is
+      // expanded and its parent stays open so the path stays visible.
       const autoCollapseTo = useCallback(
         (id) => {
           const nodes = tree?.nodes ?? {};
@@ -656,12 +541,9 @@
       }, [history]);
 
       // ── tabs ─────────────────────────────────────────────────────────────
-      // The tab strip is the panel's own, not the browser's: each tab keeps its
-      // own scope, back/forward history and checked set, and switching tabs is
-      // the only operation that writes one into the other. The live editing
-      // state (scope/history/cursor/checked) stays in the same four state
-      // variables the rest of the panel already uses, so nothing downstream has
-      // to know a tab exists.
+      // The tab strip is the panel's own: each tab keeps its scope, history and checked set, and
+      // switching is the only operation that writes one into the other. The live state stays in the
+      // same four variables, so nothing downstream has to know a tab exists.
       const snapshotActiveTab = useCallback(
         () => ({ scope, history, cursor, checked: [...checked] }),
         [checked, cursor, history, scope],
@@ -692,9 +574,8 @@
         const nextTabs = tabs.map((tab, position) =>
           position === activeTab ? { ...tab, ...snapshotActiveTab() } : tab,
         );
-        // A new tab opens where the user is standing: duplicating the scope is
-        // more useful than always landing on 根目录, and both tabs keep separate
-        // histories from there.
+        // A new tab opens where the user stands: duplicating the scope beats landing on root, and
+        // both tabs keep separate histories from there.
         const tab = {
           id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
           scope,
@@ -735,10 +616,8 @@
           );
           const [moved] = nextTabs.splice(from, 1);
           nextTabs.splice(to, 0, moved);
-          // Reordering must not change which tab is showing. Highlighting the tab
-          // that was dropped on while the list keeps the old range lets the next
-          // switch snapshot that live range into the wrong tab, overwriting the
-          // dragged-to tab's own scope.
+          // Reordering must not change which tab is showing: highlighting the dropped-on tab while
+          // the list keeps the old range lets the next switch snapshot that range into the wrong tab.
           let nextActive = activeTab;
           if (from === activeTab) nextActive = to;
           else if (from < activeTab && activeTab <= to) nextActive = activeTab - 1;
@@ -771,12 +650,9 @@
         [tree],
       );
 
-      // Tab and window shortcuts (Ctrl+T / Ctrl+W / Ctrl+Tab / Ctrl+1…9, plus
-      // Shift+D for 在独立窗口中打开) are answered by the keymap below.
+      // Tab and window shortcuts (Ctrl+T / W / Tab / 1…9, Shift+D) are answered by the keymap below.
 
-
-      // The scope's rows are a projection (13c-hook-tree-view.js); the panel
-      // only names the inputs it already holds.
+      // The scope's rows are a projection (13c-hook-tree-view.js); the panel only names the inputs.
       const {
         liveSessions,
         sessionsInScope,
@@ -789,35 +665,23 @@
         currentChildren,
       } = useTreeView({ allSessions, data, tree, scope, selected, listSettings, query, searchScopes, filter });
 
-      /**
-       * 在会话资源管理器查看 — land on one session from outside the panel.
-       *
-       * The home container is where the row is really listed (the session's
-       * workspace folder, or 所有会话 when it has no home), so navigating there
-       * is what makes the selection visible instead of marking a row the list
-       * is not showing. A trashed session is reached through 回收站, the only
-       * container that can still describe it.
-       */
+      // view in the session explorer — land on one session from outside the panel. The home container is
+      // where the row is really listed (its workspace folder, or all-sessions), so navigating there makes
+      // the selection visible; a trashed session is reached through the bin.
       const revealSession = useCallback(
         (sessionId) => {
           const session = sessionsById.get(sessionId) ?? null;
           if (!session) {
-            // The request can arrive before this surface knows any session at
-            // all: the detached window is opened *by* a reveal, so the command
-            // is already waiting in the bus while the window is still loading
-            // its first snapshot. Queue it instead of dropping it — the effect
-            // below spends it on the first snapshot that contains the session.
+            // The request can arrive before this surface knows any session: the detached window is
+            // opened *by* a reveal, so the command waits in the bus while the window loads. Queue it
+            // — the effect below spends it on the first snapshot that contains the session.
             pendingReveal = sessionId;
-            // A window that has been on screen since before the session existed
-            // is the other way to miss it, and that one has an answer: ask the
-            // host to look again. `load(true)` keeps the snapshot on screen
-            // while it runs (phase "refreshing"), and the queue above is what
-            // carries the request across it.
+            // A window on screen since before the session existed has an answer: ask the host to
+            // look again. `load(true)` keeps the snapshot while it runs, the queue carries the request.
             if (data) load(true);
             return;
           }
-          // A home naming a node that is gone degrades to 所有会话 — the same
-          // rule the tree rules apply to a virtual placement.
+          // A home naming a node that is gone degrades to all-sessions, as a virtual placement does.
           const home = session.trashed
             ? FIXED.trash
             : session.home && tree?.nodes?.[session.home]
@@ -828,15 +692,11 @@
         },
         [data, load, navigate, sessionsById, tree],
       );
-      // DSH's header and row menu call this. Assigned on every render so the
-      // closures they reach always see the current snapshot.
+      // DSH's header and row menu call this; assigned per render so the closures see the snapshot.
       bridgeActions.reveal = revealSession;
-      // A request queued while the panel was closed — or while it was still
-      // loading — is honoured once the first snapshot that contains that
-      // session arrives. A snapshot that has arrived *without* it settles the
-      // question: the session was purged (or this window is reading another
-      // data directory), and waiting for it to appear would be waiting
-      // forever, which would pin the panel open on a queued reveal.
+      // A request queued while the panel was closed is honoured on the first snapshot that contains
+      // that session; a snapshot that arrived *without* it settles the question (purged, or another
+      // data directory), instead of pinning the panel open on a queued reveal.
       useEffect(() => {
         const wanted = pendingReveal;
         if (!wanted) return;
@@ -847,11 +707,9 @@
         pendingReveal = null;
         revealSession(wanted);
       }, [data, sessionsById, revealSession]);
-      // The same idea for 打开 / 新建会话 that arrived while this page had no
-      // panel: the panel was raised *because* it is the only surface that can
-      // say why a request could not be served, so the request is spent on the
-      // first render that has the callbacks. The refs are assigned in this
-      // render body, so they are ready by the time an effect runs.
+      // The same for open / new-session that arrived while this page had no panel: the panel was raised
+      // *because* it can say why a request was not served. The refs are assigned in this render body,
+      // so they are ready by the time an effect runs.
       useEffect(() => {
         const request = pendingBridgeRequest;
         if (!request) return;
@@ -871,10 +729,9 @@
         [allSessions, current],
       );
 
-      // Selecting a child from the detail pane must also reveal it in the list,
-      // which means un-collapsing its ancestors first. Under the "collapsed"
-      // default that means recording an explicit expansion, not just clearing
-      // the fold — otherwise the setting would fold it straight back.
+      // Selecting a child from the detail pane must reveal it, which means un-collapsing its
+      // ancestors — and under the "collapsed" default that is an explicit expansion, not clearing
+      // the fold, or the setting would fold it straight back.
       const selectAndReveal = useCallback(
         (id) => {
           if (!id) return;
@@ -914,17 +771,10 @@
         [sessionsById],
       );
 
-      /**
-       * 打开 — the detail pane's primary action.
-       *
-       * DSH owns session navigation: ctx.uiWorkspace.openSession(id) swaps the
-       * main view. The plugin must not invent its own route into the chat, or a
-       * session opened from here would be a second, divergent main view. A
-       * trashed session has no payload left for DSH to open, so it is refused
-       * with a readable hint instead of a silent no-op.
-       */
-      // The bridge's landing point. `openInDsh` is the one function that can
-      // actually navigate DSH, so the window's 打开 ends up here.
+      // open — the detail pane's primary action. DSH owns session navigation
+      // (ctx.uiWorkspace.openSession), so the plugin must not invent its own route into the chat,
+      // or a session opened here is a second, divergent main view. A trashed session has no payload
+      // left to open and is refused with a readable hint. This is also the bridge's landing point.
       bridgeActions.openSession = (sessionId) => openInDshRef.current?.(sessionId);
       bridgeActions.newSession = (workspaceId) => newSessionRef.current?.(workspaceId);
       bridgeActions.windowClosed = () => setDetachedOpen(false);
@@ -945,11 +795,9 @@
           }
           try {
             uiWorkspace.openSession(sessionId);
-            // In DSH the panel is an overlay, so leaving it open would cover the
-            // main view the user just asked for. In the detached window the
-            // panel *is* the window: closing it there would take the window away
-            // the instant a session was opened. The window stays put and says
-            // where the session went instead.
+            // In DSH the panel is an overlay, so leaving it open covers the main view; in the
+            // detached window the panel *is* the window, so closing would take it away the instant a
+            // session opened. It stays put and says where the session went.
             if (windowHost()) setHint(T("已在 DSH 中打开"));
             else panelStore.set(false);
           } catch (error) {
@@ -968,9 +816,8 @@
         filter.todo !== "all" ||
         filter.tags.length > 0;
 
-      // 搜索范围, reduced to the three things the navbar needs: whether it was
-      // narrowed from the default (the funnel lights up), a one-line summary for
-      // the button title, and a placeholder that admits 会话名 is not being read.
+      // search scope, reduced to what the navbar needs: whether it was narrowed (the funnel lights up),
+      // a one-line summary for the button title, and a placeholder that admits names are not read.
       const scopesNarrowed =
         searchScopes.place !== DEFAULT_SEARCH_SCOPES.place ||
         searchScopes.name !== DEFAULT_SEARCH_SCOPES.name ||
@@ -988,11 +835,9 @@
           .filter(Boolean)
           .join(" · ") || T("（未选择）");
       const searchOnlyContent = searchScopes.content && !searchScopes.name && !searchScopes.tags && !searchScopes.note;
-      // The placeholder is the only place the box says what it will read, so it
-      // has to say where too once 搜索位置 leaves the default.
-      // The chord in the placeholder is the user's own: 快捷键 can move 搜索,
-      // and a hint that keeps saying Ctrl+E would be the panel lying about its
-      // own keyboard.
+      // The placeholder is the only place the box says what (and where) it reads, and the chord in it
+      // is the user's own: shortcuts can move search, and a stale Ctrl+E would be the panel lying about
+      // its keyboard.
       const searchKey = formatChord(keymap.map["panel.search"], keymapIsMac());
       const scopePlaceholder =
         searchScopes.place === "here"
@@ -1020,15 +865,9 @@
       }, []);
 
 
-      /**
-       * Open or fold one parent's delegations.
-       *
-       * The caret flips whatever the list is currently showing, so it records
-       * the override in the set that matches the setting: folding under an
-       * "expanded" default goes into `collapsed`, opening under a "collapsed"
-       * default goes into `expandedChildren`. Both sets are cleared of the
-       * other's id, so the two can never disagree about one parent.
-       */
+      // Open or fold one parent's delegations: the caret flips what the list shows, so the override
+      // goes into the set matching the setting (`collapsed` vs `expandedChildren`). Both are cleared
+      // of the other's id, so they can never disagree about one parent.
       const toggleChildren = useCallback(
         (id) => {
           const wasCollapsed = effectiveCollapsed.has(id);
@@ -1048,10 +887,9 @@
         [effectiveCollapsed],
       );
 
-      // 全选 draws on two surfaces — the header box in the list pane and Ctrl+A
-      // here — and both must fill the *same* set, containers included. The pane
-      // knows which rows it drew, so it leaves their ids in this ref and the
-      // shortcut reads them at press time.
+      // select-all draws on two surfaces — the list pane's header box and Ctrl+A here — and both must fill
+      // the *same* set: the pane knows which rows it drew, leaves their ids here, and the shortcut
+      // reads them at press time.
       const selectAllIdsRef = useRef(null);
 
       // The four row gestures live in 13d-hook-session-selection.js; the state
@@ -1065,7 +903,7 @@
         selected,
       });
 
-      // Every shortcut the panel answers, in one table. 全选 is here for the same
+      // Every shortcut the panel answers, in one table. select-all is here for the same
       // reason as the rest: it is a command, not a browser gesture, and the user
       // may move it. The rows it fills are the ones the pane drew — folders and
       // workspaces included — because the ids come back from the pane through
@@ -1078,12 +916,12 @@
               return;
             }
             // Escape is the user dismissing the panel, and in a window that is
-            // the user dismissing the window. In 右侧栏 it is the user closing
+            // the user dismissing the window. In the side rail it is the user closing
             // the tab, which is the same gesture one level out.
             requestPanelClose("user");
           },
           "panel.search": () => searchRef.current?.focus(),
-          // 新建文件夹 makes the folder where the user is standing — the same
+          // new folder makes the folder where the user is standing — the same
           // command the toolbar and the blank-area menu run, so a rebound key
           // and the mouse never disagree about the parent.
           "folder.new": () => {
@@ -1136,20 +974,18 @@
         window.addEventListener("mouseup", up);
       }, [colWidths]);
 
-      // 独立窗口 is a separate browser window. Until it ships, 窗口模式 is
-      // the plugin's own floating surface with remembered bounds — and there is
-      // deliberately no in-page drag: a titlebar that slides the panel around
-      // inside DSH is not the detached window the setting promises.
+      // a separate window is its own browser window. Until it ships, window mode is the plugin's own floating
+      // surface with remembered bounds — and deliberately no in-page drag: a titlebar sliding the
+      // panel around inside DSH is not the detached window the setting promises.
 
 
       const resizePane = useCallback((event, side) => {
         event.preventDefault();
         const startX = event.clientX;
         const startWidth = side === "tree" ? navWidth : detailWidth;
-        // 详情列: capped by the room the list still needs (320) so that dragging
-        // the details wider squeezes the list and stops there, instead of
-        // crossing the three-column threshold and flipping the very pane being
-        // dragged into a drawer.
+        // details column: capped by the room the list still needs (320), so dragging wider squeezes the list
+        // and stops there instead of crossing the three-column threshold and turning the very pane
+        // being dragged into a drawer.
         const bodyWidth = event.currentTarget?.parentElement?.getBoundingClientRect().width || 0;
         const detailCeiling = bodyWidth > 0 ? Math.floor(bodyWidth - navWidth - listFloor - 12) : 520;
         const move = (moveEvent) => {
@@ -1165,17 +1001,15 @@
         window.addEventListener("mouseup", up);
       }, [navWidth, detailWidth]);
 
-      // 双击归位: a pane dragged past usefulness has no visible way back, and the
-      // stored width survives restarts, so the handle itself answers "put it
-      // back the way it was".
+      // double-click to reset: a pane dragged past usefulness has no visible way back, and the stored width survives
+      // restarts, so the handle itself answers "put it back the way it was".
       const resetPane = useCallback((side) => {
         if (side === "tree") setNavWidth(260);
         else setDetailWidth(320);
       }, []);
 
-      // 详情卡片: the body is the frame. A card dragged past its edge is gone,
-      // and a card wider than the body covers the list it is describing, so both
-      // gestures stay inside it and the size floor keeps the header usable.
+      // details card: the body is the frame — a card dragged past its edge is gone, and one wider than the
+      // body covers the list it describes, so both gestures stay inside it.
       const frameOf = (element) => {
         const rect = element?.closest?.(".body")?.getBoundingClientRect?.();
         return rect && rect.width > 0 ? { width: rect.width, height: rect.height } : null;
@@ -1191,9 +1025,8 @@
           x: detailBox.x ?? Math.max(0, frame.width - detailBox.w - 12),
           y: detailBox.y ?? Math.max(0, frame.height - detailBox.h - 12),
         };
-        // The card never leaves the body: its own size is the limit, so the
-        // right and bottom edges stop it there instead of letting it slide out
-        // with only a corner on screen.
+        // The card never leaves the body: its own size is the limit, so the right and bottom edges
+        // stop it instead of letting it slide out with only a corner on screen.
         const reachX = Math.max(0, frame.width - detailBox.w);
         const reachY = Math.max(0, frame.height - detailBox.h);
         const move = (moveEvent) => {
@@ -1238,9 +1071,8 @@
         window.addEventListener("mousemove", move);
         window.addEventListener("mouseup", up);
       }, [detailBox]);
-      // 切换: 列 → 卡片 keeps whatever was on screen, and 卡片 → 列 hands the
-      // width back to --detail-width. Both directions force the pane visible:
-      // the toggle is a request to see the details, not to hide them.
+      // switching: columns → cards keeps whatever was on screen, cards → columns hands the width back to
+      // --detail-width. Both directions force the pane visible: the toggle asks to see the details.
       const toggleDetailMode = useCallback(() => {
         setShowDetail(true);
         setDetailMode((mode) => (mode === "float" ? "dock" : "float"));
@@ -1257,15 +1089,10 @@
             }
           : null;
 
-      // Every confirmation and prompt is a DSH dialog, rendered by one host at
-      // the end of the shell. `dialogs.confirm()` resolves false when the user
-      // dismisses it, so callers read like the old window.confirm.
+      // Every confirmation and prompt is a DSH dialog, rendered by one host at the end of the shell.
+      // `dialogs.confirm()` resolves false when dismissed, so callers read like window.confirm.
       const dialogs = useDialogs();
-      // True while a dialog is on screen, so global shortcuts can stand down.
-      // The notes layer (更新说明) covers the panel the way a dialog does, and
-      // Escape (or Ctrl+Z, or F2) belongs to whichever surface is on top. It
-      // lives with the sidebar entry, not here, so the panel has to ask it.
-      // 使用引导 is the same shape and wins outright: while the tour is up nothing
-      // else in the plugin should answer a key.
+      // True while a dialog is on screen, so global shortcuts stand down. The notes layer (update notes)
+      // covers the panel the way a dialog does, and Escape (or Ctrl+Z, F2) belongs to whichever
+      // surface is on top; it lives with the sidebar entry, so the panel asks it. The guide wins outright.
       dialogOpenRef.current = Boolean(dialogs.open) || notesLayer.open || guideLayer.open;
-

@@ -1,15 +1,9 @@
 /**
  * Load `lib/client.js` the way the plugin host does, in Node, with no bundler
- * and no DOM.
- *
- * The bundle is a `window.__ModuleLoader__.load({factory})` wrapper, so a stub
- * `window`/`document` and a stub `react` are enough to run it. Anything the
- * tests need to reach is module-private, so the harness appends one export line
- * to a *copy* of the source: widening the production surface for a test would be
- * a worse trade than one string replace.
- *
- * @module test/support/client-bundle
+ * and no DOM: `window.__ModuleLoader__.load({factory})`. Anything a test reaches
+ * is module-private, so one export line is appended to a *copy* of the source.
  */
+
 import { readFileSync } from "node:fs";
 
 /** Only what the module touches at definition time. */
@@ -50,8 +44,7 @@ export function recordingFetch(respond = () => ({ ok: true, result: {} })) {
       body: init.body === undefined ? undefined : JSON.parse(String(init.body)),
     };
     calls.push(call);
-    // `await` on purpose: a responder may hold its answer open, which is how a
-    // test tells "the second write waited" from "the second write raced".
+// `await` on purpose: a responder may hold its answer open, which is how a test tells "the second write waited" from "the second write raced".
     const answer = (await respond(call)) ?? { ok: true, result: {} };
     return { status: answer.status ?? 200, json: async () => answer };
   };

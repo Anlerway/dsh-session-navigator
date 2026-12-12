@@ -1,13 +1,7 @@
 /**
- * 快速访问 is one ordered sequence, so a drag is one write of the whole order.
- *
- * These tests pin the two rules the gesture depends on:
- *
- *   - a drop adds the container it names, without needing a separate "add" call;
- *   - an id that cannot be a bookmark (a view, a shortcut, a folder this sidecar
- *     does not know) is skipped, not rejected — a stale row must not void a drag.
- *
- * node --test test/quick-access.test.mjs
+ * The quick-access strip is one ordered sequence, so a drag writes the whole order.
+ * A drop adds the container it names; an id that cannot be a bookmark (a view, a
+ * shortcut, an unknown folder) is skipped, not rejected — a stale row must not void it.
  */
 
 import test from "node:test";
@@ -73,17 +67,17 @@ test("a bookmark the drag never mentioned leaves the strip", () => {
 
 test("a row for a container that no longer exists goes even when unlisted", () => {
   const draft = draftOf("d-a");
-  // A folder deleted by a build that did not clean up after itself: nothing in
-  // the request names it, and it still has to leave.
+  // A folder deleted by a build that did not clean up after itself: nothing in the
+  // request names it, and it still has to leave.
   draft.quickAccess = { "d-a": 9, "d-deleted": 8 };
   applyQuickAccessOrder(draft, ["d-a"], 6000);
   assert.deepEqual(Object.keys(draft.quickAccess), ["d-a"]);
 });
 
 test("a body that is not a list leaves the strip alone", () => {
-  // The route refuses the shape before it opens a transaction; this pins the
-  // domain layer's side: "the list is the whole strip" only holds for a list,
-  // and a null would otherwise read as "the strip is empty".
+  // The route refuses the shape before it opens a transaction; this is the domain
+  // side, where "the list is the whole strip" holds only for a list — a null would
+  // otherwise read as "the strip is empty".
   const draft = draftOf("d-a", "d-b");
   draft.quickAccess = { "d-a": 7, "d-b": 6 };
   assert.deepEqual(applyQuickAccessOrder(draft, null, 5000), { order: ["d-a", "d-b"], skipped: [] });

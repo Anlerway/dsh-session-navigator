@@ -1,14 +1,7 @@
 /**
- * 清除数据 — the host half of the one irreversible button in this plugin.
- *
- * The page tests can see that the right word is typed and that the right route
- * is called; they cannot see what actually disappears from disk. That is the
- * part that matters here, so every case below works on a real data directory
- * with a real sidecar set: folders, tags, a bin entry with a session payload
- * behind it, a quarantine file and a tmp leftover.
- *
- * The two things this must never do are pinned as hard as the ones it must:
- * emptying the directory it lives in, and taking the Electron component with it.
+ * "Clear data" — the host half of this plugin's one irreversible button, pinned against a real
+ * data directory (folders, tags, a bin entry, a quarantine file, a tmp leftover): page tests
+ * cannot see what leaves the disk, and this must never empty its own directory or the component.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +14,7 @@ import { openDocuments } from "../src/store/documents.js";
 import { resetData, RESET_CONFIRMATION } from "../src/host/reset.js";
 
 /** A migrated install: five documents with content, a bin with a session in it,
- *  a quarantined parse failure, a tmp leftover, and the Electron component. */
+ * a quarantined parse failure, a tmp leftover, and the Electron component. */
 async function makeInstall() {
   const dir = mkdtempSync(join(tmpdir(), "se-reset-"));
   const paths = dataPaths(dir);
@@ -38,8 +31,8 @@ async function makeInstall() {
     draft.sessions = { s1: { tags: ["重要"], note: "记得回来" } };
   });
   await documents.settings.mutate((draft) => {
-    // Deliberately not dataDir.current: the plain wipe is the default case, and
-    // the migrated install gets its own test below.
+  // Deliberately not dataDir.current: the plain wipe is the default case, and the migrated
+  // install gets its own test below.
     draft.list.showArchived = false;
   });
   await documents.trash.mutate((draft) => {
@@ -120,8 +113,8 @@ test("DELETE takes the records, the bin's payloads, the quarantine and the tmp",
     assert.equal(result.documents[name].removed, true, "reported removed: " + name);
     assert.ok(result.documents[name].bytes > 0, "reported bytes: " + name);
   }
-  // One entry, not two: the bin's index.v1.json was already deleted as a
-  // document, so emptying trash/ only finds the session directory.
+  // One entry, not two: the bin's index.v1.json was already deleted as a document, so
+  // emptying trash/ only finds the session directory.
   assert.equal(result.trash.removed, 1, "the session directory behind the bin entry");
   assert.equal(result.quarantine.removed, 1);
   assert.equal(result.tmp.removed, 1);
@@ -153,7 +146,7 @@ test("the Electron component is left alone — it is an install, not user data",
   const { dir, api } = await makeInstall();
   await resetData(api, { confirm: "DELETE" });
 
-  // 清理缓存 owns these bytes; 清除数据 must not take a working Electron install with it.
+  // Clearing the cache owns these bytes; Clear data must not take a working Electron install with it.
   assert.ok(existsSync(join(dir, "component", "download", "electron.zip.part")));
   assert.ok(existsSync(join(dir, ".component-staging", "runtime", "chrome.exe")));
 });
@@ -168,8 +161,8 @@ test("a migrated install keeps its recorded location across the wipe", async () 
   const result = await resetData(api, { confirm: "DELETE" });
   assert.equal(result.keptLocation, moved);
 
-  // The settings document was deleted and written again from nothing, holding
-  // the location and nothing else — a fresh document is revision 1.
+  // The settings document was deleted and written again from nothing, holding the location
+  // and nothing else — a fresh document is revision 1.
   const settings = await documents.settings.read();
   assert.equal(settings.revision, 1);
   assert.equal(settings.dataDir.current, moved);
@@ -192,8 +185,8 @@ test("a first run with no documents at all clears nothing and says so", async ()
 test("every memoised list is dropped, or the deleted folders would still answer", async () => {
   const { api, calls, documents } = await makeInstall();
   const invalidated = [];
-  // The five documents only: `openDocuments` also carries a `paths` property,
-  // which is not a sidecar and has nothing to invalidate.
+  // The five documents only: `openDocuments` also carries a `paths` property, which is
+  // not a sidecar and has nothing to invalidate.
   for (const name of ["tree", "annotations", "settings", "summaries", "trash"]) {
     const original = documents[name].invalidate;
     documents[name].invalidate = () => {
