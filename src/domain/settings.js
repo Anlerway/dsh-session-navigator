@@ -254,12 +254,6 @@ export function mergeSettings(current, patch) {
         ...incoming.shell.guide,
       };
     }
-    if (incoming.shell.guide && typeof incoming.shell.guide === "object") {
-      shell.guide = {
-        ...(shell.guide && typeof shell.guide === "object" ? shell.guide : {}),
-        ...incoming.shell.guide,
-      };
-    }
     // Session context menu — a row list replaced whole: the client always sends the full opt-out list.
     if (incoming.shell.menu && typeof incoming.shell.menu === "object") {
       shell.menu = { hidden: incoming.shell.menu.hidden ?? [] };

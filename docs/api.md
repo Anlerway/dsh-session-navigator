@@ -298,8 +298,8 @@ DSH 自己的归属。两者都由 host 算好，客户端不重放规则。
 - `DELETE /folders/:id` 默认把内容**上提到父节点**（`lift` 默认 1）；`?lift=0` 时若文件夹非空
   则拒绝。同时会连带删掉指向该文件夹的快捷方式——指向已删节点的行比没有这行更糟。
 - `POST /shortcuts` 的 `kind ∈ {folder, workspace, session}`，永远是**引用**，绝不移动目标。
-- `POST /folders` 撞名不报错：同一父节点下已有同名（`trim` + 小写比较）时自动编号成 `名称（1）`、
-  `名称（2）`……，响应里的 `folder.name` 才是最终名字，客户端提示要用它。改名（`PATCH`）与移动仍然拒绝重名。
+- `POST /folders` 撞名不报错：同一父节点下已有同名（`trim` + 小写比较）时自动编号成 `名称 (1)`、
+  `名称 (2)`……，响应里的 `folder.name` 才是最终名字，客户端提示要用它。改名（`PATCH`）与移动仍然拒绝重名。
 - `POST /nodes/:id/move` 先过 `canMove()`（`src/domain/tree.js`），不合法直接带规则码抛错。
 - `POST /nodes/:id/reorder` 写同级里的名次（`order`），文件夹、快捷方式与 workspace 都吃这一条；
   workspace 的名次落在 `workspaceOrder[workspaceId]`（裸 id，树推导读的就是这个键），也就是左栏 目录 的顺序；

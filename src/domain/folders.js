@@ -72,7 +72,7 @@ function assertUniqueName(draft, parent, name, exceptId) {
   }
 }
 
-// The name a new folder under `parent` ends up with: `name`, or `name（1）`, `name（2）` … when a sibling took
+// The name a new folder under `parent` ends up with: `name`, or `name (1)`, `name (2)` … when a sibling took
 // it. New folder is a single gesture — the user expects a folder, not a validation error about a row they
 // cannot see — so the second one numbers itself. Renaming still refuses a duplicate: there the row is in sight.
 /** @param {{ folders: Record<string, any> }} draft
@@ -89,7 +89,7 @@ function uniqueFolderName(draft, parent, name) {
   }
   if (!taken.has(name.toLocaleLowerCase())) return name;
   for (let index = 1; index < 1000; index += 1) {
-    const suffix = `（${index}）`;
+    const suffix = ` (${index})`;
     let stem = name.slice(0, Math.max(1, FOLDER_NAME_MAX - suffix.length));
     // Never cut a surrogate pair in half: half an emoji is not a name.
     if (/[\uD800-\uDBFF]$/.test(stem)) stem = stem.slice(0, -1);
