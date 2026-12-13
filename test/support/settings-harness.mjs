@@ -155,7 +155,7 @@ export const byClass = (name) => (element) => {
 };
 
 /** The settings document the host would answer with. */
-export function settingsDocument(mode, component, uiLang = "auto", wallpaper = null, entry = "sidebar", entryPhysics = true, entryStyle = "folder", gpu = true) {
+export function settingsDocument(mode, component, uiLang = "auto", wallpaper = null, entry = "sidebar", entryPhysics = true, entryStyle = "folder", gpu = true, strip = null) {
   return {
     settings: {
 // The detached-window wallpaper: the panel at its default density unless a case says otherwise.
@@ -169,6 +169,8 @@ export function settingsDocument(mode, component, uiLang = "auto", wallpaper = n
 // the physics effect ships on, because a ball that falls is the built-in feel;
 // the ball style defaults to the folder, the mark an upgrade already shows.
         entry: { mode: entry, physics: entryPhysics, style: entryStyle },
+// The conversation strip: off until asked for, drawing the recent sessions, twelve of them.
+        strip: strip ? { ...strip } : { enabled: false, mode: "recent", limit: 12 },
       },
       list: { autoCollapse: false, showArchived: true },
 // Search index: the cache is on and the idle build is off, the defaults of a fresh install.
@@ -314,6 +316,9 @@ export async function renderSettings({
 // Shortcuts: the overrides the keymap group starts from, so a case can render a
 // custom chord, a lost conflict, and a reset button with something to clear.
   keys = null,
+// The conversation strip: what GET /settings answers for shell.strip, so a case can
+// open the page in opened mode or with a ceiling other than twelve.
+  strip = null,
 } = {}) {
   let componentState = componentInfo ?? { phase: component, version: "1.0.0", installed: component === "ready" };
   let dataDir = dataDirInfo;
@@ -323,6 +328,7 @@ export async function renderSettings({
   let currentEntryPhysics = entryPhysics;
   let currentEntryStyle = entryStyle;
   let currentGpu = gpu;
+  let currentStrip = strip ? { ...strip } : null;
   let currentModal = { ...settingsDocument(mode, component, currentUiLang, null).settings.shell.modal, ...(modal ?? {}) };
   // Each write answers with the counter it wrote, the way the host does: a
   // second write that waited for the first therefore cites the newer number,
@@ -335,7 +341,11 @@ export async function renderSettings({
     if (typeof call.body.shell?.entry?.physics === "boolean") currentEntryPhysics = call.body.shell.entry.physics;
     if (call.body.shell?.entry?.style) currentEntryStyle = call.body.shell.entry.style;
     if (typeof call.body.shell?.window?.gpu === "boolean") currentGpu = call.body.shell.window.gpu;
-    const doc = settingsDocument(call.body.shell?.open?.mode ?? mode, component, currentUiLang, currentWallpaper, currentEntry, currentEntryPhysics, currentEntryStyle, currentGpu);
+    // The strip merges like the host's own document: a patch may carry one field or all three.
+    if (call.body.shell?.strip) {
+      currentStrip = { enabled: false, mode: "recent", limit: 12, ...(currentStrip ?? {}), ...call.body.shell.strip };
+    }
+    const doc = settingsDocument(call.body.shell?.open?.mode ?? mode, component, currentUiLang, currentWallpaper, currentEntry, currentEntryPhysics, currentEntryStyle, currentGpu, currentStrip);
     doc.settings.shell.modal = { ...currentModal };
     if (call.body.shell?.header) doc.settings.shell.header = call.body.shell.header;
     if (call.body.shell?.modal) {
@@ -366,7 +376,7 @@ export async function renderSettings({
 // paths, so the query stays on `call.url` for assertions only.
     const path = call.url.replace(/^.*?\/api/, "").split("?")[0];
     if (path === "/settings" && call.method === "GET") {
-      const doc = settingsDocument(mode, component, currentUiLang, currentWallpaper, currentEntry, currentEntryPhysics, currentEntryStyle, currentGpu);
+      const doc = settingsDocument(mode, component, currentUiLang, currentWallpaper, currentEntry, currentEntryPhysics, currentEntryStyle, currentGpu, currentStrip);
       doc.settings.shell.modal = { ...currentModal };
       doc.settings.keys = { bindings: currentKeys };
       doc.revision = settingsRevision;

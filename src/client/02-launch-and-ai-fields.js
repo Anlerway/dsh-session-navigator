@@ -148,16 +148,24 @@
       },
     };
 
-    // The recent-session strip: a row of the last sessions used, drawn in DSH's own conversation header — outside
-    // the panel and remounted per conversation. The switch therefore lives in a store, and one read of /settings
-    // feeds it, so a change made in the settings window reaches a strip that is already on screen.
-    const STRIP_SIZE = 12;
+    // The sessions strip: a row above the conversation, drawn in DSH's own header — outside the panel and
+    // remounted per conversation. Its three answers (switch, mode, limit) therefore live in a store, and one read
+    // of /settings feeds it, so a change made in the settings window reaches a strip that is already on screen.
+    // The strip's three answers travel together: whether it draws, what it lists (recent / opened) and how
+    // many tabs `recent` may draw. The bounds are the domain's (STRIP_LIMIT_MIN / MAX), repeated here because
+    // the client bundle does not import the server's settings module.
+    const STRIP_MODES = ["recent", "opened"];
+    const STRIP_LIMIT_MIN = 3;
+    const STRIP_LIMIT_MAX = 20;
+    const STRIP_LIMIT_DEFAULT = 12;
 
     const stripPrefs = {
       enabled: false,
+      mode: "opened",
+      limit: STRIP_LIMIT_DEFAULT,
       readAt: 0,
       // One snapshot object, replaced only when the answer changes: useSyncExternalStore compares by identity.
-      view: { enabled: false },
+      view: { enabled: false, mode: "opened", limit: STRIP_LIMIT_DEFAULT },
       listeners: new Set(),
       subscribe(listener) {
         stripPrefs.listeners.add(listener);
@@ -167,10 +175,20 @@
         return stripPrefs.view;
       },
       set(next) {
+        // A bare boolean is the legacy call shape (the switch alone); an object is the whole `shell.strip`
+        // document. A missing or hand-edited field falls back to the shipped answer instead of the last one,
+        // because the settings page always sends the full document and a partial answer means "nothing set".
         const enabled = next === true || (Boolean(next) && next.enabled === true);
-        if (enabled === stripPrefs.enabled) return;
+        const mode = next && typeof next === "object" && STRIP_MODES.includes(next.mode) ? next.mode : "opened";
+        const raw = next && typeof next === "object" ? Number(next.limit) : NaN;
+        const limit = Number.isFinite(raw)
+          ? Math.min(STRIP_LIMIT_MAX, Math.max(STRIP_LIMIT_MIN, Math.round(raw)))
+          : STRIP_LIMIT_DEFAULT;
+        if (enabled === stripPrefs.enabled && mode === stripPrefs.mode && limit === stripPrefs.limit) return;
         stripPrefs.enabled = enabled;
-        stripPrefs.view = { enabled };
+        stripPrefs.mode = mode;
+        stripPrefs.limit = limit;
+        stripPrefs.view = { enabled, mode, limit };
         for (const listener of stripPrefs.listeners) listener();
       },
     };
@@ -482,7 +500,7 @@
 
     /** Re-read the strip's switch for the strip itself: it mounts once per conversation, so the TTL keeps a
      * session switch from costing a round trip while still picking up a settings change.
-     * @returns {Promise<{ enabled: boolean }>} the switch as this page last read it */
+     * @returns {Promise<{ enabled: boolean, mode: string, limit: number }>} the strip's answers as last read */
     async function refreshStripPrefs() {
       if (Date.now() - stripPrefs.readAt < 5000) return stripPrefs.snapshot();
       try {

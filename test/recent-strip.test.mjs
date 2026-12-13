@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { loadClientBundle } from "./support/client-bundle.mjs";
 
-const EXPOSE = ["stripRows", "stripPrefs", "RecentStrip"];
+const EXPOSE = ["stripRows", "stripPrefs", "RecentStrip", "openedTabs", "closeOpenedTab", "stripStateOf", "stripTab"];
 
 const DOM = {
   querySelector: () => null,
@@ -98,6 +98,18 @@ test("only first-level, used, unarchived sessions become tabs, most recent first
   assert.equal(currentId, "new", "the session a main view holds is the current tab");
 });
 
+test("a conversation just created is a tab, blank as it still is", () => {
+  const { api } = load();
+  api.stripPrefs.set({ enabled: true, mode: "opened" });
+  const fresh = session("fresh", { blank: true, retainedBy: { mainView: 1 } });
+  const list = { ids: ["fresh"], byId: { fresh } };
+  const prefs = () => api.stripPrefs.snapshot();
+  assert.deepEqual(api.stripRows(list, {}, prefs()).rows.map((row) => row.id), ["fresh"], "the session on screen gets a tab");
+  assert.deepEqual(api.stripRows(list, {}, prefs()).rows.map((row) => row.id), ["fresh"], "and it survives the next render");
+  fresh.blank = false;
+  assert.deepEqual(api.stripRows(list, {}, prefs()).rows.map((row) => row.id), ["fresh"], "the first message keeps it there");
+});
+
 test("a long session list is capped, so the row stays one row", () => {
   const { api } = load();
   const ids = Array.from({ length: 30 }, (_, index) => "s" + index);
@@ -116,7 +128,7 @@ test("the strip draws nothing while its switch is off", () => {
 
 test("switched on, it draws one tab per session, separators between them, and the refresh nudge", () => {
   const { api } = load();
-  api.stripPrefs.set({ enabled: true });
+  api.stripPrefs.set({ enabled: true, mode: "recent" });
   const list = {
     ids: ["a", "b"],
     byId: {
@@ -129,21 +141,186 @@ test("switched on, it draws one tab per session, separators between them, and th
   assert.equal(tree.props.role, undefined, "nav + aria-label, not tablist: the refresh nudge is not a tab");
   assert.equal(tree.props["aria-label"], "stripLabel", "the row names itself for a screen reader");
   assert.equal(tree.children.length, 4, "two tabs, one separator, one refresh");
-  const tabs = tree.children.filter((child) => child.type === "button" && child.props.className.includes("se-recent-tab"));
+  // Each tab is an item so its close button (opened mode) can sit beside it without nesting buttons.
+  const items = tree.children.filter((child) => child.props?.className?.split?.(" ")[0] === "se-recent-item");
+  const tabs = items.map((item) => item.children[0]);
   assert.equal(tabs.length, 2);
   assert.match(tabs[0].props.className, /is-current/, "the session on screen is the marked tab");
   assert.doesNotMatch(tabs[1].props.className, /is-current/);
   // A session with no title still needs a label: the dictionary's own word, not a blank chip.
   assert.equal(tabs[1].children[1].children[0], "stripUntitled");
+  // Recent mode has nothing to close: every item is just its tab.
+  assert.deepEqual(items.map((item) => item.children.length), [1, 1]);
   tabs[0].props.onClick();
 });
 
 test("a tab opens its session through the host's workspace surface", () => {
   const { api, opened } = load();
-  api.stripPrefs.set(true);
+  assert.equal(api.stripPrefs.snapshot().mode, "opened", "a fresh document opens browser-like tabs");
+  api.stripPrefs.set({ enabled: true, mode: "recent" });
   const list = { ids: ["a"], byId: { a: session("a") } };
   const tree = api.RecentStrip({ t: (key) => key, useSessions: () => list, useWorkspaces: () => ({}) });
-  const tab = tree.children.find((child) => typeof child.props?.onClick === "function" && child.props.className.includes("se-recent-tab"));
-  tab.props.onClick();
+  const item = tree.children.find((child) => child.props?.className?.split?.(" ")[0] === "se-recent-item");
+  item.children[0].props.onClick();
   assert.deepEqual(opened, ["a"]);
+});
+
+test("a tab's dot reports a running turn and a pending approval, and nothing else", () => {
+  const { api } = load();
+  assert.equal(api.stripStateOf(session("a"), null), "", "no snapshot, no claim");
+  assert.equal(api.stripStateOf(session("a", { running: true }), null), "running", "the host's own running flag");
+  assert.equal(api.stripStateOf(session("a"), new Map([["a", { running: true }]])), "running");
+  assert.equal(
+    api.stripStateOf(session("a"), new Map([["a", { running: true, pendingInteraction: "approval" }]])),
+    "pending",
+    "waiting on a person outranks a running turn",
+  );
+  for (const kind of ["plan-review", "question"]) {
+    assert.equal(api.stripStateOf(session("a"), new Map([["a", { pendingInteraction: { kind } }]])), "pending");
+  }
+  assert.equal(
+    api.stripStateOf(session("a"), new Map([["a", { pendingInteraction: "mystery" }]])),
+    "",
+    "an unknown wait is not guessed into a badge",
+  );
+  assert.equal(
+    api.stripStateOf(session("a"), new Map([["a", { completionUnread: true }]])),
+    "done",
+    "a finished turn nobody opened stays lit",
+  );
+  assert.equal(
+    api.stripStateOf(session("a"), new Map([["a", { completionUnread: true, pendingInteraction: "question" }]])),
+    "pending",
+    "a pending question outranks a finished turn",
+  );
+  assert.equal(
+    api.stripStateOf(session("a"), new Map([["a", { running: true, completionUnread: true }]])),
+    "running",
+    "a running turn outranks the finished one behind it",
+  );
+});
+
+test("the state rides on the tab as a class, so the stylesheet can pulse it", () => {
+  const { api } = load();
+  const t = (key) => key;
+  const chip = (item) => item.children[0];
+  const idle = api.stripTab(t, session("a"), null, "", null);
+  assert.doesNotMatch(chip(idle).props.className, /is-running|is-pending|is-done/);
+  assert.match(chip(api.stripTab(t, session("a"), null, "running", null)).props.className, /is-running/);
+  assert.match(chip(api.stripTab(t, session("a"), null, "done", null)).props.className, /is-done/);
+  const pending = api.stripTab(t, session("a"), "a", "pending", null);
+  assert.match(chip(pending).props.className, /is-pending/);
+  assert.match(chip(pending).props.className, /is-current/);
+});
+
+test("opened mode appends each session on the right, in the order it was opened", () => {
+  const { api } = load();
+  api.stripPrefs.set({ enabled: true, mode: "opened" });
+  const a = session("a", { retainedBy: { mainView: 1 } });
+  const b = session("b");
+  const list = { ids: ["a", "b"], byId: { a, b } };
+  const prefs = () => api.stripPrefs.snapshot();
+
+  assert.deepEqual(api.stripRows(list, {}, prefs()).rows.map((row) => row.id), ["a"], "the open session starts the row");
+  a.retainedBy = { mainView: 0 };
+  b.retainedBy = { mainView: 1 };
+  assert.deepEqual(api.stripRows(list, {}, prefs()).rows.map((row) => row.id), ["a", "b"], "a switch joins on the right");
+  a.retainedBy = { mainView: 1 };
+  b.retainedBy = { mainView: 0 };
+  assert.deepEqual(api.stripRows(list, {}, prefs()).rows.map((row) => row.id), ["a", "b"], "switching back does not duplicate");
+  assert.equal(a.updatedAt, b.updatedAt, "order is the opening order, not the clock");
+});
+
+test("opened mode closes any tab, and closing the one on screen walks to its left neighbour", () => {
+  const { api, opened } = load();
+  api.stripPrefs.set({ enabled: true, mode: "opened" });
+  const a = session("a", { retainedBy: { mainView: 1 } });
+  const b = session("b");
+  const c = session("c");
+  const list = { ids: ["a", "b", "c"], byId: { a, b, c } };
+  const show = (id) => {
+    for (const s of [a, b, c]) s.retainedBy = { mainView: s.id === id ? 1 : 0 };
+    api.stripRows(list, {}, api.stripPrefs.snapshot());
+  };
+  show("a");
+  show("b");
+  show("c");
+  assert.deepEqual(api.openedTabs.ids, ["a", "b", "c"]);
+
+  const tree = api.RecentStrip({ t: (key) => key, useSessions: () => list, useWorkspaces: () => ({}) });
+  const items = tree.children.filter((child) => child.props?.className?.split?.(" ")[0] === "se-recent-item");
+  assert.deepEqual(items.map((item) => item.children.length), [2, 2, 2], "every tab carries its close button");
+  assert.ok(
+    items.every((item) => item.props.className.endsWith("has-close")),
+    "the × is drawn over the chip, so the chip keeps the whole column and its highlight runs edge to edge",
+  );
+
+  // c is the session on screen: closing it walks left to b.
+  items[2].children[1].props.onClick();
+  assert.deepEqual(api.openedTabs.ids, ["a", "b"], "the closed tab leaves the row");
+  assert.deepEqual(opened, ["b"], "the tab on the left takes the screen");
+  assert.ok(list.byId.b, "the session itself is still there");
+  const after = api.RecentStrip({ t: (key) => key, useSessions: () => list, useWorkspaces: () => ({}) });
+  assert.equal(after.children.filter((child) => child.props?.className?.split?.(" ")[0] === "se-recent-item").length, 2);
+});
+
+test("closing the leftmost tab on screen falls back to its right neighbour", () => {
+  const { api, opened } = load();
+  api.stripPrefs.set({ enabled: true, mode: "opened" });
+  const a = session("a", { retainedBy: { mainView: 1 } });
+  const b = session("b");
+  const list = { ids: ["a", "b"], byId: { a, b } };
+  api.stripRows(list, {}, api.stripPrefs.snapshot());
+  a.retainedBy = { mainView: 0 };
+  b.retainedBy = { mainView: 1 };
+  api.stripRows(list, {}, api.stripPrefs.snapshot());
+
+  assert.equal(api.closeOpenedTab("a", "a"), "b", "nothing on the left, so the right neighbour is next");
+  assert.deepEqual(api.openedTabs.ids, ["b"]);
+  assert.deepEqual(opened, ["b"]);
+});
+
+test("closing a tab behind the current one only shortens the row, and a lone tab keeps no close button", () => {
+  const { api, opened } = load();
+  api.stripPrefs.set({ enabled: true, mode: "opened" });
+  const a = session("a", { retainedBy: { mainView: 1 } });
+  const b = session("b");
+  const list = { ids: ["a", "b"], byId: { a, b } };
+  api.stripRows(list, {}, api.stripPrefs.snapshot());
+  a.retainedBy = { mainView: 0 };
+  b.retainedBy = { mainView: 1 };
+  api.stripRows(list, {}, api.stripPrefs.snapshot());
+
+  assert.equal(api.closeOpenedTab("a", "b"), null, "the session on screen stays put");
+  assert.deepEqual(opened, []);
+  assert.deepEqual(api.openedTabs.ids, ["b"]);
+
+  const lone = api.RecentStrip({ t: (key) => key, useSessions: () => list, useWorkspaces: () => ({}) });
+  const items = lone.children.filter((child) => child.props?.className?.split?.(" ")[0] === "se-recent-item");
+  assert.equal(items.length, 1);
+  assert.equal(items[0].children.length, 1, "nothing to fall back to, so no close button");
+  assert.ok(!items[0].props.className.includes("has-close"), "and no inset reserved for one");
+});
+
+test("opened mode stops at twenty tabs, dropping the earliest", () => {
+  const { api } = load();
+  api.stripPrefs.set({ enabled: true, mode: "opened" });
+  const ids = Array.from({ length: 25 }, (_, index) => "s" + index);
+  const byId = Object.fromEntries(ids.map((id) => [id, session(id)]));
+  for (const id of ids) {
+    for (const other of ids) byId[other].retainedBy = { mainView: other === id ? 1 : 0 };
+    api.stripRows({ ids, byId }, {}, api.stripPrefs.snapshot());
+  }
+  assert.equal(api.openedTabs.ids.length, 20);
+  assert.equal(api.openedTabs.ids[0], "s5", "the five earliest tabs fell off");
+  assert.equal(api.openedTabs.ids[19], "s24");
+});
+
+test("recent mode draws as many tabs as the limit says, clamped to the domain range", () => {
+  const { api } = load();
+  const ids = Array.from({ length: 10 }, (_, index) => "s" + index);
+  const list = { ids, byId: Object.fromEntries(ids.map((id, index) => [id, session(id, { updatedAt: index })])) };
+  assert.equal(api.stripRows(list, {}, { mode: "recent", limit: 3 }).rows.length, 3);
+  assert.equal(api.stripRows(list, {}, { mode: "recent", limit: 99 }).rows.length, 10, "a stored 99 cannot draw more than exist");
+  assert.equal(api.stripRows(list, {}, { mode: "recent", limit: 1 }).rows.length, 3, "below the floor the floor wins");
 });

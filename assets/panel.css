@@ -1084,12 +1084,14 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
   color: var(--sm-text);
 }
 .se-set-grp{border:1px solid var(--sm-border-soft);border-radius:8px;overflow:hidden;background:color-mix(in oklab, var(--sm-text) 2%, transparent)}
+/* A section band inside a group: which module the rows below belong to. Lighter than a row on purpose. */
+.se-set-sub{display:flex;align-items:center;gap:8px;padding:9px 14px 7px;font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--sm-text-2);background:color-mix(in oklab, var(--sm-text) 2.5%, transparent);border-bottom:1px solid var(--sm-border-soft)}
 .se-set-h{padding:10px 14px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--sm-border-soft);background:color-mix(in oklab, var(--sm-text) 3%, transparent)}
 .se-set-row{display:flex;align-items:center;gap:14px;padding:10px 14px;border-bottom:1px solid var(--sm-border-soft)}
 .se-set-row:last-child{border-bottom:0}
 .se-set-main{flex:1 1 auto;min-width:0}
 .se-set-lbl{font-size:12.5px}
-.se-set-hint{font-size:11.5px;color:var(--sm-text-3);margin-top:2px}
+.se-set-hint{font-size:11.5px;color:var(--sm-text-3);margin-top:2px;white-space:pre-line}
 .se-set-choices{display:flex;gap:6px;flex:0 0 auto}
 .se-set-chip{height:26px;padding:0 10px;border-radius:5px;border:1px solid var(--sm-border);background:transparent;color:var(--sm-text-2);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
 .se-set-chip:hover:not(:disabled){background:color-mix(in oklab, var(--sm-text) 8%, transparent);color:var(--sm-text)}
@@ -1190,8 +1192,8 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
 .se-set-range::-moz-range-progress{height:4px;border-radius:999px;corner-shape:round;background:var(--sm-accent)}
 .se-set-range::-moz-range-thumb{width:14px;height:14px;border-radius:50%;corner-shape:round;border:2px solid var(--sm-accent);background:var(--sm-surface)}
 .se-set-range:disabled{opacity:.45;cursor:default}
-.se-set-num{width:40px;height:22px;flex:0 0 auto;padding:0 4px;border-radius:5px;border:1px solid transparent;background:transparent;color:var(--sm-text-2);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;text-align:right;outline:none;-moz-appearance:textfield;appearance:textfield}
-.se-set-num:hover:not(:disabled){border-color:var(--sm-border-soft);background:color-mix(in oklab, var(--sm-text) 5%, transparent)}
+.se-set-num{width:44px;height:22px;flex:0 0 auto;padding:0 5px;border-radius:5px;border:1px solid var(--sm-border);background:transparent;color:var(--sm-text-2);font:inherit;font-size:12px;font-variant-numeric:tabular-nums;text-align:right;outline:none;-moz-appearance:textfield;appearance:textfield}
+.se-set-num:hover:not(:disabled){border-color:color-mix(in oklab, var(--sm-accent) 45%, var(--sm-border));background:color-mix(in oklab, var(--sm-text) 5%, transparent)}
 .se-set-num:focus{border-color:var(--sm-accent);background:color-mix(in oklab, var(--sm-text) 6%, transparent);color:var(--sm-text)}
 .se-set-num::-webkit-inner-spin-button,.se-set-num::-webkit-outer-spin-button{-webkit-appearance:none;appearance:none;margin:0}
 .se-set-num:disabled{opacity:.45;cursor:default}
@@ -1551,7 +1553,10 @@ body.se-sbtree-dragging,body.se-sbtree-dragging .se-sbtree-row{cursor:grabbing}
 .se-recent-header [data-conversation-header-leading]{grid-row:1 !important;grid-column:1/-1 !important;min-width:0;padding:0 4px 6px !important}
 .se-recent-strip{display:flex;align-items:center;gap:2px;overflow-x:auto;overflow-y:hidden;padding:2px 0 0;scrollbar-width:thin}
 .se-recent-strip::-webkit-scrollbar{height:6px}
-.se-recent-tab{flex:0 0 auto;max-width:190px;height:30px;display:flex;align-items:center;gap:6px;
+/* Every chip is the same width: a row of chips sized by their titles reads as ragged text, not as tabs. The
+   item owns the width (it also carries the close button in the opened mode), so the chip and its × always add
+   up to one column, and a long title ellipsises instead of widening its chip. */
+.se-recent-tab{flex:1 1 auto;min-width:0;max-width:none;height:30px;display:flex;align-items:center;gap:6px;
   padding:0 10px;border:1px solid transparent;border-radius:7px;background:transparent;
   font:inherit;font-size:12px;line-height:1;
   color:var(--dsw-alias-label-secondary,#a9aeb4);cursor:pointer;
@@ -1565,7 +1570,29 @@ body.se-sbtree-dragging,body.se-sbtree-dragging .se-sbtree-row{cursor:grabbing}
   box-shadow:inset 0 -2px 0 var(--dsw-alias-state-business-primary,#4d6bfe)}
 .se-recent-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-tertiary,#8a9099)}
 .se-recent-tab.is-current .se-recent-dot{background:var(--dsw-alias-state-business-primary,#4d6bfe)}
-.se-recent-title{overflow:hidden;text-overflow:ellipsis}
+/* A tab reports the session's state the way DSH's sidebar does: a slow pulse while a turn runs, a fast orange one
+   while the session waits on a person (approval, plan review or a question). Reduced motion keeps the colour and
+   drops the pulse, so the state still reads without movement. */
+.se-recent-tab.is-done .se-recent-dot{background:var(--dsw-alias-state-success-primary,#3fb950)}
+.se-recent-tab.is-running .se-recent-dot{background:var(--dsw-alias-state-business-primary,#4d6bfe);animation:se-recent-pulse-slow 2.4s ease-in-out infinite}
+.se-recent-tab.is-pending .se-recent-dot{background:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary,#e0a15a));animation:se-recent-pulse-fast .9s ease-in-out infinite}
+@keyframes se-recent-pulse-slow{0%,100%{opacity:1}50%{opacity:.28}}
+@keyframes se-recent-pulse-fast{0%,100%{opacity:1}45%{opacity:.12}}
+/* These two dots are the only place the strip reports a run or a wait, so they keep their pulse even when the
+   machine asks for reduced motion (Windows "Animation effects" off turns that query on): a 6px disc fading in
+   place is not travel across the screen, and without it the row shows one colour and no difference between
+   "working" and "done". The rest of the panel still honours the setting. */
+.se-recent-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* A tab and its close button share one item, so the separator logic still counts tabs. The × rides on top of
+   the chip rather than sitting beside it: taken out of the flow, it no longer narrows the chip, so the current
+   tab's fill and accent underline run edge to edge and the × lands in that highlight instead of eating into it.
+   The chip keeps a 26px trailing inset while the × is there, so a long title ellipsises before the glyph. */
+.se-recent-item{flex:0 0 148px;width:148px;display:flex;align-items:center;min-width:0;position:relative}
+.se-recent-item.has-close .se-recent-tab{padding-right:26px}
+.se-recent-close{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:20px;height:20px;display:flex;align-items:center;justify-content:center;
+  border:0;border-radius:5px;background:transparent;font:inherit;font-size:13px;line-height:1;cursor:pointer;
+  color:var(--dsw-alias-label-tertiary,#8a9099)}
+.se-recent-close:hover{background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.18));color:var(--dsw-alias-label-primary,#f5f6f7)}
 .se-recent-sep{flex:0 0 1px;align-self:center;height:16px;background:var(--dsw-alias-border-l1,rgba(127,127,127,.28))}
 .se-recent-refresh{flex:0 0 auto;height:26px;width:26px;display:flex;align-items:center;justify-content:center;
   border:0;background:transparent;border-radius:6px;font-size:14px;cursor:pointer;

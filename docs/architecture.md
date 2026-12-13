@@ -272,7 +272,7 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
 | `settings.section` | `session-navigator` | 510 | `SettingsSection` | 设置页分组（label 是 thunk，跟随语言）；组序 打开方式 → 显示 → 功能入口 → 列表 → 搜索索引 → 快捷键 → AI 字段 → 浮窗 → 独立窗口（GPU 与壁纸）→ Electron 组件 → 数据目录 → 关于 → 危险操作；功能入口组把标题栏三档样式与每个入口的开关画在一起 |
 | `settings.onboarding` | `session-navigator-opener` | 900 | 匿名 | 只为拿到 `openSection` 后立即 `complete()`，不留 UI |
 | `conversation.session.header.actions` | `session-navigator-header` | 60 | `SessionHeaderActions` | 会话标题栏五个按钮：样式跟随 `shell.header.style`（自动 / 仅图标 / 关闭），每个按钮还能单独关掉（`shell.header.hidden`） |
-| `conversation.header.leading` | `session-navigator-recent-strip` | 80 | `RecentStrip` | 会话标题栏上方那条最近会话标签条（`shell.strip.enabled`）：最近 12 个一级、非空、未归档的会话按 `updatedAt` 倒序，末尾一枚刷新按钮；宿主没有这个插槽时丢的是这条而不是整个插件（`inject` 而非 `register`） |
+| `conversation.header.leading` | `session-navigator-recent-strip` | 80 | `RecentStrip` | 会话标题栏上方那条会话标签条（`shell.strip.enabled` / `.mode` / `.limit`）：`recent` 画最近 `limit` 个（3–20，缺省 12）一级、非空、未归档的会话，按 `updatedAt` 倒序；`opened` 画本窗口打开过的会话，按打开先后从左到右，每枚都带关闭按钮（只剩一枚时不画，否则没处可退；这枚 × 绝对定位浮在标签自己那一格上、不占标签宽度，当前标签的高亮因此能铺满整格，标题为它右缩 26px）；关掉当前会话的标签退回左边最近的标签，左边没有则退右边；圆点跟着 DSH 的会话状态走——运行中慢闪（蓝），等待审批/计划/回答时橙色快闪，已经跑完但没打开的是绿色常亮；这两枚圆点的闪烁不跟随 prefers-reduced-motion（Windows 关掉「动画效果」会让那个查询成立），因为圆点是这一行里唯一报告运行/等待的地方，去掉就只剩颜色、分不出「在跑」和「跑完了」（列表只活在前端，重启清空）；末尾一枚刷新按钮；宿主没有这个插槽时丢的是这条而不是整个插件（`inject` 而非 `register`） |
 | `sidebar.workspaces.session.menu.item` | `session-navigator-rows` | 500 | `SessionMenuItems` | 会话行 "…" 菜单两条（同样能逐项关掉，`shell.menu.hidden`） |
 
 **effect**（随插件卸载自动清理）：

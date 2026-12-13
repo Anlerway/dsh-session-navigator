@@ -103,7 +103,9 @@ test("会话界面 is now 功能入口: three strip styles, one switch per entry
   const { tree } = await renderSettings({ mode: "panel", component: "absent" });
   const header = collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupHeader"));
   assert.ok(header, "the group is on the page");
-  assert.equal(collect(header, byClass("se-set-chip")).length, 5, "侧边栏 原生 / 树状, then 自动 / 仅显示图标 / 关闭");
+  const chips = collect(header, byClass("se-set-chip"));
+  assert.equal(chips.length, 7, "侧边栏 原生 / 树状, 标签条 最近 / 打开, then 自动 / 仅显示图标 / 关闭");
+  assert.deepEqual(chips.map(textOf).slice(2, 4), ["setStripRecent", "setStripOpened"], "the strip's two modes sit beside its switch");
   assert.equal(collect(header, byClass("se-set-switch")).length, 9, "five buttons, two menu rows, 树状侧边栏入口 and the recent-sessions strip");
   // The write paths are covered in test/feature-entries.test.mjs.
 });

@@ -95,6 +95,18 @@ export const BALL_STYLES = Object.freeze(["folder", "deepseek", "chatgpt", "clau
 export const MENU_ACTION_KEYS = Object.freeze(["reveal", "delete"]);
 
 /**
+ * What the strip above the conversation lists: `recent` the sessions last used, most recently used first;
+ * `opened` the sessions this window opened, left to right in the order they were opened, each with its own
+ * close button. `recent` is default — a document written before this key existed keeps the row it has drawn.
+ */
+export const STRIP_MODES = Object.freeze(["recent", "opened"]);
+
+/** How many tabs `recent` may draw: enough to switch without scrolling, few enough to stay one row. */
+export const STRIP_LIMIT_MIN = 3;
+export const STRIP_LIMIT_MAX = 20;
+export const STRIP_LIMIT_DEFAULT = 12;
+
+/**
  * How a row spells its timestamp: `date` is the absolute date (`10-18 06:55`), `relative` the distance
  * (`3 days ago`). Comparing two rows wants a date; "the one I was in earlier" wants the distance.
  */
@@ -139,10 +151,11 @@ export function defaultSettings() {
       guide: { seen: "" },
       // Session context menu — `hidden` is the opt-out list (see MENU_ACTION_KEYS).
       menu: { hidden: [] },
-      // Recent-session strip — a row of the most recently used sessions above the conversation, the way a
-      // browser lines up its tabs. Off out of the box: it is a second way to switch sessions, and a header
-      // that grows a row is not what every user wants first.
-      strip: { enabled: false },
+      // Recent-session strip — a row of sessions above the conversation, the way a browser lines up its tabs.
+      // Off out of the box: it is a second way to switch sessions, and a header that grows a row is not what
+      // every user wants first. `mode` picks what the row lists (see STRIP_MODES) and `limit` how many of the
+      // most recent sessions `recent` draws.
+      strip: { enabled: false, mode: "opened", limit: STRIP_LIMIT_DEFAULT },
       modal: {
         sizing: "fixed",
         size: "md",
@@ -402,6 +415,12 @@ export function normalizeSettings(raw) {
   // Only a real boolean turns the strip on; a hand-edited string leaves it off rather than drawing a row the
   // user never asked for.
   if (typeof strip.enabled === "boolean") out.shell.strip.enabled = strip.enabled;
+  // The mode is a closed set, and the limit is clamped rather than trusted: a stored 200 would still draw a
+  // row, but a row nobody can read. A hand-edited mode falls back to the shape this document already had.
+  if (STRIP_MODES.includes(strip.mode)) out.shell.strip.mode = strip.mode;
+  if (Number.isFinite(strip.limit)) {
+    out.shell.strip.limit = Math.min(STRIP_LIMIT_MAX, Math.max(STRIP_LIMIT_MIN, Math.round(strip.limit)));
+  }
 
   const modal = shell.modal && typeof shell.modal === "object" ? shell.modal : {};
   if (MODAL_SIZING.includes(modal.sizing)) out.shell.modal.sizing = modal.sizing;

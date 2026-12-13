@@ -26,6 +26,10 @@ import {
   SIDEBAR_LAYOUTS,
   SIDEBAR_MODES,
   SIZE_FORMATS,
+  STRIP_LIMIT_DEFAULT,
+  STRIP_LIMIT_MAX,
+  STRIP_LIMIT_MIN,
+  STRIP_MODES,
   SUBAGENT_MODES,
   defaultSettings,
   mergeSettings,
@@ -148,6 +152,35 @@ test("a header-style patch merges without disturbing its siblings", () => {  con
   // A later patch that only touches the open mode keeps the saved button style.
   const again = mergeSettings(merged, { shell: { open: { mode: "detached" } } });
   assert.equal(again.shell.header.style, "icon");
+});
+
+test("标签条模式 is a closed vocabulary, and 数量 a clamped number", () => {
+  assert.equal(defaultSettings().shell.strip.enabled, false);
+  assert.equal(defaultSettings().shell.strip.mode, "opened", "a fresh document opens browser-like tabs");
+  assert.equal(defaultSettings().shell.strip.limit, STRIP_LIMIT_DEFAULT);
+  assert.deepEqual([...STRIP_MODES], ["recent", "opened"]);
+  for (const mode of STRIP_MODES) {
+    assert.equal(normalizeSettings({ shell: { strip: { mode } } }).shell.strip.mode, mode);
+  }
+  // An unknown word keeps the shape the document already had rather than inventing a third mode.
+  for (const bad of ["tabs", "open", "", true, 1]) {
+    assert.equal(normalizeSettings({ shell: { strip: { mode: bad } } }).shell.strip.mode, "opened");
+  }
+  assert.equal(normalizeSettings({ shell: { strip: { limit: 3 } } }).shell.strip.limit, 3);
+  assert.equal(normalizeSettings({ shell: { strip: { limit: 99 } } }).shell.strip.limit, STRIP_LIMIT_MAX);
+  assert.equal(normalizeSettings({ shell: { strip: { limit: 0 } } }).shell.strip.limit, STRIP_LIMIT_MIN);
+  assert.equal(normalizeSettings({ shell: { strip: { limit: 7.6 } } }).shell.strip.limit, 8, "a stored fraction is rounded");
+  // A hand-edited string is not a number: the default stands rather than NaN reaching the strip.
+  assert.equal(normalizeSettings({ shell: { strip: { limit: "8" } } }).shell.strip.limit, STRIP_LIMIT_DEFAULT);
+});
+
+test("a strip patch merges without disturbing the switch or the limit", () => {
+  const base = defaultSettings();
+  base.shell.strip = { enabled: true, mode: "recent", limit: 8 };
+  const merged = mergeSettings(base, { shell: { strip: { mode: "opened" } } });
+  assert.equal(merged.shell.strip.mode, "opened");
+  assert.equal(merged.shell.strip.enabled, true, "the switch survives a mode-only patch");
+  assert.equal(merged.shell.strip.limit, 8, "and so does the limit");
 });
 
 test("入口位置 is a closed vocabulary of four, defaulting to the sidebar footer", () => {

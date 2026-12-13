@@ -234,7 +234,9 @@ DSH 自己的归属。两者都由 host 算好，客户端不重放规则。
 | `shell.entry.mode` | `sidebar` | `sidebar` / `ball` / `both` / `off`（全部关闭：一个入口都不画，靠 `panel.open` 快捷键或 DSH 设置页进来） |
 | `shell.header.hidden` | `[]` | 会话标题栏里关掉的按钮，取值是 `HEADER_ACTION_KEYS`（archive / favorite / todo / reveal / delete），按目录顺序存 |
 | `shell.menu.hidden` | `[]` | 插件加进 DSH 会话菜单的两行里关掉的那几行（`MENU_ACTION_KEYS`：reveal / delete） |
-| `shell.strip.enabled` | `false` | 会话标题栏上方那条最近会话标签条的开关；只有真正的布尔值才画，手改的字符串当关 |
+| `shell.strip.enabled` | `false` | 会话标题栏上方那条会话标签条的开关；只有真正的布尔值才画，手改的字符串当关 |
+| `shell.strip.mode` | `opened` | 标签页列什么：`recent` 最近用过的会话（按 `updatedAt` 倒序），`opened` 本窗口打开过的会话（按打开先后从左到右，除最后一枚外各带关闭按钮；关掉当前标签会退到左边最近的标签，左边没有才退右边；列表只活在前端，重启即空） |
+| `shell.strip.limit` | `12` | `recent` 模式最多画几个标签，取值 3–20；设置页里是一个数字输入框，按下回车或离开焦点才写，越界按最近的边界算，空着或填的不是数字就保持原值。存进去的值无论如何都夹在 3–20，非数字回缺省 |
 
 - 两张名单都是**排除表**：没写就画。以后版本新增一个入口，旧文档里不会出生即隐形。
 - `shell.header.style` 仍是 `auto` / `icon` / `off` 三选一，和名单互不影响：`off` 只是整排不画，
