@@ -139,6 +139,10 @@ export function defaultSettings() {
       guide: { seen: "" },
       // Session context menu — `hidden` is the opt-out list (see MENU_ACTION_KEYS).
       menu: { hidden: [] },
+      // Recent-session strip — a row of the most recently used sessions above the conversation, the way a
+      // browser lines up its tabs. Off out of the box: it is a second way to switch sessions, and a header
+      // that grows a row is not what every user wants first.
+      strip: { enabled: false },
       modal: {
         sizing: "fixed",
         size: "md",
@@ -257,6 +261,13 @@ export function mergeSettings(current, patch) {
     // Session context menu — a row list replaced whole: the client always sends the full opt-out list.
     if (incoming.shell.menu && typeof incoming.shell.menu === "object") {
       shell.menu = { hidden: incoming.shell.menu.hidden ?? [] };
+    }
+    // Recent-session strip — merged like the other switches, so the settings page may send the switch alone.
+    if (incoming.shell.strip && typeof incoming.shell.strip === "object") {
+      shell.strip = {
+        ...(shell.strip && typeof shell.strip === "object" ? shell.strip : {}),
+        ...incoming.shell.strip,
+      };
     }
     if (incoming.shell.modal && typeof incoming.shell.modal === "object") {
       shell.modal = {
@@ -386,6 +397,11 @@ export function normalizeSettings(raw) {
 
   const menu = shell.menu && typeof shell.menu === "object" ? shell.menu : {};
   out.shell.menu.hidden = onlyKnownKeys(menu.hidden, MENU_ACTION_KEYS);
+
+  const strip = shell.strip && typeof shell.strip === "object" ? shell.strip : {};
+  // Only a real boolean turns the strip on; a hand-edited string leaves it off rather than drawing a row the
+  // user never asked for.
+  if (typeof strip.enabled === "boolean") out.shell.strip.enabled = strip.enabled;
 
   const modal = shell.modal && typeof shell.modal === "object" ? shell.modal : {};
   if (MODAL_SIZING.includes(modal.sizing)) out.shell.modal.sizing = modal.sizing;

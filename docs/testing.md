@@ -14,7 +14,7 @@ npm run test:render      # node test/render-smoke.mjs
 测试全部用 `node:test` + `node:assert`，没有第三方测试框架、没有 DOM 实现依赖——
 `render-smoke` 自带一个极小的假 document。
 
-## 1. 九十九个测试文件，各自钉住什么
+## 1. 一百个测试文件，各自钉住什么
 
 | 文件 | 行数 | 钉住的东西 |
 |---|---|---|
@@ -63,6 +63,7 @@ npm run test:render      # node test/render-smoke.mjs
 | `test/detached-wallpaper.test.mjs` | 484 | 独立窗口借来的壁纸：media token 只有问过 inventory 才存在（宿主内存里那张表，重启就失效）、image / video / Scene 三种画法（Scene 退成宿主已经渲染好的那帧；video 由 canvas 重画，画布位图按窗口像素封顶（DPR 上限 2），有 `requestVideoFrameCallback` 时只在解码器出新帧才重绘，没有就退回 30 fps 的 rAF/定时器预算；窗口隐藏或视频暂停时停泵、默认 look 不挂 filter 层）、换壁纸只能靠轮询，且读的是整个 `/wallpaper-engine/settings`（id 在 `core`、亮度在 `appearance`，一次请求要两样）、DSH 没有壁纸插件时一层都不留、`?wallpaper=0` 连请求都不发；本插件的设置各管一段（关掉连问都不问、自定义图优先、三个百分比分别落在图片 / 面板 / 黑蒙版上：模糊度只算自己那层且不与插件的模糊相加，磨砂度写进面板的 `--panel-alpha`、0 时连底栏的 tint 一起消失，壁纸暗度写进 `--se-wallpaper-dim` 由 `::after` 那层读） |
 | `test/client-launch.test.mjs` | 1000 | 两个入口对着 stub 宿主跑；独立窗口只画侧栏按钮、不画悬浮球；入口位置的三种形态（左下角 / 悬浮球 / 全部，球浮在浮窗之上并且也能把浮窗关掉）；球有自己的 2147483000 穿透层、球身 inline pointer-events:auto；球面五种头像（folder / deepseek / chatgpt / claude / grok）按设置切换、非法值回落 folder；球可拖动：4px 内算点击、拖完的落点写进 localStorage、下一次挂载从落点长出来，且贴边时被 clamp 回来；`ballStep` 按 dsh-pet 0.3.8 的参数钉物理：1400 px/s² 重力、0.78 弹性、只有地面摩擦、落地后静止不抖；抛掷速度按最近 150ms 的手势采样、软上限钳到 3600 px/s（末尾 1px 修正不会吃掉抛掷，松手前停顿也不算抛）；只有超过 500 px/s 的抛掷才启动物理，轻轻放下时球停在原处、不启动帧循环；物理开关关闭时也松手即停；系统要求减少动态效果时抛掷仍然飞，只省略挤压动画；两条"线上才炸"的路径 |
 | `test/dock-host.test.mjs` | 96 | 右侧栏这一个落点：宿主有 `sidebarRightTabs` 时注册一个 tab 类型（id 即插槽 key、`keepMounted`、标题是 thunk、正文经 `sidebar.right.pane.tab` 交出）；`openDockSurface()` 调到 `openTab`，`panelStore` 随之说"开着"；宿主没有服务、或 `openTab` 拒绝，都退回浮窗并把原因写进 hint；卸载时注销一次；`mountPanel` 要容器、返回的 `unmount` 幂等、`unmountPanel` 等价 |
+| `test/recent-strip.test.mjs` | 149 | 最近会话标签条（issue #4）：注册在 `conversation.header.leading`，宿主没有这个插槽时丢的是标签条而不是插件；入选规则只留一级、非空、未归档的会话并按 `updatedAt` 倒序、上限 12，`retainedBy.mainView` 决定当前标签；开关关闭时整行不画；开时每个会话一个标签、标签间有分隔线、末尾是刷新按钮，无标题的会话用词典里的占位词；点标签走 `uiWorkspace.openSession` |
 | `test/component-dialog.test.mjs` | 198 | 缺 Electron 组件时点开的是安装器而不是一句话：弹窗的 kind 是 panel、正文就是设置页那个 ComponentPanel（下载 chip、借用扫描都在），打开独立窗口先 settle 再收面板 |
 | `test/row-rename.test.mjs` | 185 | 列表行必须打开自己的重命名编辑器，别行的编辑器不算 |
 | `test/row-rail.test.mjs` | 169 | 子会话引导线的几何：必须落在上面那个折叠箭头的中心（深度 0 与非 0 是两条式子） |

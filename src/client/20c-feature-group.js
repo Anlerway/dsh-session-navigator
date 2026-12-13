@@ -28,7 +28,7 @@
       );
     }
 
-    function FeatureGroup({ t, header, menu, sidebar, saving, save }) {
+    function FeatureGroup({ t, header, menu, sidebar, strip, saving, save }) {
       const style = header?.style === "icon" ? "icon" : header?.style === "off" ? "off" : "auto";
       const headerHidden = Array.isArray(header?.hidden) ? header.hidden : [];
       const menuHidden = Array.isArray(menu?.hidden) ? menu.hidden : [];
@@ -63,6 +63,18 @@
             disabled: saving === true,
             title: t("setSidebarEntry"),
             onToggle: (next) => save({ shell: { sidebar: { mode: sidebarMode, entry: next } } }),
+          }),
+        ),
+        // The recent-session strip: one more row in DSH's own conversation header, off until asked for. It sits
+        // with the other chrome entries because that is what it is — a control added to DSH, not a panel option.
+        h(
+          SetRow,
+          { label: t("setStrip"), hint: t("setStripHint") },
+          h(SetSwitch, {
+            on: strip?.enabled === true,
+            disabled: saving === true,
+            title: t("setStrip"),
+            onToggle: (enabled) => save({ shell: { strip: { enabled } } }),
           }),
         ),
         // Three shapes for the same five buttons: auto keeps the shipped

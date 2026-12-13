@@ -29,10 +29,12 @@ test("功能入口 offers 自动 / 仅显示图标 / 关闭 and a checkbox per e
   assert.match(chips[2].props.className, /\bon\b/, "自动 is the default");
   // The tree-rail entry leads the switches — it sits with the chips it modifies, not with the buttons; then one switch per header button and per menu row.
   const switches = collect(header, byClass("se-set-switch"));
-  assert.equal(switches.length, 8, "five buttons, two menu rows, plus 树状侧边栏入口");
+  assert.equal(switches.length, 9, "five buttons, two menu rows, 树状侧边栏入口 and the recent-sessions strip");
   assert.match(textOf(header), /setSidebarEntry/, "the entry row is in this group");
-  assert.ok(switches.every((item) => /\bon\b/.test(item.props.className)), "everything ships drawn");
+  assert.ok(switches.filter((_, index) => index !== 1).every((item) => /\bon\b/.test(item.props.className)), "everything DSH already had ships drawn");
   assert.match(switches[0].props.className, /\bon\b/, "the entry ships on");
+  // The strip is the one addition that ships off: a header that grows a row is not what every user wants first.
+  assert.doesNotMatch(switches[1].props.className, /\bon\b/, "the strip ships off");
 
   chips[3].props.onClick();
   await settle();
@@ -51,11 +53,24 @@ test("功能入口 offers 自动 / 仅显示图标 / 关闭 and a checkbox per e
   const writes = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.deepEqual(writes[writes.length - 1].body, { shell: { header: { style: "off", hidden: [] } } });
 });
+test("最近会话标签条的开关自带一个键，写的是它自己", async () => {
+  const { tree, calls } = await renderSettings({ mode: "panel", component: "absent" });
+  const header = headerGroup(tree);
+  assert.match(textOf(header), /setStrip/, "the row names the strip");
+  const switches = collect(header, byClass("se-set-switch"));
+  // [1] sits right under the tree-rail entry: the strip is one more row of DSH's own chrome.
+  assert.doesNotMatch(switches[1].props.className, /\bon\b/, "the strip ships off");
+  switches[1].props.onClick();
+  await settle();
+  const write = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
+  assert.ok(write, "the click writes immediately");
+  assert.deepEqual(write.body, { shell: { strip: { enabled: true } } });
+});
 test("一个复选框关掉一个入口，写的是整张名单", async () => {
   const { tree, calls, driver, api, t } = await renderSettings({ mode: "panel", component: "absent" });
   const switches = collect(headerGroup(tree), byClass("se-set-switch"));
-  // [0] is the tree-rail entry; the archive button is the first header button after it.
-  switches[1].props.onClick();
+  // [0] is the tree-rail entry, [1] the strip switch; the archive button is the first header button after them.
+  switches[2].props.onClick();
   await settle();
   const write = calls.find((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.ok(write);
@@ -64,10 +79,10 @@ test("一个复选框关掉一个入口，写的是整张名单", async () => {
 
   const after = await driver.settle(() => page(driver, api, t));
   const afterSwitches = collect(headerGroup(after), byClass("se-set-switch"));
-  assert.doesNotMatch(afterSwitches[1].props.className, /\bon\b/, "归档 is off now");
+  assert.doesNotMatch(afterSwitches[2].props.className, /\bon\b/, "归档 is off now");
 
   // The menu list is its own key: turning the display switch off writes only that group.
-  afterSwitches[6].props.onClick();
+  afterSwitches[7].props.onClick();
   await settle();
   const writes = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings"));
   assert.deepEqual(writes[writes.length - 1].body, { shell: { menu: { hidden: ["reveal"] } } });
