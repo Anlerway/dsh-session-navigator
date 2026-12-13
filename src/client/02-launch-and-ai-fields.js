@@ -148,6 +148,33 @@
       },
     };
 
+    // The recent-session strip: a row of the last sessions used, drawn in DSH's own conversation header — outside
+    // the panel and remounted per conversation. The switch therefore lives in a store, and one read of /settings
+    // feeds it, so a change made in the settings window reaches a strip that is already on screen.
+    const STRIP_SIZE = 12;
+
+    const stripPrefs = {
+      enabled: false,
+      readAt: 0,
+      // One snapshot object, replaced only when the answer changes: useSyncExternalStore compares by identity.
+      view: { enabled: false },
+      listeners: new Set(),
+      subscribe(listener) {
+        stripPrefs.listeners.add(listener);
+        return () => stripPrefs.listeners.delete(listener);
+      },
+      snapshot() {
+        return stripPrefs.view;
+      },
+      set(next) {
+        const enabled = next === true || (Boolean(next) && next.enabled === true);
+        if (enabled === stripPrefs.enabled) return;
+        stripPrefs.enabled = enabled;
+        stripPrefs.view = { enabled };
+        for (const listener of stripPrefs.listeners) listener();
+      },
+    };
+
     // The key bindings override map, shared with the surface that opens the panel. The panel recomputes its
     // keymap from /bootstrap, but "open panel" must work while the panel is shut and the footer never sees a
     // bootstrap payload: the footer reads this from /settings, the settings page writes it back on save.
@@ -396,6 +423,7 @@
         openMode.mode = normalizeOpenMode(mode);
         // The same document carries the header strip's style, so the strip learns it without a second trip.
         headerStyle.set(payload?.settings?.shell?.header?.style);
+        stripPrefs.set(payload?.settings?.shell?.strip);
         headerStyle.readAt = Date.now();
         // The entry position only once the host knows the key: an older build answers without it, and that absence
         // must not wipe a choice this session already made.
@@ -442,6 +470,7 @@
         // keeps them in step and none of them polls on its own.
         headerStyle.set(payload?.settings?.shell?.header);
         menuPrefs.set(payload?.settings?.shell?.menu);
+        stripPrefs.set(payload?.settings?.shell?.strip);
         keyBindings.set(payload?.settings?.keys?.bindings);
         headerStyle.readAt = Date.now();
         menuPrefs.readAt = Date.now();
@@ -449,6 +478,21 @@
         /* keep the last known choice: a failed read is not a reset */
       }
       return headerStyle.snapshot();
+    }
+
+    /** Re-read the strip's switch for the strip itself: it mounts once per conversation, so the TTL keeps a
+     * session switch from costing a round trip while still picking up a settings change.
+     * @returns {Promise<{ enabled: boolean }>} the switch as this page last read it */
+    async function refreshStripPrefs() {
+      if (Date.now() - stripPrefs.readAt < 5000) return stripPrefs.snapshot();
+      try {
+        const payload = await apiGet("/settings");
+        stripPrefs.set(payload?.settings?.shell?.strip);
+        stripPrefs.readAt = Date.now();
+      } catch {
+        // A failed read is not a reset: the last choice stands, and an older host answers without the key.
+      }
+      return stripPrefs.snapshot();
     }
 
     // A hint the launch left for the panel it is about to mount: the launch can fail outside the panel, so

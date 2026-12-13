@@ -43,6 +43,9 @@
       installDockHost(ctx);
       // The sidebar swap registration comes and goes with the setting; its own store keeps it in step.
       installSidebarSwap(ctx);
+      // The recent-session strip lives in the conversation header and reads its switch from a store, so it is
+      // registered once and draws nothing while the switch is off.
+      installRecentStrip(ctx);
 
       /** Only the panel sees DSH's computed palette; the window is a `file://` page that cannot, so this publishes it on mount and on every theme flip (a `class`/attribute change on the document element is how DSH theme plugins signal light/dark). */
       reportTheme();

@@ -779,7 +779,7 @@
         // Feature entries: every place this plugin adds a control to DSH's own chrome — the strip
         // above the conversation and the rows in DSH's session menu. The launcher position stays with
         // the open mode, since it decides where a launch starts, not what the chrome shows.
-        h(FeatureGroup, { t, header: shell.header, menu: shell.menu, sidebar: shell.sidebar, saving, save }),
+        h(FeatureGroup, { t, header: shell.header, menu: shell.menu, sidebar: shell.sidebar, strip: shell.strip, saving, save }),
 
         // List: the two switches the More menu also toggles. Here is the full explanation; the menu
         // is a shortcut to the same document.
