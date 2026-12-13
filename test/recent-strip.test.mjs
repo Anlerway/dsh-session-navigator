@@ -125,8 +125,8 @@ test("switched on, it draws one tab per session, separators between them, and th
     },
   };
   const tree = api.RecentStrip({ t: (key) => key, useSessions: () => list, useWorkspaces: () => ({ archivedSessionIds: [] }) });
-  assert.equal(tree.type, "div");
-  assert.equal(tree.props.role, "tablist");
+  assert.equal(tree.type, "nav");
+  assert.equal(tree.props.role, undefined, "nav + aria-label, not tablist: the refresh nudge is not a tab");
   assert.equal(tree.props["aria-label"], "stripLabel", "the row names itself for a screen reader");
   assert.equal(tree.children.length, 4, "two tabs, one separator, one refresh");
   const tabs = tree.children.filter((child) => child.type === "button" && child.props.className.includes("se-recent-tab"));

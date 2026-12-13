@@ -272,6 +272,7 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
 | `settings.section` | `session-navigator` | 510 | `SettingsSection` | 设置页分组（label 是 thunk，跟随语言）；组序 打开方式 → 显示 → 功能入口 → 列表 → 搜索索引 → 快捷键 → AI 字段 → 浮窗 → 独立窗口（GPU 与壁纸）→ Electron 组件 → 数据目录 → 关于 → 危险操作；功能入口组把标题栏三档样式与每个入口的开关画在一起 |
 | `settings.onboarding` | `session-navigator-opener` | 900 | 匿名 | 只为拿到 `openSection` 后立即 `complete()`，不留 UI |
 | `conversation.session.header.actions` | `session-navigator-header` | 60 | `SessionHeaderActions` | 会话标题栏五个按钮：样式跟随 `shell.header.style`（自动 / 仅图标 / 关闭），每个按钮还能单独关掉（`shell.header.hidden`） |
+| `conversation.header.leading` | `session-navigator-recent-strip` | 80 | `RecentStrip` | 会话标题栏上方那条最近会话标签条（`shell.strip.enabled`）：最近 12 个一级、非空、未归档的会话按 `updatedAt` 倒序，末尾一枚刷新按钮；宿主没有这个插槽时丢的是这条而不是整个插件（`inject` 而非 `register`） |
 | `sidebar.workspaces.session.menu.item` | `session-navigator-rows` | 500 | `SessionMenuItems` | 会话行 "…" 菜单两条（同样能逐项关掉，`shell.menu.hidden`） |
 
 **effect**（随插件卸载自动清理）：

@@ -71,8 +71,8 @@
       );
     }
 
-    /** The strip itself: a tablist over the host's live session list. Nothing is stored here — closing a session,
-     * renaming one or archiving one arrives through the hooks and the row redraws. @param {any} props slot props */
+    /** The strip itself: a row of tabs over the host's live session list. Nothing is stored here — closing a
+     * session, renaming one or archiving one arrives through the hooks and the row redraws. @param {any} props slot props */
     function RecentStrip(props) {
       const t = slotT(props);
       const prefs = useSyncExternalStore(stripPrefs.subscribe, stripPrefs.snapshot, stripPrefs.snapshot);
@@ -113,7 +113,10 @@
           h("span", { "aria-hidden": "true" }, "↻"),
         ),
       );
-      return h("div", { ref: stripRef, className: "se-recent-strip", role: "tablist", "aria-label": t("stripLabel") }, ...children);
+      // `nav`, not `tablist`: the children are ordinary buttons and the refresh nudge is not a tab, so a
+      // tablist role would promise arrow-key movement and a selected tab that do not exist. The button's
+      // `aria-current` still names the session on screen.
+      return h("nav", { ref: stripRef, className: "se-recent-strip", "aria-label": t("stripLabel") }, ...children);
     }
 
     /** Register the strip on DSH's conversation header. `inject` rather than `register`: a DSH build without the
