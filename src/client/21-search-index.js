@@ -545,6 +545,12 @@
               keyBindings.set(result.settings?.keys?.bindings);
               headerStyle.readAt = Date.now();
               menuPrefs.readAt = Date.now();
+              // The recent-session strip is drawn in the host's conversation header and mounts once per
+              // conversation, so the same push is what makes its switch answer while the strip is on
+              // screen: without it, turning the strip off left the row drawn until the conversation
+              // was replaced.
+              stripPrefs.set(result.settings?.shell?.strip);
+              stripPrefs.readAt = Date.now();
               // Launcher position belongs to the footer, also outside this page, so the ball appears
               // or disappears the moment the pick lands.
               entryMode.set(result.settings?.shell?.entry?.mode);
