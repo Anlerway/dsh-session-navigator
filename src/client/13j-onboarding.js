@@ -1,15 +1,18 @@
     // ── first-run tour ─────────────────────────────────────────────────────
-    // A new install — and any install upgrading from a build without a tour — is asked the three questions that decide where the plugin lives (default open mode, entry, whether it takes the left sidebar over), then shown the one thing the settings page cannot show (where the switch hides in DSH's own workspace header) and offered the dim correction that only matters over a wallpaper.
+    // A new install — and any install upgrading from a build without a tour — is asked the questions that decide where the plugin lives (default open mode, entry, whether it takes the left sidebar over, whether the sessions strip is on), shown the one thing the settings page cannot show (where the switch hides in DSH's own workspace header), offered the dim correction that only matters over a wallpaper, and closed on a page that repeats the four answers back.
     // The tour asks and gets out of the way: every answer is written the moment it is clicked, so skipping never loses a choice already made, and finishing only records that this version has been seen.
 
-    /** The version this tour belongs to, recorded as `shell.guide.seen` (src/domain/settings.js): a document written before the key existed reads as "", so a fresh install and a 1.2.x upgrade both see the tour once, and a later build raising this number asks again — the only way a new first-run question can arrive without a second settings page. */
-    const GUIDE_VERSION = "1.3.0";
+    /** The tour this build shows, named by the release it ships in and recorded as `shell.guide.seen` (src/domain/settings.js): a document written before the key existed reads as "", so a fresh install and a 1.2.x upgrade both see the tour once, and a later build renaming this asks again — the only way a new first-run question can arrive without a second settings page. It names a tour, not an install: 1.3.1 is the first build whose tour asks about the strip and closes on a summary. */
+    const GUIDE_VERSION = "1.3.1";
 
     /** The scrim's ceiling, repeated from MAX_DIM in src/domain/settings.js because the client bundle cannot import the domain module; the host clamps it anyway. */
     const GUIDE_DIM = 0.8;
 
-    /** The steps, in the order they are walked. */
-    const GUIDE_STEPS = Object.freeze(["welcome", "open", "entry", "sidebar", "switch", "dim"]);
+    /** The steps, in the order they are walked. The questions about where the plugin lives come first, the
+     * correction that only matters over a wallpaper next (`dim`), and everything a later build adds lands just
+     * above `done`: a returning user handed only the new step walks it and falls straight onto the closing page
+     * instead of back through four answers they gave a version ago. */
+    const GUIDE_STEPS = Object.freeze(["welcome", "open", "entry", "sidebar", "switch", "dim", "strip", "done"]);
 
         /**
      * Is `seen` older than `current`? A dotted-numeric compare: anything that is not a number counts as 0 and missing parts are 0, so "1.3" < "1.3.1" and a hand-edited "abc" < every real version.
@@ -38,14 +41,31 @@
     }
 
         /**
-     * Offer the tour, or leave the user alone: `offer` when nothing is recorded or the recorded version is older than this build's (both mean the install has never been walked through), `idle` when this version or a newer one was already finished.
+     * Offer the tour, or leave the user alone: `idle` only when the recorded name is this build's own, `offer` otherwise. The recorded value names the tour that was finished, so anything else — nothing recorded, an older tour, or a name this build does not know (a build from another branch, a rollback) — means *this* tour has not been walked. Comparing order alone would silence the tour for a document written by a build numbered ahead of this one.
      * @param {string} seen
      * @returns {"offer" | "idle"}
      */
     function guideDecision(seen) {
+      return String(seen ?? "").trim() === GUIDE_VERSION ? "idle" : "offer";
+    }
+
+    /** The version whose tour asked everything except the strip: a user recorded at or past it has answered
+     * these questions once and is shown the new step alone, not the whole tour again. */
+    const GUIDE_START_SEEN = "1.3.0";
+
+    /**
+     * Where a returning user's tour opens: a document that finished an older tour lands on the first step this
+     * build added, and everything else — a fresh install, a document older than the strip question — starts at
+     * the welcome card. A document recorded at this build's own name is never offered, so its start never shows.
+     * @param {string} seen the recorded `shell.guide.seen`
+     * @returns {number} the index into `GUIDE_STEPS`
+     */
+    function guideStartStep(seen) {
       const recorded = String(seen ?? "").trim();
-      if (!recorded) return "offer";
-      return guideVersionLess(recorded, GUIDE_VERSION) ? "offer" : "idle";
+      if (!recorded || guideVersionLess(recorded, GUIDE_START_SEEN)) return 0;
+      if (recorded === GUIDE_VERSION) return 0;
+      const index = GUIDE_STEPS.indexOf("strip");
+      return index < 0 ? 0 : index;
     }
 
     /** The tour layer: on screen, already asked this page load, and whether the notes' hand-off has settled.
@@ -96,6 +116,51 @@
       );
     }
 
+    /** The strip above the conversation, drawn as the row it really is: three tabs side by side inside one band,
+     * the current one filled and underlined, one plain, one finished with the green dot, each carrying the × the
+     * opened mode puts on it — and the conversation's own title bar right underneath, because the question is
+     * *where* this row lands, not what a tab is. The two things a picture cannot say (what the dot reports, how
+     * the two modes differ) are numbered beside it. */
+    function GuideStripArt() {
+      const dot = (number) => h("span", { className: "se-guide-art-dot" }, number);
+      const tab = (key, extra, width) =>
+        h(
+          "span",
+          { key, className: "se-guide-tab" + (extra ? " " + extra : "") },
+          h("span", { className: "se-guide-tab-dot" }),
+          guideLine(width),
+          h("span", { className: "se-guide-tab-x" }, "×"),
+        );
+      return h(
+        "div",
+        { className: "se-guide-art" },
+        h(
+          "div",
+          { className: "se-guide-strip" },
+          h(
+            "div",
+            { className: "se-guide-tabs" },
+            tab("current", "is-current is-run", "54%"),
+            tab("idle", "", "42%"),
+            tab("done", "is-done", "48%"),
+          ),
+          h(
+            "div",
+            { className: "se-guide-strip-head" },
+            guideLine("38%"),
+            h("span", { className: "se-guide-gap" }),
+            h("span", { className: "se-guide-art-btn" }, h(Icon, { name: "list", size: 11 })),
+          ),
+        ),
+        h(
+          "div",
+          { className: "se-guide-art-legend" },
+          h("span", { className: "se-guide-art-item" }, dot(1), h("span", null, T("两种模式：按最近会话排列，或打开会话追加（更像浏览器标签页行为）"))),
+          h("span", { className: "se-guide-art-item" }, dot(2), h("span", null, T("会话报告状态：【慢闪】正在运行，【橙快闪】等你批准，【绿色】会话结束等待查看"))),
+        ),
+      );
+    }
+
     /** A grey stand-in for a line of text inside an illustration. */
     function guideLine(width) {
       return h("span", { className: "se-guide-line", style: { width } });
@@ -133,9 +198,10 @@
       return h("div", { className: "se-guide-win" + (extra ? " " + extra : "") }, h("span", { className: "se-guide-win-bar" }));
     }
 
-    /** The picture for each step: drawn, never photographed, because a screenshot is one file per theme, goes stale the first time the host moves a button, and a picture carrying words would need ten of them. Shapes plus the labels the step already owns say the same thing in the reader's language and follow the accent. @param {{ step: string, picked: { open: string, entry: string, sidebar: string, dim: number } }} props */
+    /** The picture for each step: drawn, never photographed, because a screenshot is one file per theme, goes stale the first time the host moves a button, and a picture carrying words would need ten of them. Shapes plus the labels the step already owns say the same thing in the reader's language and follow the accent. @param {{ step: string, picked: { open: string, entry: string, sidebar: string, strip: boolean, dim: number } }} props */
     function GuideScene({ step, picked }) {
       if (step === "switch") return h(GuideSwitchArt);
+      if (step === "strip") return h(GuideStripArt);
       if (step === "welcome") {
         return h(
           "div",
@@ -293,10 +359,17 @@
       );
     }
 
-    /** The tour itself. @param {{ initial: { open: string, entry: string, sidebar: string, dim: number }, onClose: () => void }} props */
-    function GuideWizard({ initial, onClose }) {
-      const [index, setIndex] = useState(0);
-      const [picked, setPicked] = useState(initial);
+    /** The tour itself. @param {{ initial: { open: string, entry: string, sidebar: string, strip: boolean, stripMode: string, dim: number }, start?: number, onClose: () => void }} props `start` is the step a returning user lands on (see guideStartStep); a fresh install opens at the welcome card. */
+    function GuideWizard({ initial, start, onClose }) {
+      const [index, setIndex] = useState(typeof start === "number" ? start : 0);
+      const [picked, setPicked] = useState({
+        open: initial.open,
+        entry: initial.entry,
+        sidebar: initial.sidebar,
+        strip: initial.strip === true,
+        stripMode: initial.stripMode === "opened" ? "opened" : "recent",
+        dim: initial.dim,
+      });
       const [busy, setBusy] = useState("");
       const [error, setError] = useState("");
       const step = GUIDE_STEPS[index];
@@ -318,6 +391,15 @@
               entryMode.set(value);
             } else if (field === "dim") {
               await writeGuideSetting({ shell: { modal: { dim: value } } });
+            } else if (field === "strip") {
+              await writeGuideSetting({ shell: { strip: { enabled: value } } });
+              // The row above the conversation reads this store, not the settings document: without the
+              // local set, turning the switch on in the tour leaves a panel that is already open showing
+              // nothing, which reads as "the switch does nothing".
+              stripPrefs.set({ ...stripPrefs.snapshot(), enabled: value });
+            } else if (field === "stripMode") {
+              await writeGuideSetting({ shell: { strip: { mode: value } } });
+              stripPrefs.set({ ...stripPrefs.snapshot(), mode: value });
             }
             setPicked((previous) => ({ ...previous, [field]: value }));
           } catch (failure) {
@@ -442,23 +524,74 @@
             h(GuideScene, { step, picked }),
           );
         }
-        // The only step whose answer is a number, not a word.
-        return h(
-          "div",
-          null,
-          head(T("透明校正"), T("如果你用 DSH 插件的透明效果（透明窗口或液态玻璃主题），请把插件弹窗背后的遮罩拉满，否则浮窗模式下文字会难以辨认")),
-          h(GuideScene, { step, picked }),
-          h(
+        if (step === "dim") {
+          // The only step whose answer is a number, not a word.
+          return h(
             "div",
-            { className: "se-guide-choices" },
-            h(GuideChoice, {
-              active: picked.dim >= GUIDE_DIM,
-              title: T("把遮罩拉满"),
-              busy: busy === "dim",
-              onPick: () => void choose("dim", picked.dim >= GUIDE_DIM ? 0 : GUIDE_DIM),
-            }),
-          ),
-        );
+            null,
+            head(T("透明校正"), T("如果你用 DSH 插件的透明效果（透明窗口或液态玻璃主题），请把插件弹窗背后的遮罩拉满，否则浮窗模式下文字会难以辨认")),
+            h(GuideScene, { step, picked }),
+            h(
+              "div",
+              { className: "se-guide-choices" },
+              h(GuideChoice, {
+                active: picked.dim >= GUIDE_DIM,
+                title: T("把遮罩拉满"),
+                busy: busy === "dim",
+                onPick: () => void choose("dim", picked.dim >= GUIDE_DIM ? 0 : GUIDE_DIM),
+              }),
+            ),
+          );
+        }
+        if (step === "strip") {
+          return h(
+            "div",
+            null,
+            head(T("会话标签页"), T("像浏览器标签页一样可以在会话顶部自由切换会话")),
+            h(GuideScene, { step, picked }),
+            h(
+              "div",
+              { className: "se-guide-choices" },
+              h(GuideChoice, {
+                active: picked.strip === true,
+                title: T("启用"),
+                hint: T("画在会话标题栏上方，像浏览器标签一样排开"),
+                busy: busy === "strip",
+                onPick: () => void choose("strip", true),
+              }),
+              h(GuideChoice, {
+                active: picked.strip === false,
+                title: T("暂不启用"),
+                hint: T("稍后可以在设置页「会话标签页」里打开"),
+                busy: busy === "strip",
+                onPick: () => void choose("strip", false),
+              }),
+            ),
+            // the second question only exists once the row is on: "recent" keeps a fixed count of the sessions
+            // touched last, "opened" appends a tab per conversation opened in this window, the way a browser does.
+            picked.strip === true
+              ? h(
+                  "div",
+                  { className: "se-guide-choices" },
+                  h(GuideChoice, {
+                    active: picked.stripMode !== "opened",
+                    title: T("按最近会话排列（固定数量）"),
+                    busy: busy === "stripMode",
+                    onPick: () => void choose("stripMode", "recent"),
+                  }),
+                  h(GuideChoice, {
+                    active: picked.stripMode === "opened",
+                    title: T("打开会话追加"),
+                    busy: busy === "stripMode",
+                    onPick: () => void choose("stripMode", "opened"),
+                  }),
+                )
+              : null,
+          );
+        }
+        // The closing page: two lines and nothing to answer. Every choice was written the moment it was clicked,
+        // so a recap here would repeat a settings page the footer already offers one click away.
+        return h("div", null, head(T("已完成基础设置，开始您的自由探索吧！"), T("更多功能请详见设置")));
       };
 
       const last = index === total - 1;
@@ -547,7 +680,10 @@
                 open: normalizeOpenMode(shell?.open?.mode),
                 entry: ENTRY_MODES.includes(shell?.entry?.mode) ? shell.entry.mode : "sidebar",
                 sidebar: shell?.sidebar?.mode === "tree" ? "tree" : "native",
+                strip: shell?.strip?.enabled === true,
+                stripMode: shell?.strip?.mode === "opened" ? "opened" : "recent",
                 dim: Number(shell?.modal?.dim) || 0,
+                start: guideStartStep(shell?.guide?.seen),
               });
             })
             .catch(() => {
@@ -570,5 +706,5 @@
       }, []);
 
       if (!setup) return null;
-      return portalFragment([h(GuideWizard, { initial: setup, onClose: close })]);
+      return portalFragment([h(GuideWizard, { initial: setup, start: setup.start, onClose: close })]);
     }

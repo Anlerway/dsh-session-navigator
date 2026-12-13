@@ -1477,6 +1477,22 @@ body.se-sbtree-dragging,body.se-sbtree-dragging .se-sbtree-row{cursor:grabbing}
 .se-shell .se-guide-art-item{display:flex;align-items:flex-start;gap:6px;font-size:11.5px;line-height:1.5;color:var(--sm-text-2)}
 .se-shell .se-guide-art-dot{flex:none;display:grid;place-items:center;width:14px;height:14px;margin-top:1px;border-radius:50%;background:color-mix(in oklab, var(--sm-accent) 18%, transparent);color:var(--sm-accent);font-size:9px;line-height:1}
 
+/* 会话标签页 — the drawn strip: a row of tabs inside one band, the current one
+   carrying the accent underline, the finished one the green dot, each with the ×
+   the opened mode draws, and the conversation's title bar under the band (the row
+   lands above it). Same tokens as the real row, so the picture cannot drift from it. */
+.se-shell .se-guide-strip{flex:none;display:flex;flex-direction:column;gap:5px;width:212px}
+.se-shell .se-guide-tabs{flex:none;display:flex;align-items:stretch;gap:3px;padding:4px;border-radius:7px;background:var(--sm-surface);border:1px solid var(--sm-border-soft)}
+.se-shell .se-guide-tab{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:4px;height:20px;padding:0 4px;border:1px solid transparent;border-radius:5px}
+.se-shell .se-guide-strip-head{display:flex;align-items:center;gap:6px;height:18px;padding:0 4px}
+.se-shell .se-guide-tab .se-guide-line{flex:1;min-width:0}
+.se-shell .se-guide-tab.is-current{border-color:color-mix(in oklab, var(--sm-accent) 40%, transparent);background:color-mix(in oklab, var(--sm-accent) 14%, transparent);box-shadow:inset 0 -2px 0 var(--sm-accent)}
+.se-shell .se-guide-tab-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-tertiary,#8a9099)}
+.se-shell .se-guide-tab.is-current .se-guide-tab-dot{background:var(--dsw-alias-state-business-primary,#4d6bfe)}
+.se-shell .se-guide-tab.is-run .se-guide-tab-dot{animation:se-recent-pulse-slow 2.4s ease-in-out infinite}
+.se-shell .se-guide-tab.is-done .se-guide-tab-dot{background:var(--dsw-alias-state-success-primary,#3fb950)}
+.se-shell .se-guide-tab-x{flex:none;margin-left:auto;font-size:10px;line-height:1;color:var(--sm-text-3)}
+
 /* 每一步都有自己的一张图。图里没有字：字在标题、选项和字典里，图上只用形状
    说清楚「在哪、多大、和谁比」——形状因此跟着主题色走，也不必为十种语言各画一份。 */
 .se-shell .se-guide-scene{display:flex;flex-direction:column;gap:8px;margin-top:10px}
