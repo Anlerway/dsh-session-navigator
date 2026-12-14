@@ -361,6 +361,9 @@
         // A reference is not a place and has no branch: a session shortcut opens that session, a
         // folder or Workspace one jumps to the real row (ancestors unfold, it scrolls in, flashes).
         onClick: () => {
+          // A container found by a flat search has no branch on screen: its press goes to the real
+          // row in the tree instead of toggling a branch this layout will not draw.
+          if (row.reveal === true && typeof onReveal === "function") return onReveal(row.id);
           if (!row.shortcut) return onToggle(row.id);
           if (row.shortcutKind === "session") return onOpen(row.targetId);
           return onReveal(row.targetId);
@@ -399,6 +402,211 @@
           : null));
     }
 
+    // The rows both layouts draw. Split out of the component so the search rule is testable without a
+    // React harness: the tree nests containers, the flat list ranks sessions until a search finds a
+    // container, and both read one predicate for "found".
+    function sidebarRowsOf(input) {
+      const { data, dshStatuses, query, layout, archive, openIds, now } = input;
+      const nodes = data?.tree?.nodes ?? {};
+      const children = data?.tree?.children ?? {};
+      // `withDshStatus` is the panel's projection of the host's status map, so the rail's dot
+      // and the panel's badge come from one answer, not two guesses at the same fact.
+      const sessions = withDshStatus(Array.isArray(data?.sessions) ? data.sessions : [], dshStatuses);
+      // A session shortcut has no tree node to ask for its label, so build the lookup once and
+      // hand it to the panel's own resolver (src/client/08-presentation-and-status.js).
+      const sessionById = new Map(sessions.map((session) => [session.id, session]));
+      const sessionOf = (sid) => sessionById.get(sid) ?? null;
+      const tree = { nodes, children };
+      const needle = String(query ?? "").trim().toLowerCase();
+      const byHome = new Map();
+      for (const session of sessions) {
+        if (session?.blank === true || session?.isSubagent === true) continue;
+        // the View menu's archive filter — the host's three states, applied where rows are built so both
+        // layouts and the container counts agree.
+        if (archive === "hide" && session?.archived === true) continue;
+        if (archive === "only" && session?.archived !== true) continue;
+        const home = session.home ?? "";
+        if (!byHome.has(home)) byHome.set(home, []);
+        const title = session.displayTitle ?? session.title ?? session.id;
+        const at = activityAtOf(session);
+        byHome.get(home).push({
+          type: "session",
+          id: session.id,
+          title,
+          dot: dotOf(session),
+          at,
+          time: timeLabelOf(at, now),
+          // Both flags live on the session (src/domain/sessions.js:140-141, from the
+          // registry's pinnedSessionIds / archivedSessionIds): the row reads them, never a copy.
+          pinned: session.pinned === true,
+          archived: session.archived === true,
+          matches: needle === "" || String(title).toLowerCase().includes(needle),
+        });
+      }
+      // pin sorts first inside its own container, as the host's list ranks: a pin is an
+      // order, not a move, so no row changes parent.
+      for (const list of byHome.values()) {
+        list.sort((a, b) => (Number(b.pinned === true) - Number(a.pinned === true)) || (b.at ?? 0) - (a.at ?? 0));
+      }
+      // Counts come from the rows that survived the filter: the host's tree counts archived
+      // sessions too, and a folder that says 4 while drawing two rows is a visible lie.
+      const visibleCounts = new Map();
+      for (const [home, list] of byHome) {
+        if (!home || list.length === 0) continue;
+        let cursor = home;
+        const seen = new Set();
+        while (cursor && nodes[cursor] && !seen.has(cursor)) {
+          seen.add(cursor);
+          visibleCounts.set(cursor, (visibleCounts.get(cursor) ?? 0) + list.length);
+          cursor = nodes[cursor].parent ?? "";
+        }
+      }
+      const countOf = (id) => {
+        const node = nodes[id];
+        if (node?.kind === "shortcut") {
+          // A reference mirrors its target's count (src/domain/tree.js); a Workspace target
+          // wears the host's "w-" prefix.
+          const target = String(node.targetId ?? "");
+          const resolved = nodes[target] ? target : nodes["w-" + target] ? "w-" + target : "";
+          return resolved ? visibleCounts.get(resolved) ?? 0 : 0;
+        }
+        return visibleCounts.get(id) ?? 0;
+      };
+      const latestAt = latestTimesOf(byHome, nodes);
+      const sessionAt = (sid) => {
+        const session = sessionOf(sid);
+        return session ? activityAtOf(session) : 0;
+      };
+      // One container row, shared by both layouts: a flat search result only adds `reveal`, the
+      // flag that sends its press to the real row instead of a branch it cannot unfold.
+      const sidebarRowOf = (id, depth, reveal = false) => {
+        const node = nodes[id];
+        const nested = Array.isArray(children[id]) ? children[id] : [];
+        return {
+          type: "node",
+          id,
+          // A shortcut stores no name of its own (src/domain/shortcuts.js): it draws the
+          // target's label through the tree pane's resolver, and `node.name ?? id` is what
+          // put a raw `s-…` on the rail for every shortcut.
+          title: nodeLabel(node, tree, sessionOf),
+          glyph: iconOfNode(node, tree),
+          shortcut: node.kind === "shortcut",
+          shortcutKind: node.shortcutKind ?? "",
+          targetId: node.targetId ?? "",
+          kind: node.kind ?? "folder",
+          count: countOf(id),
+          // The newest Session anywhere under this row, including through a shortcut.
+          time: timeLabelOf(containerAt(id, nodes, latestAt, sessionAt), now),
+          hasChildren: nested.length > 0,
+          accepts: node.accepts ?? {},
+          fixed: node.fixed === true,
+          // Only a Workspace node can be described to the host's workspace menu: it wants
+          // the registry id and the directory.
+          workspaceId: node.workspaceId ?? "",
+          // new-session wherever the answer is unambiguous: a Workspace, or a folder inside one
+          // (`homeWorkspaceId`, src/domain/tree-rules.js).
+          draftable: Boolean(node.homeWorkspaceId),
+          path: node.path ?? "",
+          depth,
+          ...(reveal ? { reveal: true } : {}),
+        };
+      };
+      // Search asks one question of a container: does its label — a shortcut's target label
+      // included — or the directory it stands for contain the needle? The tree and the flat list
+      // share this, so they cannot disagree about what "found" means.
+      const searchTextOf = (id) => {
+        const node = nodes[id];
+        if (!node) return "";
+        const target = node.kind === "shortcut" ? shortcutTarget(node, tree) : null;
+        return `${nodeLabel(node, tree, sessionOf)}\n${node.path ?? ""}\n${target?.path ?? ""}`.toLowerCase();
+      };
+      const nodeMatchCache = new Map();
+      const nodeMatches = (id) => {
+        if (needle === "") return false;
+        const cached = nodeMatchCache.get(id);
+        if (cached !== undefined) return cached;
+        const match = searchTextOf(id).includes(needle);
+        nodeMatchCache.set(id, match);
+        return match;
+      };
+      // flat list — every session in one flat ranked list: no containers, so nothing is indented.
+      // A search adds the containers it found: "where it is" answers before "which one", and a
+      // query that names only a folder still returns a row instead of the empty state.
+      if (layout === "list") {
+        const found = [];
+        if (needle !== "") {
+          const visit = (id) => {
+            const node = nodes[id];
+            // all-sessions / bin are panel pages: a branch listing every session in the account is
+            // the opposite of navigation.
+            if (!node || node.kind === "all" || node.kind === "trash") return;
+            // A shortcut still points at its target: only a real container needs the reveal press.
+            if (nodeMatches(id)) found.push(sidebarRowOf(id, 0, node.kind !== "shortcut"));
+            const kids = Array.isArray(children[id]) ? children[id] : [];
+            for (const kid of kids) visit(kid);
+          };
+          const roots = [...(Array.isArray(children[FIXED.root]) ? children[FIXED.root] : [])]
+            .sort((a, b) => specialRankOf(a) - specialRankOf(b));
+          for (const id of roots) visit(id);
+        }
+        const flat = [];
+        for (const list of byHome.values()) {
+          for (const row of list) {
+            if (needle !== "" && !row.matches) continue;
+            flat.push({ ...row, depth: 0 });
+          }
+        }
+        flat.sort((a, b) => (Number(b.pinned === true) - Number(a.pinned === true)) || (b.at ?? 0) - (a.at ?? 0));
+        return [...found, ...flat];
+      }
+      const ownedCache = new Map();
+      const ownedMatches = (id) => {
+        if (ownedCache.has(id)) return ownedCache.get(id);
+        const match = (byHome.get(id) ?? []).some((session) => session.matches);
+        ownedCache.set(id, match);
+        return match;
+      };
+      // A branch stays while anything under it matches, and the branch's own label counts: a
+      // Workspace or folder is a search result in its own right, not only a way to its sessions.
+      const subtreeCache = new Map();
+      const subtreeMatches = (id) => {
+        if (needle === "") return true;
+        if (subtreeCache.has(id)) return subtreeCache.get(id);
+        let match = ownedMatches(id) || nodeMatches(id);
+        if (!match) {
+          const kids = Array.isArray(children[id]) ? children[id] : [];
+          match = kids.some((kid) => Boolean(nodes[kid]) && subtreeMatches(kid));
+        }
+        subtreeCache.set(id, match);
+        return match;
+      };
+      const out = [];
+      const walk = (nodeId, depth) => {
+        const kids = Array.isArray(children[nodeId]) ? children[nodeId] : [];
+        // Only the top level is ranked: inside a container the user's order is the order.
+        const ids = depth === 0 ? [...kids].sort((a, b) => specialRankOf(a) - specialRankOf(b)) : kids;
+        for (const id of ids) {
+          const node = nodes[id];
+          // all-sessions / bin are panel pages: a branch listing every session in the account is
+          // the opposite of navigation.
+          if (!node || node.kind === "all" || node.kind === "trash") continue;
+          if (!subtreeMatches(id)) continue;
+          out.push(sidebarRowOf(id, depth));
+          if (needle !== "" || openIds.has(id)) {
+            walk(id, depth + 1);
+            for (const session of byHome.get(id) ?? []) {
+              if (needle !== "" && !session.matches) continue;
+              // session rows sit flush: a session is its container's content, not another tree level, and
+              // the host's rows keep that leading edge clear.
+              out.push({ ...session, depth: 0 });
+            }
+          }
+        }
+      };
+      walk(FIXED.root, 0);
+      return out;
+    }
+
     // The tree itself, rendered where DSH's workspace browser was. `props.t` is the host's
     // translator, but every string here is a key in this plugin's dictionary, so `T()` resolves it.
     function SidebarTree(props) {
@@ -422,6 +630,12 @@
       // Search is a control in the header, not a box above the tree: the host's header is one
       // 36px row, and a second full-width box reads as a form bolted onto the rail.
       const [searchOpen, setSearchOpen] = useState(false);
+      const searchInputRef = useRef(null);
+      // Opening the pill is the command: put the caret in the box, so a click is not just a prelude to a
+      // second click. Focus waits for the render that gives the input its tab stop back.
+      useEffect(() => {
+        if (searchOpen) searchInputRef.current?.focus();
+      }, [searchOpen]);
       // View — tree / flat-list layouts and the three archive states, persisted beside the sidebar mode
       // (domain/settings.js), so the choice survives a restart.
       const [layout, setLayout] = useState("tree");
@@ -576,150 +790,10 @@
 
       const nodes = boot.data?.tree?.nodes ?? {};
       const children = boot.data?.tree?.children ?? {};
-      const rows = useMemo(() => {
-        // `withDshStatus` is the panel's projection of the host's status map, so the rail's dot
-        // and the panel's badge come from one answer, not two guesses at the same fact.
-        const sessions = withDshStatus(Array.isArray(boot.data?.sessions) ? boot.data.sessions : [], dshStatuses);
-        // A session shortcut has no tree node to ask for its label, so build the lookup once and
-        // hand it to the panel's own resolver (src/client/08-presentation-and-status.js).
-        const sessionById = new Map(sessions.map((session) => [session.id, session]));
-        const sessionOf = (sid) => sessionById.get(sid) ?? null;
-        const tree = { nodes, children };
-        const needle = query.trim().toLowerCase();
-        const byHome = new Map();
-        for (const session of sessions) {
-          if (session?.blank === true || session?.isSubagent === true) continue;
-          // the View menu's archive filter — the host's three states, applied where rows are built so both
-          // layouts and the container counts agree.
-          if (archive === "hide" && session?.archived === true) continue;
-          if (archive === "only" && session?.archived !== true) continue;
-          const home = session.home ?? "";
-          if (!byHome.has(home)) byHome.set(home, []);
-          const title = session.displayTitle ?? session.title ?? session.id;
-          const at = activityAtOf(session);
-          byHome.get(home).push({
-            type: "session",
-            id: session.id,
-            title,
-            dot: dotOf(session),
-            at,
-            time: timeLabelOf(at, now),
-            // Both flags live on the session (src/domain/sessions.js:140-141, from the
-            // registry's pinnedSessionIds / archivedSessionIds): the row reads them, never a copy.
-            pinned: session.pinned === true,
-            archived: session.archived === true,
-            matches: needle === "" || String(title).toLowerCase().includes(needle),
-          });
-        }
-        // pin sorts first inside its own container, as the host's list ranks: a pin is an
-        // order, not a move, so no row changes parent.
-        for (const list of byHome.values()) {
-          list.sort((a, b) => (Number(b.pinned === true) - Number(a.pinned === true)) || (b.at ?? 0) - (a.at ?? 0));
-        }
-        // Counts come from the rows that survived the filter: the host's tree counts archived
-        // sessions too, and a folder that says 4 while drawing two rows is a visible lie.
-        const visibleCounts = new Map();
-        for (const [home, list] of byHome) {
-          if (!home || list.length === 0) continue;
-          let cursor = home;
-          const seen = new Set();
-          while (cursor && nodes[cursor] && !seen.has(cursor)) {
-            seen.add(cursor);
-            visibleCounts.set(cursor, (visibleCounts.get(cursor) ?? 0) + list.length);
-            cursor = nodes[cursor].parent ?? "";
-          }
-        }
-        const countOf = (id) => {
-          const node = nodes[id];
-          if (node?.kind === "shortcut") {
-            // A reference mirrors its target's count (src/domain/tree.js); a Workspace target
-            // wears the host's "w-" prefix.
-            const target = String(node.targetId ?? "");
-            const resolved = nodes[target] ? target : nodes["w-" + target] ? "w-" + target : "";
-            return resolved ? visibleCounts.get(resolved) ?? 0 : 0;
-          }
-          return visibleCounts.get(id) ?? 0;
-        };
-        const latestAt = latestTimesOf(byHome, nodes);
-        const sessionAt = (sid) => {
-          const session = sessionOf(sid);
-          return session ? activityAtOf(session) : 0;
-        };
-        // flat list — every session in one flat ranked list: no containers, so nothing is indented.
-        if (layout === "list") {
-          const flat = [];
-          for (const list of byHome.values()) {
-            for (const row of list) {
-              if (needle !== "" && !row.matches) continue;
-              flat.push({ ...row, depth: 0 });
-            }
-          }
-          flat.sort((a, b) => (Number(b.pinned === true) - Number(a.pinned === true)) || (b.at ?? 0) - (a.at ?? 0));
-          return flat;
-        }
-        const nameOf = (id) => String(nodes[id]?.name ?? id).toLowerCase();
-        const ownedMatches = (id) => (byHome.get(id) ?? []).some((session) => session.matches);
-        // A branch stays while anything under it matches: filtering the top level alone would
-        // hide a session whose folder never matched.
-        const subtreeMatches = (id) => {
-          if (needle === "" || ownedMatches(id)) return true;
-          const kids = Array.isArray(children[id]) ? children[id] : [];
-          return kids.some((kid) => nodes[kid] && (nameOf(kid).includes(needle) || subtreeMatches(kid)));
-        };
-        const out = [];
-        const walk = (nodeId, depth) => {
-          const kids = Array.isArray(children[nodeId]) ? children[nodeId] : [];
-          // Only the top level is ranked: inside a container the user's order is the order.
-          const ids = depth === 0 ? [...kids].sort((a, b) => specialRankOf(a) - specialRankOf(b)) : kids;
-          for (const id of ids) {
-            const node = nodes[id];
-            // all-sessions / bin are panel pages: a branch listing every session in the account is
-            // the opposite of navigation.
-            if (!node || node.kind === "all" || node.kind === "trash") continue;
-            if (!subtreeMatches(id)) continue;
-            const nested = Array.isArray(children[id]) ? children[id] : [];
-            const owned = byHome.get(id) ?? [];
-            out.push({
-              type: "node",
-              id,
-              // A shortcut stores no name of its own (src/domain/shortcuts.js): it draws the
-              // target's label through the tree pane's resolver, and `node.name ?? id` is what
-              // put a raw `s-…` on the rail for every shortcut.
-              title: nodeLabel(node, tree, sessionOf),
-              glyph: iconOfNode(node, tree),
-              shortcut: node.kind === "shortcut",
-              shortcutKind: node.shortcutKind ?? "",
-              targetId: node.targetId ?? "",
-              kind: node.kind ?? "folder",
-              count: countOf(id),
-              // The newest Session anywhere under this row, including through a shortcut.
-              time: timeLabelOf(containerAt(id, nodes, latestAt, sessionAt), now),
-              hasChildren: nested.length > 0,
-              accepts: node.accepts ?? {},
-              fixed: node.fixed === true,
-              // Only a Workspace node can be described to the host's workspace menu: it wants
-              // the registry id and the directory.
-              workspaceId: node.workspaceId ?? "",
-              // new-session wherever the answer is unambiguous: a Workspace, or a folder inside one
-              // (`homeWorkspaceId`, src/domain/tree-rules.js).
-              draftable: Boolean(node.homeWorkspaceId),
-              path: node.path ?? "",
-              depth,
-            });
-            if (needle !== "" || openIds.has(id)) {
-              walk(id, depth + 1);
-              for (const session of owned) {
-                if (needle !== "" && !session.matches) continue;
-                // session rows sit flush: a session is its container's content, not another tree level, and
-                // the host's rows keep that leading edge clear.
-                out.push({ ...session, depth: 0 });
-              }
-            }
-          }
-        };
-        walk(FIXED.root, 0);
-        return out;
-      }, [boot.data, openIds, query, nodes, children, layout, archive, dshStatuses, now]);
+      const rows = useMemo(
+        () => sidebarRowsOf({ data: boot.data, dshStatuses, query, layout, archive, openIds, now }),
+        [boot.data, openIds, query, layout, archive, dshStatuses, now],
+      );
 
       // A drag resolves the row under the pointer from the DOM, so rows are read off a ref, never
       // recomputed per pointer move.
@@ -921,6 +995,9 @@
         if (Date.now() - lastDragAt < CLICK_AFTER_DRAG_MS) return;
         const target = String(id ?? "");
         if (!target || !nodes[target]) return;
+        // The flat list draws one row per match and no branches: revealing a container there means
+        // showing it in the tree. The choice is not saved, so the View setting stays as it was.
+        if (layout === "list") setLayout("tree");
         const chain = [];
         const seen = new Set([target]);
         let cursor = nodes[target]?.parent ?? "";
@@ -1237,6 +1314,7 @@
             h("input", {
               type: "search",
               className: "se-sbtree-searchinput",
+              ref: searchInputRef,
               value: query,
               placeholder: T("搜索侧边栏"),
               "aria-label": T("搜索侧边栏"),
