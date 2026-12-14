@@ -431,6 +431,23 @@
         hideBlank: settings?.list?.hideBlank !== false,
       };
 
+      // The newest Session under each folder / Workspace, folded up the parent chain. The rows print it in
+      // the same date format as a Session row, so a container answers "when was this last used" at a glance.
+      const containerTimes = useMemo(() => {
+        const nodes = tree?.nodes ?? {};
+        const byHome = new Map();
+        for (const session of data?.sessions ?? []) {
+          if (session?.blank === true || session?.isSubagent === true) continue;
+          if (!listSettings.showArchived && session?.archived === true) continue;
+          const home = session?.home ?? "";
+          const at = activityAtOf(session);
+          if (!home || !nodes[home] || at <= 0) continue;
+          if (!byHome.has(home)) byHome.set(home, []);
+          byHome.get(home).push({ at });
+        }
+        return latestTimesOf(byHome, nodes);
+      }, [data, tree, listSettings.showArchived]);
+
       // The parents the session list should draw as folded. Three inputs, one answer: the setting
       // gives the default, `collapsed` holds folds against an "expanded" default and
       // `expandedChildren` openings against a "collapsed" one. Only parents with a subagent enter —

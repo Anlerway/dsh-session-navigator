@@ -399,6 +399,7 @@
         filterActive,
         filterAll,
         now,
+        latestTimes,
         view,
         onOpenWorkspace,
         colWidths,
@@ -632,9 +633,21 @@
       // Rows for container nodes, wired to the right id space. A workspace row is also a drop target
       // (cross-workspace move) through the same `onDropSessions` the paste uses; `highlight` is the browser's
       // own native cue, so no custom overlay is needed.
+      const timeNodes = tree?.nodes ?? {};
+      const sessionAtOf = (id) => {
+        const session = sessionsById?.get?.(id) ?? sessions.find((item) => item.id === id) ?? null;
+        return session ? activityAtOf(session) : 0;
+      };
+      const timeOfRow = (node) => {
+        if (!node || node.fixed === true) return "";
+        const mapped = node.mapped ?? null;
+        const at = containerAt(mapped ? mapped.openId : node.id, timeNodes, latestTimes ?? new Map(), sessionAtOf);
+        return formatWhen(at, now);
+      };
       const containerRows = (nodes) =>
         nodes.map((node) => {
           const mapped = node.mapped ?? null;
+          const time = timeOfRow(node);
           const isWorkspace = node.type === "workspace" && !mapped;
           // A shortcut's menu acts on the reference, a mapping reads as the container and acts on
           // the membership — ContainerRow uses the same rule, and the two must agree.
@@ -655,6 +668,8 @@
             pinned: Boolean(tree?.pins?.[node.id]),
             // The badge belongs to the container the row stands for — a pointer has none of its own.
             count: tree?.counts?.[mapped ? mapped.openId : node.id] ?? 0,
+            // The newest Session anywhere under it, in the same format as a Session row's date.
+            time,
             // Selected means "picked in this list", which is what makes the detail pane describe
             // this container; the scope is only where the user stands.
             selected: selected === node.id || scope === node.id,

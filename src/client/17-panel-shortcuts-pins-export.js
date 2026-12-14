@@ -503,6 +503,7 @@
             sessions: filteredInScope,
             sessionsById,
             tree,
+            latestTimes: containerTimes,
             onOpenShortcut: revealShortcutTarget,
             scope,
             selected,

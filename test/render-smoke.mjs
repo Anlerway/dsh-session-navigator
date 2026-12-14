@@ -1648,6 +1648,8 @@ const sessionRow = render({ type: SidebarRow, props: { row: { type: "session", i
 if (findAll(sessionRow, (cls) => cls.split(" ").includes("is-run")).length !== 1) throw new Error("a running Session draws its dot");
 if (!textOf(sessionRow).includes("5分钟") || findAll(sessionRow, (cls) => cls.split(" ").includes("se-sbtree-actions")).length !== 1) throw new Error("a Session row prints its time and carries the host menu button");
 if (typeof (findAll(sessionRow, (cls) => cls.split(" ").includes("se-sbtree-session"))[0]?.props.onContextMenu) !== "function") throw new Error("a Session row binds the host menu");
+const folderRow = render({ type: SidebarRow, props: { row: { type: "node", id: "f1", title: "文件夹", kind: "folder", count: 2, time: "3小时" }, depth: 0, onToggle() {}, trigger: () => null } });
+if (findAll(folderRow, (cls) => cls.split(" ").includes("se-sbtree-time")).length !== 1 || !textOf(folderRow).includes("3小时")) throw new Error("a folder or Workspace row prints the newest Session time beneath it");
 const hdrButton = findAll(render({ type: SidebarHeaderButton, props: {} }), (cls) => cls.split(" ").includes("se-hdr-toggle"))[0] ?? null;
 if (!hdrButton || hdrButton.props.title !== "切换侧边栏" || hdrButton.props["aria-pressed"] !== false) throw new Error("the 工作区 header carries the swap");
 console.log("侧边栏 ok: head, search, 新建工作区/新建文件夹, 视图, 回到原生侧边栏, empty line, dot, menu, header swap");

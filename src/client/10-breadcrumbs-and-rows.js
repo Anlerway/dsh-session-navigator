@@ -489,7 +489,7 @@
     // A container row: a workspace, a user folder or a fixed special folder. All three are
     // navigated into, so they share one shape; they differ in what may be done — a workspace is
     // DSH's record, a folder the plugin's node, a special view can be renamed or deleted by nobody.
-    function ContainerRow({ node, count, selected, checked, onCheck, onOpen, onOpenShortcut, onSelect, rename, onBeginRename, onRename, onNodeContextMenu, dropTarget, onDropShortcut, canAcceptNode, onDropNode, onRefuse, tree, pinned, onTogglePin, sessionOf, dragSet }) {
+    function ContainerRow({ node, count, time, selected, checked, onCheck, onOpen, onOpenShortcut, onSelect, rename, onBeginRename, onRename, onNodeContextMenu, dropTarget, onDropShortcut, canAcceptNode, onDropNode, onRefuse, tree, pinned, onTogglePin, sessionOf, dragSet }) {
       // Two payloads may arrive: a session id list (SESSION_DRAG_TYPE) and a container node id
       // (text/plain). `over` is tri-state — null, "ok", "bad" — because a target that silently
       // accepts and then fails at the host is exactly the bug this validation prevents.
@@ -577,6 +577,7 @@
                   ? "scrow"
                   : "specialrow") +
             (mapped ? " mapped-row" : "") +
+            (time ? " has-date" : "") +
             (selected ? " sel" : "") +
             (pinned ? " pinned-row" : ""),
           "data-id": node.id,
@@ -755,7 +756,7 @@
         ),
         h("div", { className: "cell col-tags dim" }),
         h("div", { className: "cell col-note dim" }),
-        h("div", { className: "cell col-date dim" }, count ? T("{0} 个会话", [formatCount(count)]) : ""),
+        h("div", { className: "cell col-date dim" }, time || (count ? T("{0} 个会话", [formatCount(count)]) : "")),
         h("div", { className: "cell col-size num dim" }),
         h("div", { className: "cell col-status" }),
         h("div", { className: "cell col-fill" }),

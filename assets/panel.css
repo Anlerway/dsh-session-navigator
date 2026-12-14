@@ -429,7 +429,7 @@
 .se-shell .dot.run{background:#5b8def;box-shadow:0 0 0 3px rgba(91,141,239,.16)}
 .se-shell .dot.warn{background:#e0a44a;box-shadow:0 0 0 3px rgba(224,164,74,.16)}
 .se-shell .dot.done{background:#3ecf8e;box-shadow:0 0 0 3px rgba(62,207,142,.16)}
-.se-shell .row.frow .col-date,.se-shell .row.frow .col-status{display:none}
+.se-shell .row.frow:not(.has-date) .col-date,.se-shell .row.frow .col-status{display:none}
 .se-shell .frow .fl-ic{display:inline-flex;color:var(--sm-accent)}
 .se-shell .wstag{font-size:10px;padding:0 5px;border-radius:3px;background:color-mix(in oklab, var(--sm-accent) 18%, transparent);color:var(--sm-accent);line-height:15px}
 .se-shell .row.wsrow .nm{font-weight:600}
@@ -1359,14 +1359,22 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
 .se-sbtree-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:12px}
 .se-sbtree-time{flex:none;font-size:10px;line-height:16px;color:var(--dsw-alias-label-tertiary,inherit);margin-inline-end:-1px}
 /* The trailing strip is hover-only and the time is what it replaces, exactly as
-   in the host's rows: one trailing cell, two occupants. */
+   in the host's rows: one trailing cell, two occupants. Keyboard focus reveals it
+   only through :focus-visible (or a keyboard-focused child in :has): :focus-within
+   also matched a row clicked by mouse, so the strip stayed up after the pointer left. */
 .se-sbtree-actions{flex:none;display:none;align-items:center;gap:2px;margin-left:1px}
-.se-sbtree-row:hover .se-sbtree-actions,.se-sbtree-row:focus-within .se-sbtree-actions{display:inline-flex}
-.se-sbtree-row:hover .se-sbtree-time,.se-sbtree-row:focus-within .se-sbtree-time{display:none}
+.se-sbtree-row:hover .se-sbtree-actions,
+.se-sbtree-row:focus-visible .se-sbtree-actions,
+.se-sbtree-row:has(:focus-visible) .se-sbtree-actions{display:inline-flex}
+.se-sbtree-row:hover .se-sbtree-time,
+.se-sbtree-row:focus-visible .se-sbtree-time,
+.se-sbtree-row:has(:focus-visible) .se-sbtree-time{display:none}
 /* 已置顶 borrows the time's cell and gives it up the moment the buttons want
    it: one trailing slot, three possible occupants. */
 .se-sbtree-pinned{flex:none;display:grid;place-items:center;color:var(--se-accent);margin-inline-end:-2px}
-.se-sbtree-row:hover .se-sbtree-pinned,.se-sbtree-row:focus-within .se-sbtree-pinned{display:none}
+.se-sbtree-row:hover .se-sbtree-pinned,
+.se-sbtree-row:focus-visible .se-sbtree-pinned,
+.se-sbtree-row:has(:focus-visible) .se-sbtree-pinned{display:none}
 .se-sbtree-act.is-on{color:var(--se-accent)}
 /* 已归档 rows stay on the rail so the same button can unarchive them; the dim
    is the only thing saying "this one is out of the way". */
@@ -1384,6 +1392,7 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
 .se-sbtree-actions svg{display:block}
 .se-sbtree-actions button:hover{background:var(--dsw-alias-interactive-bg-hover,color-mix(in oklab, currentColor 12%, transparent))}
 .se-sbtree-count{flex:none;font-size:11px;opacity:.5;font-variant-numeric:tabular-nums}
+.se-sbtree-count + .se-sbtree-time{margin-left:4px}
 .se-sbtree-chev-gap{width:12px;flex:none}
 .se-sbtree-empty{padding:14px 10px;font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-tertiary,inherit)}
 /* Search is the host's inline control: a 28px icon button in the header that

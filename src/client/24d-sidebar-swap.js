@@ -125,6 +125,11 @@
       return "";
     }
 
+    // The epoch a Session was last active: the one expression every row sorts and prints by.
+    function activityAtOf(session) {
+      return session?.activityAt ?? session?.lastPromptAt ?? session?.createdAt ?? 0;
+    }
+
     // The compact relative time the host's rows print. The words are this plugin's own, not the
     // host's `time.*` keys: those are younger than the hosts we support, so a slot asking for
     // them draws the key itself ("time.minutes") on an older build.
@@ -143,6 +148,44 @@
       const days = Math.floor(hours / 24);
       if (days < 30) return T("{0}天", { 0: days });
       return T("{0}个月", { 0: Math.floor(days / 30) });
+    }
+
+    // The newest activity under each container: every session's `at` is folded onto its
+    // home and on up through its ancestors, so a Workspace reads the newest Session in its
+    // folders. An empty container has no time and draws none.
+    function latestTimesOf(byHome, nodes) {
+      const out = new Map();
+      for (const [home, list] of byHome) {
+        if (!home || !nodes?.[home]) continue;
+        let newest = 0;
+        for (const row of list) {
+          const at = Number(row?.at);
+          if (Number.isFinite(at) && at > newest) newest = at;
+        }
+        if (newest <= 0) continue;
+        let cursor = home;
+        const seen = new Set();
+        while (cursor && nodes[cursor] && !seen.has(cursor)) {
+          seen.add(cursor);
+          if ((out.get(cursor) ?? 0) < newest) out.set(cursor, newest);
+          cursor = nodes[cursor].parent ?? "";
+        }
+      }
+      return out;
+    }
+
+    // The time a container row prints: its own newest Session, or a shortcut's target — a
+    // session pointer reads that session's activity, a folder/Workspace pointer the target's
+    // own newest. A dead pointer has no time.
+    function containerAt(id, nodes, times, sessionAt) {
+      const node = nodes?.[id] ?? null;
+      if (node?.kind === "shortcut") {
+        if (node.shortcutKind === "session") return sessionAt(String(node.targetId ?? "")) ?? 0;
+        const target = String(node.targetId ?? "");
+        const resolved = nodes[target] ? target : nodes["w-" + target] ? "w-" + target : "";
+        return resolved ? times.get(resolved) ?? 0 : 0;
+      }
+      return times.get(id) ?? 0;
     }
 
     // The host menu target one row describes, or null for a row no host menu knows (a folder
@@ -335,7 +378,9 @@
       // The one word that says "this row is a pointer": without it a shortcut and its target are
       // two identical lines.
       row.shortcut ? h("span", { className: "se-sbtree-tag" }, T("快捷方式")) : null,
-      row.count > 0 ? h("span", { className: "se-sbtree-count" }, String(row.count)) : null,
+      row.count > 0 ? h("span", { className: "se-sbtree-count" }, "(" + row.count + ")") : null,
+      // The newest Session under this folder / Workspace, where the host's rows put their time.
+      row.time ? h("span", { className: "se-sbtree-time" }, row.time) : null,
       // The host's Workspace row carries More and new-session in the same strip; both act without
       // toggling the branch, hence the stopped click.
       h("span", { className: "se-sbtree-actions", onClick: (event) => { event?.stopPropagation?.(); } },
@@ -551,7 +596,7 @@
           const home = session.home ?? "";
           if (!byHome.has(home)) byHome.set(home, []);
           const title = session.displayTitle ?? session.title ?? session.id;
-          const at = session.activityAt ?? session.lastPromptAt ?? session.createdAt ?? 0;
+          const at = activityAtOf(session);
           byHome.get(home).push({
             type: "session",
             id: session.id,
@@ -594,6 +639,11 @@
             return resolved ? visibleCounts.get(resolved) ?? 0 : 0;
           }
           return visibleCounts.get(id) ?? 0;
+        };
+        const latestAt = latestTimesOf(byHome, nodes);
+        const sessionAt = (sid) => {
+          const session = sessionOf(sid);
+          return session ? activityAtOf(session) : 0;
         };
         // flat list — every session in one flat ranked list: no containers, so nothing is indented.
         if (layout === "list") {
@@ -642,6 +692,8 @@
               targetId: node.targetId ?? "",
               kind: node.kind ?? "folder",
               count: countOf(id),
+              // The newest Session anywhere under this row, including through a shortcut.
+              time: timeLabelOf(containerAt(id, nodes, latestAt, sessionAt), now),
               hasChildren: nested.length > 0,
               accepts: node.accepts ?? {},
               fixed: node.fixed === true,

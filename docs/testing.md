@@ -14,7 +14,7 @@ npm run test:render      # node test/render-smoke.mjs
 测试全部用 `node:test` + `node:assert`，没有第三方测试框架、没有 DOM 实现依赖——
 `render-smoke` 自带一个极小的假 document。
 
-## 1. 一百零二个测试文件，各自钉住什么
+## 1. 一百零三个测试文件，各自钉住什么
 
 | 文件 | 行数 | 钉住的东西 |
 |---|---|---|
@@ -34,6 +34,7 @@ npm run test:render      # node test/render-smoke.mjs
 | `test/keymap.test.mjs` | 167 | 快捷键的规则层：命令 id 唯一、每条缺省和弦都是规范写法且可绑定、组序固定、「在独立窗口中打开」在面板组、新建文件夹在操作组；和弦语法的别名与拒绝；`mod` 与 `ctrl` 在 Mac 上是两个键、在 Windows 上是同一个键；冲突按表序裁决，输家报 `{ id, chord, resolved, owner }`；覆盖、`null` 解绑与坏值回退；`normalizeKeyBindings` 丢掉未知 id、写不成和弦的值和重复缺省的覆盖；录制语义（裸 Delete 解绑、只按修饰键不算、Esc 本身可录）与显示（`Ctrl+Shift+K` / `⌘⇧K` / `⇧D` / `Esc` / `↑`） |
 | `test/keymap-client.test.mjs` | 146 | bundle 里那份同构拷贝与 `src/domain/keymap.js` 逐条对得上：命令表、和弦语法（17 个样本 × 两个平台）、`keymapBindings` 与 `resolveBindings`（7 张覆盖表 × 两个平台）、`keymapHit` 只认自己那张表的 id、`keymapRecord` 的三种结局（解绑 / 忽略 / 和弦，Esc 落在和弦里） |
 | `test/free-resize.test.mjs` | 231 | 浮窗自由落位的矩形算术：拉边只动被拉的那一对边、对边钉着不动，所以往里拉到 560×360 是那一对停在原地，而不是整块跟着指针滑走；视口减去 8px 阴影留白收口，视口为 0（单测、SSR）时只认下限；`clampedFree` 把拖出屏幕的卡片推回来；八只把手（四边 5px 条、四角 12px）的类名与 `assets/panel.css` 里的光标逐条对得上，边框上一笔都不画、z-index 高过底部 28px 状态栏，八只把手各有一条光标规则；矩形存成窗口的比例（`left`/`top` 恒为比例，`width`/`height` 在 `fixed` 下是像素、在 `percent` 下是比例），`rectPx` 按当前窗口读回来、窗口变大卡片跟着走，`adaptRect` 换读法时像素不变，装不下的矩形收进视口，没有窗口时 percent 矩形不落位；最大化整个落在样式表里：`[data-maximized="true"]` 从 `--dsh-frame-top-clearance`（chrome 结束处，`--dsh-frame-overlay-top` 只兜底）起，左、右、下贴边，放开拖出来的 8px 阴影留白、不加圆角，客户端不算像素框也不另存矩形；标题栏里「独立窗口」排在「最大化」前面 |
+| `test/sidebar-time.test.mjs` | 167 | 侧边栏文件夹 / 工作区行最右侧画出最后会话时间（issue #7）：每个会话的 `at` 沿 home 向祖辈折叠，工作区取它底下最新的那一条、空容器没有时间；父链成环只走一遍；快捷方式行读它指向的目标（会话读活动时间，文件夹 / 工作区读目标的最新时间），死指针没有时间；`activityAtOf` 与 `timeLabelOf` 是同一条规则；行里画出的 `.se-sbtree-time` 文本与空容器不画时间；数量带圆括号，尾部按钮条只对悬停与键盘焦点（:focus-visible / :has）展开、不对鼠标点过的行 :focus-within 常驻；面板主列表的 `ContainerRow` 把时间写进 `.col-date`、带 `has-date` 才显示日期列，左侧树行不画日期 |
 | `test/settings.test.mjs` | 591 | 设置文档的默认值、合并、归一化；日期格式、大小单位、搜索索引的开关都是封闭词表；入口位置、物理效果与悬浮球样式的五个候选各自独立（缺 physics 的旧文档按开处理，非布尔不被强制转换）；独立窗口的 GPU 加速默认开，只认布尔值。旧文档里的 `search.indexCache` 作为未知键被丢弃，不生效；旧文档的尺寸词表只剩 `sizing` 还在读（它是卡片的读法，fixed | percent），`size` / `percent` 两个预设键归一化之后都不在、`free` 也不会被它们顶出来，切模式也不会清掉矩形；`keys.bindings` 是整体替换而不是逐键合并（`{}` 才是恢复默认，逐键合并只能解绑、回不到默认），未知命令与重复缺省的覆盖都被丢掉 |
 | `test/settings-page.test.mjs` | 999 | 设置页真实渲染：打开方式（默认打开方式与入口位置的四选一（含全部关闭）、物理效果开关只写自己的键、悬浮球样式五选一）、搜索索引组（**只剩「空闲时自动建立」一个开关**、进度、重建/删除、失败文案）、AI 字段组（模型与强度都是从宿主目录画出来的 `<select>`、换模型要清掉强度、三个「生成哪几项」开关各自保存、一键补齐的三种答案：入队 / 没活干 / 被拒、累计花费是 token 不是钱）、「关于」组（只剩检查更新、说明与两处链接）、数据目录组（清理缓存在这一组）、危险操作组（DELETE 才亮红按钮）、十三组的先后顺序（功能入口排第三、快捷键组排在搜索索引之后）、显示格式、写请求的 body；Electron 组件的借用：扫描 chip 排在 install 后面、扫出来的候选行、借用走 POST，不用 PUT（借用不是设置）、借用态显示路径，不显示体积、点「断开借用」只发一次 remove；保存下来的设置经 `settingsStore` 交给还挂着的面板（这一组现在是窗口缩放两档 + 遮罩 + 点遮罩关闭，拨一下开关，面板那边读到的就是宿主归一化后的整份文档） |
 | `test/keymap-settings.test.mjs` | 107 | 快捷键组真实渲染：两个分组默认折起来，展开后 12 个 chip（四条面板命令 + 八条操作命令；首条是 panel.open 的 Ctrl+Shift+E、次条 Esc、第四条是 session.detach 的 Shift+D、第五条是 folder.new 的 Ctrl+Shift+N），只展开「面板功能」时 4 个、改过的和弦替换缺省标签、输掉冲突的那条标成未绑定并在 title 里点名赢家、没有覆盖时「恢复默认」置灰、按下它 PUT 的 body 恰好是 `{ keys: { bindings: {} } }` 且页面重新画出 Ctrl+C |
@@ -116,7 +117,7 @@ npm run test:render      # node test/render-smoke.mjs
 | `test/status-merge.test.mjs` | 54 | 状态表合并：每次宣告都交出一张新表、表里带着徽章要的三个字段、同一个状态重播两次行内容不变 |
 | `test/theme-tokens.test.mjs` | 50 | 样式表读的每个 `--sm-*` 变量都得由它自己定义；`<select>` 的选项列表用主题色画，不用深色字面量；token 桥接从主题推导 raised 表面 |
 | `test/service-handle.test.mjs` | 68 | 0.3.0 起宿主会强制 `inject`：清单里只写 slots / locale / uiWorkspace / uiSession 四处硬需求，shortcuts / sessions / hostBridge / sidebarRightTabs / sidebarRight 这些可选服务一律不写（缺一个整个插件就停在 PENDING）；页面把每个 `ctx.get(name)` 换成「读属性即抛 `cannot get property "…" without inject`」的 Proxy 时 `apply()` 不许抛、`serviceProperty` 答 `null`，真给了服务时同一读取器照常返回 |
-| `test/render-smoke.mjs` | 1653 | 每个组件真实渲染一次（不是 `node --test` 的一部分）；详情栏的「AI 字段」段必须紧跟在「备注」之后并带着那一枚按钮，存了字段之后要画出标题/描述/标签三行、每个标签都是**已勾选**的开关并写着「合并所选（2）」；框选那窗 `.selrect` 必须在树里、空白处按下才起框；没选中的会话/文件夹/工作区行 `draggable` 必须是 false，选中或勾选后仍是 true；真起一次拖动后，勾选集（会话与容器两个半边）必须原样交到落点，浏览器读不到 `DataTransfer` 时仍从载荷里答；双击打开落在**第二次按下**上（一次按下只能选中）；状态点与 DSH 同一阶梯（空闲 / 进行中 / 等待审批 / 计划待审 / 等待回答 / 已完成 / 子智能体运行中），「已中断」「异常」两个自造档位不许回来；没进过视口的会话先画成 32px 的 `.rowph` 占位、被观察器看见才换成真行，而选中的那一行与没有 `IntersectionObserver` 的环境一律照常建行；列头那枚「全选」复选框常驻（不再等悬停才显形），三态（未选 / 全选 / 部分）与 `on`、`part` 两个类对得上，`title` 写着 Ctrl+A 且在两种状态下说反话，按一下填满可见集（会话、文件夹、工作区一起，特殊文件夹除外）、再按一下清空 |
+| `test/render-smoke.mjs` | 1655 | 每个组件真实渲染一次（不是 `node --test` 的一部分）；详情栏的「AI 字段」段必须紧跟在「备注」之后并带着那一枚按钮，存了字段之后要画出标题/描述/标签三行、每个标签都是**已勾选**的开关并写着「合并所选（2）」；框选那窗 `.selrect` 必须在树里、空白处按下才起框；没选中的会话/文件夹/工作区行 `draggable` 必须是 false，选中或勾选后仍是 true；真起一次拖动后，勾选集（会话与容器两个半边）必须原样交到落点，浏览器读不到 `DataTransfer` 时仍从载荷里答；双击打开落在**第二次按下**上（一次按下只能选中）；状态点与 DSH 同一阶梯（空闲 / 进行中 / 等待审批 / 计划待审 / 等待回答 / 已完成 / 子智能体运行中），「已中断」「异常」两个自造档位不许回来；没进过视口的会话先画成 32px 的 `.rowph` 占位、被观察器看见才换成真行，而选中的那一行与没有 `IntersectionObserver` 的环境一律照常建行；列头那枚「全选」复选框常驻（不再等悬停才显形），三态（未选 / 全选 / 部分）与 `on`、`part` 两个类对得上，`title` 写着 Ctrl+A 且在两种状态下说反话，按一下填满可见集（会话、文件夹、工作区一起，特殊文件夹除外）、再按一下清空 |
 
 ## 2. 为什么是这些
 

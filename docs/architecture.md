@@ -490,6 +490,13 @@ groups.push({ key, title, icon, count, rows });
 与快捷键的锚点。环境里没有 `IntersectionObserver`（`render-smoke` 的假 document 就是）时全部
 行照常建，行为与从前一致。
 
+主列表的容器行（文件夹 / 工作区 / 快捷方式）在日期列回答「最近一次使用是什么时候」：`Panel` 在
+`14-panel-open-tabs-filter.js` 里把 /bootstrap 的会话按 home 交给 `latestTimesOf` 沿着父链折叠
+（归档被隐藏时不把归档会话算进去，空白和子智能体会话跳过），`ListPane` 用
+`formatWhen(containerAt(...), now)` 写进 `ContainerRow` 的 `col-date`，行带 `has-date` 时
+`assets/panel.css` 才显示这个日期列。固定视图（所有会话 / 回收站 / 待办 / 未分组 / 收藏）和空容器
+不画时间；左侧树行不画日期，只有侧边栏树和这个主列表读同一份「最新会话时间」。
+
 ### 5.4 图标：工具栏与右键菜单是两色，别处是单色
 
 `ICONS`（`lib/client.js`）是一张 16×16、`stroke-width` 1.3、圆头圆角的静态表，
@@ -565,6 +572,10 @@ DSH 自己那一份。于是「自己的侧边栏」直接接管那一格：工�
 数据走 `/bootstrap`（树 + 会话一次拿全），展开状态是本地视图偏好，不进设置文档；当前高亮读
 `uiWorkspace.mainReference.sessionId` 轮询——宿主只换引用对象，不发事件。`所有会话` 与 `回收站`
 在树里被跳过：它们是面板页面，不是侧栏分支。
+
+行尾的时间与宿主自己的行一致：会话行是它自己的活动时间，文件夹 / 工作区行是它底下最新会话的时间
+（`latestTimesOf` 在 `24d-sidebar-swap.js` 里把每条会话的 `at` 沿 home 向祖先折叠；快捷方式行读目标，
+空容器不画时间）。
 
 行长得跟宿主的一样：高度、缩进、字号、圆角、选中底色全部读宿主的变量（`--dsh-sidebar-row-padding`、
 `--dsh-workspace-indent`、`--dsh-sidebar-label-gap`、`--dsw-radius-md`、`--dsw-alias-*`），深度只是
