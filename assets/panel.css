@@ -1598,12 +1598,19 @@ body.se-sbtree-dragging,body.se-sbtree-dragging .se-sbtree-row{cursor:grabbing}
    Drawn in DSH's own conversation header, not inside .se-shell, so the --sm-*
    bridge above does not reach it: every colour here is an alias token with a
    literal fallback, which is also what keeps it in step with a theme plugin. */
-.se-recent-header{grid-template-rows:auto auto !important}
-/* The host's header is one grid row. The strip takes row one for itself and the
-   host's own content drops to row two; the attribute marks the cell the leading
-   slot renders into, whichever element that turns out to be. */
-.se-recent-header > *{grid-row:2 !important;grid-column:1/-1 !important}
-.se-recent-header [data-conversation-header-leading]{grid-row:1 !important;grid-column:1/-1 !important;min-width:0;padding:0 4px 6px !important}
+/* The host header is a two-column grid: the strip sits in column 1 and the title
+   row in column 2, so a wide strip eats the title's width. Once the host title
+   exists, collapse the header to one column and let the strip own row 1; the title
+   row and view tabs auto-place below it. A blank Session has no title nav, so the
+   gate stays off and no empty row is reserved. Key off structure, not a class the
+   host replaces on re-render. */
+header:has(.se-recent-strip):has([class*="titleRow" i] nav){
+  grid-template-columns:minmax(0,1fr) !important;
+}
+header:has(.se-recent-strip):has([class*="titleRow" i] nav) :is([class*="headerLeading" i],[class*="titleRow" i]){
+  grid-column:1/-1 !important;
+}
+.se-recent-strip{flex:0 0 100% !important;min-width:0}
 .se-recent-strip{display:flex;align-items:center;gap:2px;overflow-x:auto;overflow-y:hidden;padding:2px 0 0;scrollbar-width:thin}
 .se-recent-strip::-webkit-scrollbar{height:6px}
 /* Every chip is the same width: a row of chips sized by their titles reads as ragged text, not as tabs. The

@@ -5,6 +5,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { loadClientBundle } from "./support/client-bundle.mjs";
 
@@ -323,4 +324,24 @@ test("recent mode draws as many tabs as the limit says, clamped to the domain ra
   assert.equal(api.stripRows(list, {}, { mode: "recent", limit: 3 }).rows.length, 3);
   assert.equal(api.stripRows(list, {}, { mode: "recent", limit: 99 }).rows.length, 10, "a stored 99 cannot draw more than exist");
   assert.equal(api.stripRows(list, {}, { mode: "recent", limit: 1 }).rows.length, 3, "below the floor the floor wins");
+});
+
+test("the strip owns row one once the host title appears", () => {
+  const css = readFileSync(new URL("../assets/panel.css", import.meta.url), "utf8");
+  assert.match(
+    css,
+    /header:has\(\.se-recent-strip\):has\(\[class\*="titleRow" i\] nav\)\{\s*grid-template-columns:minmax\(0,1fr\) !important;/,
+    "the host title collapses the header to one column",
+  );
+  assert.match(
+    css,
+    /header:has\(\.se-recent-strip\):has\(\[class\*="titleRow" i\] nav\) :is\(\[class\*="headerLeading" i\],\[class\*="titleRow" i\]\)\{\s*grid-column:1\/-1 !important;/,
+    "the strip and title row span the full width instead of sharing columns",
+  );
+  assert.match(
+    css,
+    /\.se-recent-strip\{flex:0 0 100% !important;min-width:0\}/,
+    "the strip fills its leading cell so the title starts on the next row",
+  );
+  assert.doesNotMatch(css, /se-recent-header|grid-template-rows:auto auto/, "no host class mutation and no reserved empty rows");
 });

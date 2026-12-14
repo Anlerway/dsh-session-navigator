@@ -1,12 +1,10 @@
     // ── sessions strip ─────────────────────────────────────────────────────
     // Switching sessions is the one thing this plugin did not shorten: 100+ sessions mean left rail → workspace →
     // row, or the explorer's tree. The strip is the browser's answer — sessions as tabs, one click each — drawn in
-    // DSH's own conversation header, whose single grid row it splits in two. Two ways to fill the row: `recent`
-    // lists the sessions used last, `opened` the ones this window opened, each with its own close button.
-
-    /** The class the strip puts on the header: the reflow lives in assets/panel.css, and a header without a strip
-     * must keep the host's own layout, so the class is added and removed with the strip itself. */
-    const STRIP_HEADER_CLASS = "se-recent-header";
+    // DSH's own conversation header. Once that header has a title, the strip takes row one and the title row and
+    // view tabs move below it; a blank Session keeps the strip inline without reserving an empty row. Two ways to
+    // fill the row: `recent` lists the sessions used last, `opened` the ones this window opened, each with its own
+    // close button.
 
     /** Open one session; a host without the workspace surface leaves the tab inert instead of throwing. */
     function openSessionFromStrip(sessionId) {
@@ -196,21 +194,12 @@
       useSyncExternalStore(openedTabs.subscribe, openedTabs.snapshot, openedTabs.snapshot);
       const list = typeof props?.useSessions === "function" ? props.useSessions((state) => state) : null;
       const workspaces = typeof props?.useWorkspaces === "function" ? props.useWorkspaces((state) => state) : null;
-      const stripRef = useRef(null);
       useEffect(() => {
         void refreshStripPrefs();
       }, []);
       const statuses = useDshSessionStatus();
       const { rows, currentId } = stripRows(list, workspaces, prefs);
       const enabled = prefs.enabled === true && rows.length > 0;
-      useEffect(() => {
-        const header = stripRef.current?.closest?.("header") ?? null;
-        if (!header || !enabled) return () => {};
-        header.classList.add(STRIP_HEADER_CLASS);
-        return () => {
-          header.classList.remove(STRIP_HEADER_CLASS);
-        };
-      }, [enabled]);
       // Off draws nothing at all, not an empty row: a header that keeps a gap reads as a bug.
       if (!enabled) return null;
       const children = [];
@@ -239,7 +228,7 @@
       // `nav`, not `tablist`: the children are ordinary buttons and the refresh nudge is not a tab, so a
       // tablist role would promise arrow-key movement and a selected tab that do not exist. The button's
       // `aria-current` still names the session on screen.
-      return h("nav", { ref: stripRef, className: "se-recent-strip", "aria-label": t("stripLabel") }, ...children);
+      return h("nav", { className: "se-recent-strip", "aria-label": t("stripLabel") }, ...children);
     }
 
     /** Register the strip on DSH's conversation header. `inject` rather than `register`: a DSH build without the
