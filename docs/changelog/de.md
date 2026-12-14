@@ -1,31 +1,29 @@
-Versionshinweise: V1.3.0
+Versionshinweise: V1.3.1
 
 Wichtigste Änderungen
 
-* Eine dritte Öffnungsart ist hinzugekommen: die rechte Seitenleiste
-* Eine vom Plugin selbst gezeichnete Seitenleiste ist neu, jederzeit umschaltbar, mit Baumansicht zum Aufklappen von Ordnern
-* Ein Leitfaden für die erste Verwendung ist neu
-* Die Detailspalte hat eine neue „Karten“-Form, verschiebbar und skalierbar
-* Einige Kompatibilitätskorrekturen für 0.3.0-rc.1, weiterhin wird auch die ältere Version 0.2.2 unterstützt
+* Über der Unterhaltung gibt es jetzt eine Sitzungsleiste; sie arbeitet zunächst wie Browser-Tabs, was den Wechsel zwischen Sitzungen erleichtert, und zeigt außerdem an, ob eine Sitzung läuft
+* Das Overlay-Panel lässt sich an Kanten und Ecken mit der Maus skalieren und mit einem Klick maximieren
+* Die Suche in der Seitenleiste findet jetzt auch Ordner und Arbeitsbereiche, nicht nur Sitzungen
+* Ordner- und Arbeitsbereichszeilen zeigen die Zeit ihrer neuesten Sitzung
+* Der Leitfaden beim ersten Start hat einen neuen Abschnitt zur Sitzungsleiste
 
 Details
 
 Neu
 
-* Andocken an der rechten Seitenleiste (Einstellungen → Öffnungsart → Rechte Seitenleiste)
-* Seitenleiste mit Sitzungsbaum: die aktuelle Sitzung und ihre übergeordneten Ebenen sind mit hellen und dunklen Hintergründen markiert, Arbeitsbereiche und angeheftete Ordner haben jeweils ein eigenes Symbol; der Kopf des Baums behält die Schaltfläche zurück zur nativen Seitenleiste sowie das Ansichtsmenü des Hosts (Sitzungsbaum / flache Liste, archiviert ausgeblendet / alle / nur archiviert)
-* Sechsschrittiger Leitfaden bei der ersten Verwendung: Willkommen, Standard-Öffnungsart, Position des Einstiegs, Seitenleiste, Umschalten
-* Zwei Zustände der Detailspalte: Spalte und Karte. Die Karte lässt sich verschieben und skalieren, Position und Größe werden in layout geschrieben
+* Sitzungsleiste (standardmäßig aus): zeigt zuletzt verwendete Sitzungen (Modus „Zuletzt verwendet“) oder die in diesem Fenster geöffneten Sitzungen (Modus „In diesem Fenster geöffnet“); ein langsam pulsierender Punkt bedeutet läuft, ein schnelles orangefarbenes Pulsieren wartet auf Freigabe, Grün bedeutet beendet
+* Der Leitfaden beim ersten Start hat einen Schritt zur Sitzungsleiste, in dem sie sich direkt einschalten lässt; wer den Leitfaden in 1.3.0 abgeschlossen hat, bekommt diesen Schritt nachgereicht
+* Manuelles Skalieren des Panels: Alle acht Kanten und Ecken lassen sich ziehen, die Titelleiste verschiebt das Panel, und die Schaltfläche in der Titelleiste maximiert es; ein Doppelklick stellt die Standardgröße wieder her, ein Doppelklick im maximierten Zustand die vorherige Größe
+* Die Suche in der Seitenleiste umfasst jetzt Ordner, Arbeitsbereiche und Verknüpfungen: Ordner und Arbeitsbereiche werden über Namen oder Pfad gefunden, eine Verknüpfung über ihr Ziel, und eine passende Sitzung behält ihre übergeordneten Ordner in den Ergebnissen
+* In der flachen Liste stehen gefundene Ordner und Arbeitsbereiche vor den Sitzungen; ein Klick wechselt zurück in die Baumansicht und zeigt die Zeile
 
 Verbessert
 
-* „Im Explorer anzeigen“ startet nicht mehr jedes Mal powershell kalt, sondern läuft über einen bereits vorgewärmten dauerhaften Prozess
-* Die Abhängigkeit des Plugins vom Host ist lockerer geworden: Als erforderliche Dienste bleiben nur slots, locale, uiWorkspace und uiSession, während shortcuts, sessions, hostBridge, sidebarRight und Ähnliches jetzt nur abgefragt werden
+* Nach dem Öffnen der Suche in der Seitenleiste steht der Cursor sofort im Eingabefeld
+* Ordner- und Arbeitsbereichszeilen zeigen die Zeit ihrer neuesten Sitzung
+* Das Panel verliert die festen Voreinstellungen Klein, Mittel, Groß, Extra groß und 50 %–100 %, und alte Voreinstellungen werden nicht mehr gelesen: Sie ziehen das gewünschte Rechteck selbst auf, und „Fest / Prozent“ in den Einstellungen entscheidet nur, wie dieses Rechteck dem Fenster folgt
 
 Behoben
 
-* Beim Umbenennen einer Sitzung kam immer 400 zurück: „assertStandalone is not defined“
-* Beim Verschieben einer Sitzung wurde move-rollback-failed gemeldet
-* Sitzungen aus dem Papierkorb verloren nach der Wiederherstellung ihren Namen
-* Das eigenständige Fenster ließ sich nicht öffnen: Die Route wird jetzt als anonym deklariert
-* Ordner mit doppelter Nummer nutzten das vollbreite „（1）“, was in der englischen Oberfläche störte; jetzt vereinheitlicht auf ASCII " (1)"
+* Beim Öffnen des Overlay-Panels flackert nichts mehr, während Position und Größe korrigiert werden

@@ -1,31 +1,29 @@
-Notas da versão: V1.3.0
+Notas da versão: V1.3.1
 
 Principais mudanças
 
-* Adicionada uma terceira forma de abrir: «barra lateral direita»
-* Adicionada uma barra lateral desenhada pelo próprio plugin, alternável a qualquer momento, com suporte a exibição em árvore de pastas
-* Guia de uso na primeira utilização
-* A barra de detalhes ganha o formato «cartão», que pode ser arrastado e redimensionado
-* Algumas correções de compatibilidade com a versão 0.3.0-rc.1, mantendo ainda o suporte à versão antiga 0.2.2
+* A conversa agora tem uma barra de abas acima; ela começa funcionando como abas do navegador, o que facilita alternar entre sessões e também mostra se uma sessão está em execução
+* O painel sobreposto pode ser redimensionado arrastando as bordas e os cantos, e maximizado com um clique
+* A busca na barra lateral agora encontra pastas e áreas de trabalho, não apenas sessões
+* As linhas de pastas e áreas de trabalho mostram o horário da sessão mais recente
+* A guia de primeira utilização ganhou uma seção sobre a barra de abas
 
 Detalhes
 
 Novidades
 
-* Ancoragem na barra direita (Configurações → Forma de abrir → Barra direita)
-* Barra lateral da árvore de sessões: a sessão atual e as suas superiores são marcadas com fundos de tonalidades diferentes; o espaço de trabalho e as pastas fixadas têm cada um o seu ícone; o cabeçalho da árvore mantém o botão para voltar à barra lateral nativa, além do menu de visualizações do próprio host (árvore de sessões / lista simples, arquivo oculto / tudo / apenas arquivados)
-* Guia de seis passos para a primeira utilização: boas-vindas, forma de abrir predefinida, localização da entrada, barra lateral, como alternar
-* Dois estados da barra de detalhes: coluna e cartão. O cartão pode ser arrastado e redimensionado; a posição e o tamanho são gravados no layout
+* Barra de abas (desligada por padrão): mostra as sessões usadas recentemente (modo «Usadas recentemente») ou as abertas nesta janela (modo «Abertas nesta janela»); um ponto que pulsa devagar indica execução, um piscar laranja rápido indica espera por aprovação, e verde indica concluída
+* A guia de primeira utilização tem uma etapa sobre a barra de abas, onde você pode ativá-la na hora; quem concluiu a guia da 1.3.0 recebe esta etapa
+* Redimensionamento manual do painel: dá para arrastar as oito bordas e cantos, arrastar a barra de título para mover o painel e usar o botão da barra de título para maximizar; clique duplo restaura o tamanho padrão e, maximizado, o tamanho anterior
+* A busca na barra lateral agora cobre pastas, áreas de trabalho e atalhos: pastas e áreas de trabalho correspondem por nome ou caminho, um atalho pelo destino, e uma sessão encontrada mantém as pastas superiores nos resultados
+* Na lista simples, pastas e áreas de trabalho encontradas aparecem antes das sessões; um clique volta à árvore e mostra a linha
 
 Melhorias
 
-* «Mostrar no Explorador» já não inicia powershell a frio de cada vez, passando a usar um processo residente já pré-aquecido
-* A dependência do plugin em relação ao host torna-se mais suave: os serviços obrigatórios ficam reduzidos a slots, locale, uiWorkspace, uiSession; shortcuts, sessions, hostBridge, sidebarRight e afins passam a ser detetados
+* Abrir a busca da barra lateral coloca o cursor direto no campo
+* As linhas de pastas e áreas de trabalho mostram o horário da sessão mais recente
+* O painel não tem mais os presets fixos Pequeno, Médio, Grande, Extra grande e 50%–100%, e presets antigos deixam de ser lidos: você arrasta o retângulo que quiser, e «Fixo / Porcentagem» nas configurações só decide como esse retângulo acompanha a janela
 
 Correções
 
-* O problema de renomear uma sessão devolver sempre 400: «assertStandalone is not defined»
-* Mover uma sessão dava move-rollback-failed
-* As sessões na reciclagem perdiam o nome depois de restauradas
-* A janela independente não abria: a rota passa a ser declarada como anónima
-* As pastas com nomes duplicados numerados usavam «（1）» de largura total, o que fica estranho na interface em inglês; unifica-se para ASCII « (1)»
+* Abrir o painel sobreposto não pisca mais enquanto a posição e o tamanho são corrigidos

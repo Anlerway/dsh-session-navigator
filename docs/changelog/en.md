@@ -1,31 +1,29 @@
-Release notes: V1.3.0
+Release notes: V1.3.1
 
 Highlights
 
-* Added a third way to open the plugin: the right sidebar
-* Added a sidebar drawn by the plugin itself, switchable at any time, with tree-style expansion of folders
-* Added a first-use guide
-* Added a "card" form to the detail column, draggable and resizable
-* Some compatibility fixes for 0.3.0-rc.1, while version 0.2.2 is still supported
+* The conversation now has a Sessions strip above it; it starts out working like browser tabs, which makes switching between sessions easier and also shows whether a session is running
+* The Overlay panel can be resized by dragging its edges and corners, and maximized with one click
+* Sidebar search now finds folders and Workspaces, not just sessions
+* Folder and Workspace rows show the time of their newest session
+* The first-run tour has a new Sessions strip section
 
 Details
 
 New
 
-* Docking in the right sidebar (Settings → Open mode → Right sidebar)
-* Session-tree sidebar: the current session and its ancestors are marked with light and dark background tints, working areas and pinned folders each have an icon; the tree header keeps the button back to the native sidebar and the host's own view menu (session tree / flat list, archived hidden / all / archived only)
-* A six-step first-use guide: welcome, default open mode, entry location, sidebar, how to switch
-* Two states for the detail column: column and card. The card can be dragged and resized, and its position and size are written into layout
+* Sessions strip (off by default): shows recently used sessions (Recently used mode) or the sessions opened in this window (Opened in this window mode); a slowly pulsing dot means running, a fast orange pulse means waiting for approval, and green means finished
+* The first-run tour has a Sessions strip step where you can turn it on right away; anyone who finished the 1.3.0 tour is taken to this step
+* Manual panel resizing: drag any of the eight edges and corners, drag the titlebar to move it, and use the titlebar button to maximize; double-click restores the default size, and double-clicking while maximized restores the previous size
+* Sidebar search now covers folders, Workspaces and shortcuts: folders and Workspaces match by name or path, a shortcut matches what it points at, and a matching session still keeps its parent folders in the results
+* In the flat list, folders and Workspaces found by a search sit above the sessions; clicking one switches back to the tree and reveals that row
 
 Improved
 
-* "Reveal in Explorer" no longer cold-starts powershell every time; it now goes through a resident process that is already warmed up
-* The plugin's dependency on the host is softer: the only required services left are slots, locale, uiWorkspace and uiSession, while shortcuts, sessions, hostBridge, sidebarRight and the like are now probed
+* Opening the sidebar search puts the caret straight into its input
+* Folder and Workspace rows show the time of their newest session
+* The panel loses the Small, Medium, Large, Extra large and 50%–100% fixed presets, and old presets are no longer read: you drag out the rectangle you want, and Fixed / Percentage in Settings only decides how that rectangle follows the window
 
 Fixed
 
-* Renaming a session always returned 400: "assertStandalone is not defined"
-* Moving a session reported move-rollback-failed
-* Sessions restored from the trash lost their name
-* The standalone window would not open: the route is now declared anonymous
-* Duplicate-numbered folders used the full-width "（1）", which looked out of place in the English UI; now unified to ASCII " (1)"
+* Opening the Overlay panel no longer flickers while its position and size are being corrected

@@ -1,31 +1,29 @@
-Notes de version : V1.3.0
+Notes de version : V1.3.1
 
 Principaux changements
 
-* Ajout d'un troisième mode d'ouverture : la barre latérale droite
-* Ajout d'une barre latérale dessinée par le plugin, commutable à tout moment, avec affichage arborescent des dossiers
-* Ajout d'un guide de prise en main à la première utilisation
-* Ajout d'une forme « carte » pour la colonne de détail, déplaçable et redimensionnable
-* Quelques corrections de compatibilité pour la version 0.3.0-rc.1, tout en conservant la prise en charge de l'ancienne version 0.2.2
+* La conversation dispose désormais d’une barre d’onglets au-dessus ; elle fonctionne au départ comme des onglets de navigateur, ce qui facilite le passage d’une session à l’autre et indique aussi si une session est en cours
+* Le panneau superposé peut être redimensionné en faisant glisser ses bords et ses coins, et agrandi d’un clic
+* La recherche de la barre latérale trouve désormais les dossiers et les espaces de travail, pas seulement les sessions
+* Les lignes des dossiers et des espaces de travail affichent l’heure de leur session la plus récente
+* La visite guidée de première utilisation comporte une nouvelle section sur la barre d’onglets
 
 Détails
 
 Nouveautés
 
-* Ancrage dans la barre latérale droite (Paramètres → Mode d'ouverture → Barre latérale droite)
-* Barre latérale avec l'arborescence des sessions : la session courante et ses parents sont signalés par des fonds clairs et foncés, les espaces de travail et les dossiers épinglés ont chacun leur icône ; l'en-tête de l'arbre conserve le bouton de retour à la barre latérale native, ainsi que le menu d'affichage propre à l'hôte (arborescence des sessions / liste plate, archivées masquées / toutes / archivées uniquement)
-* Guide en six étapes à la première utilisation : bienvenue, mode d'ouverture par défaut, emplacement de l'entrée, barre latérale, comment basculer
-* Deux états pour la colonne de détail : colonne et carte. La carte est déplaçable et redimensionnable, sa position et sa taille sont écrites dans layout
+* Barre d’onglets (désactivée par défaut) : affiche les sessions utilisées récemment (mode « Utilisées récemment ») ou celles ouvertes dans cette fenêtre (mode « Ouvertes dans cette fenêtre ») ; un point qui pulse lentement indique une session en cours, un clignotement orange rapide une attente d’approbation, et le vert une session terminée
+* La visite guidée de première utilisation comporte une étape sur la barre d’onglets, où vous pouvez l’activer directement ; les personnes ayant terminé la visite de 1.3.0 sont amenées à cette étape
+* Redimensionnement manuel du panneau : les huit bords et coins sont déplaçables, la barre de titre déplace le panneau et son bouton l’agrandit ; un double-clic rétablit la taille par défaut, et un double-clic une fois agrandi rétablit la taille précédente
+* La recherche de la barre latérale couvre désormais les dossiers, les espaces de travail et les raccourcis : les dossiers et les espaces de travail correspondent par nom ou par chemin, un raccourci par sa cible, et une session trouvée conserve ses dossiers parents dans les résultats
+* Dans la liste plate, les dossiers et les espaces de travail trouvés passent avant les sessions ; un clic revient à l’arbre et affiche la ligne
 
 Améliorations
 
-* « Localiser dans l'explorateur » ne démarre plus powershell à froid chaque fois : il passe désormais par un processus résident déjà préchauffé
-* La dépendance du plugin à l'hôte s'assouplit : seuls slots, locale, uiWorkspace et uiSession restent des services obligatoires, tandis que shortcuts, sessions, hostBridge, sidebarRight et autres sont désormais sondés
+* À l’ouverture de la recherche de la barre latérale, le curseur se place directement dans le champ
+* Les lignes des dossiers et des espaces de travail affichent l’heure de leur session la plus récente
+* Le panneau perd les préréglages fixes Petit, Moyen, Grand, Très grand et 50 %–100 %, et les anciens préréglages ne sont plus lus : vous dessinez le rectangle voulu à la souris, et « Fixe / Pourcentage » dans les réglages décide seulement comment ce rectangle suit la fenêtre
 
 Corrections
 
-* Le renommage d'une session renvoyait systématiquement 400 : « assertStandalone is not defined »
-* Le déplacement d'une session signalait move-rollback-failed
-* Les sessions restaurées depuis la corbeille perdaient leur nom
-* La fenêtre autonome ne s'ouvrait pas : la route est désormais déclarée comme anonyme
-* Les dossiers à numéro en double utilisaient le «（1）» pleine chasse, incongru dans l'interface anglaise ; ils sont maintenant uniformisés en ASCII " (1)"
+* L’ouverture du panneau superposé ne clignote plus pendant la correction de sa position et de sa taille
