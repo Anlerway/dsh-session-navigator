@@ -22,7 +22,7 @@ const DOM = {
 };
 
 /** A host that answers the slot table: `inject` runs the registration immediately when the slot exists. */
-function makeHost({ withSlot = true } = {}) {
+function makeHost({ withSlot = true, openSession = true } = {}) {
   const registered = [];
   const injected = [];
   const opened = [];
@@ -44,7 +44,8 @@ function makeHost({ withSlot = true } = {}) {
       return () => {};
     },
     inject: () => () => {},
-    get: (name) => (name === "uiWorkspace" ? { openSession: (id) => opened.push(id) } : undefined),
+    get: (name) =>
+      name === "uiWorkspace" && openSession ? { openSession: (id) => opened.push(id) } : undefined,
   };
   return { host, registered, injected, opened };
 }
@@ -230,6 +231,36 @@ test("opened mode appends each session on the right, in the order it was opened"
   b.retainedBy = { mainView: 0 };
   assert.deepEqual(api.stripRows(list, {}, prefs()).rows.map((row) => row.id), ["a", "b"], "switching back does not duplicate");
   assert.equal(a.updatedAt, b.updatedAt, "order is the opening order, not the clock");
+});
+
+test("opened mode keeps a blank tab after another session takes the screen", () => {
+  const { api } = load();
+  api.stripPrefs.set({ enabled: true, mode: "opened" });
+  const blank = session("blank", { blank: true, retainedBy: { mainView: 1 } });
+  const other = session("other");
+  const list = { ids: ["blank", "other"], byId: { blank, other } };
+  const rows = () => api.stripRows(list, {}, api.stripPrefs.snapshot()).rows.map((row) => row.id);
+
+  assert.deepEqual(rows(), ["blank"], "the new conversation starts the row");
+  blank.retainedBy = { mainView: 0 };
+  other.retainedBy = { mainView: 1 };
+  assert.deepEqual(rows(), ["blank", "other"], "switching away does not delete the blank tab");
+});
+
+test("a refused open leaves the current tab in place when closing it", () => {
+  const { api, opened } = load({ openSession: false });
+  api.stripPrefs.set({ enabled: true, mode: "opened" });
+  const a = session("a", { retainedBy: { mainView: 1 } });
+  const b = session("b");
+  const list = { ids: ["a", "b"], byId: { a, b } };
+  api.stripRows(list, {}, api.stripPrefs.snapshot());
+  a.retainedBy = { mainView: 0 };
+  b.retainedBy = { mainView: 1 };
+  api.stripRows(list, {}, api.stripPrefs.snapshot());
+
+  assert.equal(api.closeOpenedTab("b", "b"), null, "no switch happened");
+  assert.deepEqual(api.openedTabs.ids, ["a", "b"], "the current tab is still there to return to");
+  assert.deepEqual(opened, [], "the host never opened the neighbour");
 });
 
 test("opened mode closes any tab, and closing the one on screen walks to its left neighbour", () => {
