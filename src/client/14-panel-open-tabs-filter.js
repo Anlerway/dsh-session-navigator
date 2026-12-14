@@ -477,12 +477,6 @@
         // The panel is an overlay over the app; the settings window wants the screen.
         panelStore.set(false);
       }, [t]);
-      const sizing = settings?.shell?.modal?.sizing === "percent" ? "percent" : "fixed";
-      // One attribute carries the size: the fixed and percentage presets never overlap, so CSS keys
-      // off data-size once data-sizing says which vocabulary it belongs to.
-      const modalSize = sizing === "percent"
-        ? settings?.shell?.modal?.percent ?? "p70"
-        : settings?.shell?.modal?.size ?? "md";
       const modalDim = Number(settings?.shell?.modal?.dim) || 0;
       const closeOnBackdrop = settings?.shell?.modal?.closeOnBackdrop !== false;
 

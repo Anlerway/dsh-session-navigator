@@ -133,7 +133,7 @@ const source = readFileSync(new URL("../lib/client.js", import.meta.url), "utf8"
   .replace(
     "    exports.apply = apply;",
     [
-      "    exports.__test = { Trow, SessionRow, ContainerRow, TreePane, ListPane, DetailPane, FilterDialog, SearchScopeDialog, CommandMenu, DialogHost, frameSizeOf, PanelBoundary, iconOfNode, nodeLabel, headerActionsFor, hdrIcon, dialogStore, askConfirm, DialogChannel, DialogHost, SessionHeaderActions, SessionMenuItems, splitDragIds, draggedSessionIds, draggedNodeIds, summaryStore, statusOf, withDshStatus, pendingKindOf, SidebarTree, SidebarRow, SidebarHeaderButton, sidebarMode };",
+      "    exports.__test = { Trow, SessionRow, ContainerRow, TreePane, ListPane, DetailPane, FilterDialog, SearchScopeDialog, CommandMenu, DialogHost, PanelBoundary, iconOfNode, nodeLabel, headerActionsFor, hdrIcon, dialogStore, askConfirm, DialogChannel, DialogHost, SessionHeaderActions, SessionMenuItems, splitDragIds, draggedSessionIds, draggedNodeIds, summaryStore, statusOf, withDshStatus, pendingKindOf, SidebarTree, SidebarRow, SidebarHeaderButton, sidebarMode };",
       "    exports.apply = apply;",
     ].join("\n"),
   );
@@ -239,7 +239,7 @@ console.log("panel render ok:", Boolean(panelTree));
 // ── surface mode ────────────────────────────────────────────────────────────
 // Two modes only: floating window and detached window. The old "let DSH's Modal host
 // the panel" axis is gone, and with it the data-hosted attribute that marked it.
-const { Trow, SessionRow, ContainerRow, TreePane, ListPane, DetailPane, FilterDialog, SearchScopeDialog, CommandMenu, DialogHost, frameSizeOf, PanelBoundary, draggedSessionIds, draggedNodeIds, summaryStore, SidebarTree, SidebarRow, SidebarHeaderButton } = mod.__test;
+const { Trow, SessionRow, ContainerRow, TreePane, ListPane, DetailPane, FilterDialog, SearchScopeDialog, CommandMenu, DialogHost, PanelBoundary, draggedSessionIds, draggedNodeIds, summaryStore, SidebarTree, SidebarRow, SidebarHeaderButton } = mod.__test;
 
 const shellNode = findAll(panelTree, hasClass("se-shell"))[0] ?? null;
 if (!shellNode) throw new Error("the panel must render a .se-shell");
@@ -247,6 +247,14 @@ if ("data-hosted" in (shellNode.props ?? {})) throw new Error("data-hosted must 
 if ("data-mode" in (shellNode.props ?? {})) throw new Error("data-mode must be gone: there is one surface, not two");
 if (findAll(panelTree, hasClass("se-native-frame")).length > 0) throw new Error("no native frame may be rendered");
 console.log("panel surface: single floating card");
+
+// Resize handles: eight, four sides and four corners, each wearing its own class and
+// painting nothing. A handle missing here is a border nobody can grab.
+const handles = findAll(panelTree, (cls) => /(^| )se-(edge|corner)( |$)/.test(cls));
+if (handles.length !== 8) throw new Error("eight resize handles expected, got " + handles.length);
+if (new Set(handles.map((node) => node.props.className)).size !== 8) throw new Error("each handle must wear its own class");
+if (handles.some((node) => typeof node.props.onPointerDown !== "function")) throw new Error("every handle must start a gesture");
+console.log("resize handles ok: 8 (4 sides + 4 corners), each with its own class");
 
 const settings = registered.find(([name]) => name === "settings.section")[1];
 console.log("settings render ok:", Boolean(render({ type: settings.component, props: {} })));
@@ -1434,26 +1442,6 @@ if (dialogLayer.props?.onMouseDown === undefined) {
 primitivesStub.Modal = savedModal;
 primitivesStub.RiskConfirmation = savedRisk;
 console.log("dialogs fallback: local layer when the host lends no primitives");
-
-// ── sizing ─────────────────────────────────────────────────────────────────
-// The host has modalSizeOf; the bundle cannot import it, so the two are pinned to
-// the same answers here. A drift would make the panel and the settings page disagree
-// about what "medium" means.
-const cases = [
-  [{ sizing: "fixed", size: "sm" }, { width: "min(860px, 94vw)", height: "min(560px, 90vh)" }],
-  [{ sizing: "fixed", size: "md" }, { width: "min(1100px, 94vw)", height: "min(720px, 90vh)" }],
-  [{ sizing: "fixed", size: "lg" }, { width: "min(1320px, 94vw)", height: "min(820px, 90vh)" }],
-  [{ sizing: "fixed", size: "xl" }, { width: "min(1600px, 94vw)", height: "min(960px, 90vh)" }],
-  [{ sizing: "percent", percent: "p50" }, { width: "50vw", height: "50vh" }],
-  [{ sizing: "percent", percent: "p100" }, { width: "100vw", height: "100vh" }],
-];
-for (const [input, expected] of cases) {
-  const actual = frameSizeOf(input);
-  if (actual.width !== expected.width || actual.height !== expected.height) {
-    throw new Error("frameSizeOf(" + JSON.stringify(input) + ") = " + JSON.stringify(actual) + ", expected " + JSON.stringify(expected));
-  }
-}
-console.log("sizing presets ok:", cases.length);
 
 // ── DSH's own session surfaces ─────────────────────────────────────────────
 // The header strip and the two row-menu entries are mounted by DSH, outside the

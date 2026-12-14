@@ -9,16 +9,19 @@ import { normalizeKeyBindings } from "./keymap.js";
 import { isUsableDataDir } from "../paths.js";
 
 /**
- * How the panel's size is expressed: `fixed` is a pixel size that survives a browser resize,
- * `percent` a share of the viewport. Kept apart because "80%" and "1280px" are different intents.
+ * The smallest card a drag may leave behind. Below this the two panes have nothing left to show. The
+ * client clamps to the same pair — it has to know the floor while the pointer is still down — while this
+ * copy decides what a stored rectangle is allowed to be.
+ */
+export const MODAL_FREE_MIN = Object.freeze({ width: 560, height: 360 });
+
+/**
+ * The two rules a stored rectangle can be read under, and the whole of the size vocabulary: `fixed` keeps
+ * the pixel width and height the user dragged, `percent` keeps the share of the window it covered. The
+ * position is a share of the window either way, so the card travels with a window that grows instead of
+ * staying on a pixel column that no longer means anything. There are no preset sizes to name.
  */
 export const MODAL_SIZING = Object.freeze(["fixed", "percent"]);
-
-/** Preset fixed sizes, in pixels; the client maps them to CSS. */
-export const MODAL_FIXED_SIZES = Object.freeze(["sm", "md", "lg", "xl"]);
-
-/** Preset percentage sizes, as a share of the viewport. */
-export const MODAL_PERCENT_SIZES = Object.freeze(["p50", "p70", "p85", "p100"]);
 
 /** Upper bound for the scrim, so a wallpaper never goes black. */
 export const MAX_DIM = 0.8;
@@ -157,11 +160,14 @@ export function defaultSettings() {
       // most recent sessions `recent` draws.
       strip: { enabled: false, mode: "opened", limit: STRIP_LIMIT_DEFAULT },
       modal: {
-        sizing: "fixed",
-        size: "md",
-        percent: "p70",
         dim: 0,
         closeOnBackdrop: true,
+        // How a stored rectangle is read (see MODAL_SIZING). Fixed is the default: it is what the card looks
+        // like before anything is dragged.
+        sizing: "fixed",
+        // The rectangle the user last dragged the panel to, or null for the default box. A double-click on
+        // the titlebar or a handle clears it; the mode above says what its width and height mean.
+        free: null,
       },
       // Detached window rendering and geometry: gpu is on, and the helper reports back when the graphics
       // stack cannot do it, so the host settles on false. bounds null means never placed; the client centres
@@ -423,16 +429,14 @@ export function normalizeSettings(raw) {
   }
 
   const modal = shell.modal && typeof shell.modal === "object" ? shell.modal : {};
-  if (MODAL_SIZING.includes(modal.sizing)) out.shell.modal.sizing = modal.sizing;
-  // The legacy presets (sm/md/lg/full) fold into the fixed/percent split instead of being dropped.
-  if (MODAL_FIXED_SIZES.includes(modal.size)) out.shell.modal.size = modal.size;
-  else if (modal.size === "full") {
-    out.shell.modal.sizing = "percent";
-    out.shell.modal.percent = "p100";
-  }
-  if (MODAL_PERCENT_SIZES.includes(modal.percent)) out.shell.modal.percent = modal.percent;
+  // A document written by a build with presets still carries `size` and `percent` on disk. Neither is read —
+  // they named four boxes no surface can pick any more — but `sizing` is: it is the rule the card is drawn
+  // under, and it survived the presets that used to sit beside it.
   if (Number.isFinite(modal.dim)) out.shell.modal.dim = Math.min(MAX_DIM, Math.max(0, modal.dim));
   if (typeof modal.closeOnBackdrop === "boolean") out.shell.modal.closeOnBackdrop = modal.closeOnBackdrop;
+  if (MODAL_SIZING.includes(modal.sizing)) out.shell.modal.sizing = modal.sizing;
+  // The dragged rectangle, validated like the window bounds: a rule and four usable numbers, or nothing.
+  out.shell.modal.free = normalizeFreeRect(modal.free);
 
   const windowOptions = shell.window && typeof shell.window === "object" ? shell.window : {};
   if (typeof windowOptions.gpu === "boolean") out.shell.window.gpu = windowOptions.gpu;
@@ -536,33 +540,37 @@ export function normalizeBounds(value) {
   };
 }
 
+/** A share of the window, kept to four places: 0.1234 of 1400 px is 172.76 px, and the digits past that
+ * are noise the client would round away anyway. */
+const toShare = (value) => Math.round(value * 1e4) / 1e4;
+
 /**
- * CSS size for a modal, honouring the fixed/percent split: a fixed size is clamped with `min()`, so
- * 1280px on a 900px browser shrinks the panel instead of pushing its edges off-screen.
+ * The rectangle a drag left behind, or null when there is nothing usable to restore. Deliberately not
+ * `normalizeBounds`: a panel has two panes to show, so its floor is larger than a window's. A rectangle
+ * the screen has since shrunk under is left as it is — the client knows the viewport and clamps there.
  *
- * @param {{ sizing?: string, size?: string, percent?: string } | null | undefined} modal
- * @returns {{ width: string, height: string }}
+ * The shape says how to read itself: `left` and `top` are always shares of the window, so the card moves
+ * with the window; `width` and `height` are pixels under `fixed` and shares under `percent`. A rectangle
+ * with no unit predates that rule, and guessing what its four numbers meant would put the card somewhere
+ * the user never dragged it — so it is dropped and the card opens at the default box.
+ *
+ * @param {any} value
+ * @returns {{ unit: "fixed" | "percent", left: number, top: number, width: number, height: number } | null}
  */
-export function modalSizeOf(modal) {
-  const sizing = modal?.sizing === "percent" ? "percent" : "fixed";
-  if (sizing === "percent") {
-    const share = PERCENT_SHARES[modal?.percent] ?? PERCENT_SHARES.p70;
-    return { width: `${share}vw`, height: `${share}vh` };
+export function normalizeFreeRect(value) {
+  if (!value || typeof value !== "object") return null;
+  if (!MODAL_SIZING.includes(value.unit)) return null;
+  const numbers = ["left", "top", "width", "height"].map((key) => Number(value[key]));
+  if (!numbers.every((number) => Number.isFinite(number))) return null;
+  const [left, top, width, height] = numbers;
+  // A share outside 0..1 is not a place on this screen; the client would only have to clamp it back in.
+  if (left < 0 || left > 1 || top < 0 || top > 1) return null;
+  if (value.unit === "percent") {
+    if (!(width > 0) || width > 1 || !(height > 0) || height > 1) return null;
+    return { unit: "percent", left: toShare(left), top: toShare(top), width: toShare(width), height: toShare(height) };
   }
-  const preset = FIXED_SIZES[modal?.size] ?? FIXED_SIZES.md;
-  return {
-    width: `min(${preset.width}px, 94vw)`,
-    height: `min(${preset.height}px, 90vh)`,
-  };
+  if (width < MODAL_FREE_MIN.width || height < MODAL_FREE_MIN.height) return null;
+  return { unit: "fixed", left: toShare(left), top: toShare(top), width: Math.round(width), height: Math.round(height) };
 }
 
-/** Fixed presets, in CSS pixels. */
-const FIXED_SIZES = Object.freeze({
-  sm: { width: 860, height: 560 },
-  md: { width: 1100, height: 720 },
-  lg: { width: 1320, height: 820 },
-  xl: { width: 1600, height: 960 },
-});
 
-/** Percentage presets, as whole viewport shares. */
-const PERCENT_SHARES = Object.freeze({ p50: 50, p70: 70, p85: 85, p100: 100 });

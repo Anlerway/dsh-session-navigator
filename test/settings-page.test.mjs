@@ -89,6 +89,26 @@ test("picking 独立弹窗 saves the mode and nothing else", async () => {
   assert.match(chipsAfter[1].props.className, /\bon\b/);
 });
 
+test("a saved setting is carried to the panel that is still mounted behind the page", async () => {
+  // The settings page is DSH's own surface, so the panel does not unmount when it
+  // opens; without this hop a change made here only landed on the next open.
+  const { tree, api } = await renderSettings({ mode: "panel", component: "ready" });
+  assert.equal(api.settingsStore.get(), null, "nothing has been saved yet");
+  const group = collect(tree, byClass("se-set-grp")).find((node) => textOf(node).includes("setGroupModal"));
+  const toggle = collect(group, byClass("se-set-switch"))[0];
+  assert.ok(toggle, "the panel-window group leads with the backdrop switch");
+  // The sizing row is back above it: two modes, and no preset row under them any more.
+  assert.equal(collect(group, byClass("se-set-chip")).length, 2, "fixed and percent are the only size words");
+  toggle.props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  // The host's normalised document, not the patch that was sent: that is what the
+  // card reads, so a field the host filled in arrives with it.
+  const carried = api.settingsStore.get();
+  assert.ok(carried, "the answer travels to the store");
+  assert.equal(carried.shell.modal.closeOnBackdrop, false);
+  assert.equal(carried.shell.modal.free, null, "and the card keeps the box it is drawn in");
+});
+
 test("a document written before the setting existed shows 浮窗, not an empty group", async () => {
   const fetchImpl = recordingFetch(() => ({ ok: true, result: settingsDocument(undefined, "absent") }));
   const driver = makeReact();

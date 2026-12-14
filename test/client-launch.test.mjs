@@ -10,6 +10,7 @@ import { ballDocument as makeBallDocument, loadClientBundle, recordingFetch } fr
 
 const EXPOSE = [
   "openNativeSettings",
+  "settingsStore",
   "openSettingsTarget",
   "openSettingsFromBridge",
   "windowHost",
@@ -933,5 +934,33 @@ test("a panel close states whether the user asked for it", () => {
   bundle.panelStore.toggle(); // the sidebar entry
 
   assert.deepEqual(reasons, ["open", "auto", "open", "user", "open", "user"]);
+});
+
+// ── The settings store ───────────────────────────────────────────────────────
+// The settings page is DSH's own surface, so the panel can still be mounted
+// behind it. What the page writes has to reach that card, and a bootstrap
+// request would be a whole library for one size.
+
+test("a settings write is carried to whoever is mounted behind it", () => {
+  const { test: api } = loadClientBundle({ expose: EXPOSE });
+  const seen = [];
+  const stop = api.settingsStore.subscribe((version) => seen.push(version));
+  assert.equal(api.settingsStore.get(), null, "nothing has been written yet");
+
+  const doc = { shell: { modal: { free: { left: 0, top: 0, width: 900, height: 600 } } } };
+  api.settingsStore.set(doc);
+  assert.equal(api.settingsStore.get(), doc, "the document itself travels, not a copy");
+  assert.equal(api.settingsStore.getSnapshot(), 1);
+
+  // Anything that is not a document must leave the card's copy alone: a host
+  // answering with a string or a null would otherwise blank the card's settings.
+  api.settingsStore.set(null);
+  api.settingsStore.set("settings");
+  assert.equal(api.settingsStore.get(), doc);
+  assert.equal(api.settingsStore.getSnapshot(), 1, "junk is not a version");
+
+  stop();
+  api.settingsStore.set({ shell: null });
+  assert.deepEqual(seen, [1], "an unsubscribed listener is not called");
 });
 

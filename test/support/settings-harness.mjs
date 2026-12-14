@@ -5,7 +5,7 @@
  */
 import { loadClientBundle, recordingFetch } from "./client-bundle.mjs";
 
-export const EXPOSE = ["SettingsSection"];
+export const EXPOSE = ["SettingsSection", "settingsStore"];
 
 /** Shallow dependency comparison; functions are never news. */
 function sameDeps(previous, next) {
@@ -162,7 +162,7 @@ export function settingsDocument(mode, component, uiLang = "auto", wallpaper = n
       wallpaper: wallpaper ?? { enabled: true, blur: 0, frost: 60, dim: 10, sync: true, custom: "", customName: "" },
       shell: {
         open: { mode },
-        modal: { sizing: "fixed", size: "md", percent: "p70", dim: 0, closeOnBackdrop: true },
+        modal: { dim: 0, closeOnBackdrop: true, free: null },
         window: { gpu, alwaysOnTop: false, bounds: null },
         header: { style: "auto" },
 // The entry location is the sidebar footer, the shape an upgraded install keeps;

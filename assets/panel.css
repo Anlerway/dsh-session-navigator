@@ -54,8 +54,10 @@
    fixed + inset 0 + margin auto, because the overlay host is itself a fixed
    pointer-events:none layer and flex centring inside it is unreliable.
 
-   data-size comes from settings.shell.modal.size and is set by Panel, so the
-   CSS never has to guess which preset is active.
+   This box is the default size: 1100 × 720, capped so a smaller window shrinks it
+   instead of pushing its edges off-screen. Nothing names that size in settings —
+   a card the user has dragged carries its own rectangle, see
+   [data-placed="free"] below.
 
    Hard constraint 10 (实现粗规划.md): no backdrop-filter and no darkening.
    The panel must stay legible over a wallpaper, so it is painted with an
@@ -72,8 +74,8 @@
   z-index: 900;
   display: flex;
   flex-direction: column;
-  width: min(1100px, 92vw);
-  height: min(720px, 88vh);
+  width: min(1100px, 94vw);
+  height: min(720px, 90vh);
   /* Centring in the viewport is only right when the whole viewport is ours.
      On Windows DSH draws its own titlebar across the top, and the app
      publishes where that chrome ends in --dsh-frame-overlay-top (clearance
@@ -93,40 +95,56 @@
 }
 .se-shell *{box-sizing: border-box;}
 
-/* Preset sizes. "full" is a percentage so a narrow window cannot overflow. */
-/* Fixed sizes are pixel presets clamped to the viewport, so a 1600px choice on
-   a 900px browser shrinks instead of overflowing. Percentages follow the
-   window, which is the other thing a user can mean by "size". Both are written
-   by Panel from settings.shell.modal.{sizing,size,percent}. */
-.se-shell[data-size="sm"]{width:min(860px,94vw);height:min(560px,90vh)}
-.se-shell[data-size="md"]{width:min(1100px,94vw);height:min(720px,90vh)}
-.se-shell[data-size="lg"]{width:min(1320px,94vw);height:min(820px,90vh)}
-.se-shell[data-size="xl"]{width:min(1600px,94vw);height:min(960px,90vh)}
-.se-shell[data-sizing="percent"]{
+/* 自由拖放. After the user drags the card, the rectangle in settings.shell.modal.free
+   is the size *and* the position: absolute placement replaces the centred default
+   box above, because a centred box has no coordinates to drag from. The cap is the
+   viewport, so a rectangle remembered on a wide screen still fits a narrow one —
+   the client clamps to the same edges while the pointer is still down. */
+.se-shell[data-placed="free"]{
+  inset: auto;
+  margin: 0;
+  left: var(--se-x, 0px);
+  top: var(--se-y, 0px);
   width: var(--se-w);
   height: var(--se-h);
-  /* A percentage size is a share of the window, so it starts where the window's
-     own chrome ends (--dsh-frame-top-clearance is that edge, not the chrome plus
-     the usual 20 px breathing room) and runs to the bottom edge. Centring a
-     100vh box between two equal margins would leave a band of the app above and
-     below it, which is the thing "fill the window" is asking not to see. Fixed
-     presets keep the symmetric cap on .se-shell above. */
-  inset: var(--dsh-frame-top-clearance, 0px) 0 0;
-  max-height: calc(100vh - var(--dsh-frame-top-clearance, 0px));
+  max-width: calc(100vw - 8px);
+  max-height: calc(100vh - 8px);
 }
-.se-shell[data-sizing="percent"][data-size="p50"]{--se-w:50vw;--se-h:50vh}
-.se-shell[data-sizing="percent"][data-size="p70"]{--se-w:70vw;--se-h:70vh}
-.se-shell[data-sizing="percent"][data-size="p85"]{--se-w:85vw;--se-h:85vh}
-.se-shell[data-sizing="percent"][data-size="p100"]{--se-w:100vw;--se-h:100vh}
-
+/* Resize handles. A window's frame is itself the handle; a floating card has no frame
+   to spare, so the handles are four strips and four corner squares laid *over* its
+   1px border. They paint nothing — not even on hover. The cursor is the whole
+   affordance, the way a desktop window's border is only a cursor until you pull it.
+   Nothing is drawn anywhere on the frame: a mark on a card that is always on screen
+   reads as decoration long before anyone works out what it does.
+   Two numbers are load-bearing. z-index: the status bar (z-index 9) is the panel's
+   last 28px and would swallow the bottom strip whole, so the handles sit above it.
+   5px: the outer gutter of the panes' scrollbars, since a 12px scrollbar band only
+   paints a 4px thumb inside itself and an edge that hugs the border takes nothing
+   the thumb needs. 12px is where the strips stop and the corners begin, so the frame
+   is covered end to end with no dead pixel between the two. touch-action keeps a
+   drag from scrolling what is underneath. */
+.se-shell .se-edge,
+.se-shell .se-corner{
+  position: absolute;
+  z-index: 11;
+  touch-action: none;
+}
+.se-shell .se-edge-n{ top: 0; left: 12px; right: 12px; height: 5px; cursor: ns-resize; }
+.se-shell .se-edge-s{ bottom: 0; left: 12px; right: 12px; height: 5px; cursor: ns-resize; }
+.se-shell .se-edge-w{ left: 0; top: 12px; bottom: 12px; width: 5px; cursor: ew-resize; }
+.se-shell .se-edge-e{ right: 0; top: 12px; bottom: 12px; width: 5px; cursor: ew-resize; }
+.se-shell .se-corner{ width: 12px; height: 12px; }
+.se-shell .se-corner-nw{ top: 0; left: 0; cursor: nwse-resize; }
+.se-shell .se-corner-ne{ top: 0; right: 0; cursor: nesw-resize; }
+.se-shell .se-corner-sw{ bottom: 0; left: 0; cursor: nesw-resize; }
+.se-shell .se-corner-se{ bottom: 0; right: 0; cursor: nwse-resize; }
 /* 右侧栏. In docked mode the panel is drawn inside a pane DSH owns. The pane
    already gives it a box and a stacking context, so the window-level framing
    below (fixed placement, centring, the app-chrome clearance cap, the shadow) is
    wrong there and is switched off here instead of being re-implemented as a
    second shell. The border and radius go too: the pane clips, and a second edge
-   inside it would read as a frame drawn twice. Presets do not apply either — a
-   dock fills its pane by definition, which is also why Panel writes neither
-   data-size nor data-sizing in this mode. */
+   inside it would read as a frame drawn twice. A dock fills its pane by
+   definition, which is also why Panel writes no data-placed in this mode. */
 .se-shell.se-dock{
   position: relative;
   inset: auto;
@@ -153,11 +171,21 @@
    still something you do from a docked panel. */
 .se-shell.se-dock .wbtn.close{display:none}
 
-/* 最大化. The panel is already a fixed layer, so maximising is "fill the
-   viewport with a small breathing margin", not a separate window (that is P6's
-   独立窗口). The rule comes after the presets so it wins over the size
-   vocabulary, and it is a plain attribute rather than an inline style so the
-   preset still comes back when the user restores. */
+/* 最大化. The card is 100% of the workspace below the app's chrome: it starts
+   at --dsh-frame-top-clearance, where the chrome ends, the same edge the old
+   100% preset started at, and runs flush to the right, bottom and left edges.
+   The 8px shadow gutter a dragged card keeps and the rounded corners are
+   dropped; --dsh-frame-overlay-top (clearance plus breathing room) is only the
+   fallback for a host that does not publish the clearance itself. */
+.se-shell[data-maximized="true"]{
+  inset: var(--dsh-frame-top-clearance, max(24px, var(--dsh-frame-overlay-top, 24px))) 0 0;
+  margin: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+}
 
 /* One surface. 独立窗口 (a real browser window outside DSH) is P6 and renders in
    its own document, so nothing here has to switch on it. */

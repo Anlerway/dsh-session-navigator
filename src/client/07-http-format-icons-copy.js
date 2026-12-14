@@ -218,6 +218,10 @@
       chevdown: '<path d="M4.5 6.2L8 9.7l3.5-3.5"/>',
       chevright: '<path d="M6.2 4.5L9.7 8l-3.5 3.5"/>',
       external: '<path d="M12.6 9.4V13a1.4 1.4 0 0 1-1.4 1.4H3.4A1.4 1.4 0 0 1 2 13V5.2a1.4 1.4 0 0 1 1.4-1.4H7"/><path class="accent" d="M9.4 1.9h4.7v4.7M13.8 2.2L8.5 7.5"/>',
+      // Maximise / restore: one frame to fill the workspace, two to give it back. The button shows the state
+      // it switches to, the way the float/dock toggle does, so its face is also its caption.
+      maximize: '<rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.6"/>',
+      unmaximize: '<rect x="2.6" y="5.6" width="7.8" height="7.8" rx="1.4"/><path class="accent" d="M5.4 2.6h6.4a1.6 1.6 0 0 1 1.6 1.6v6.4"/>',
       tag: '<path d="M2.6 8.2V3.1h5.1l5.7 5.7-5.1 5.1z"/><circle class="accent" cx="5.4" cy="5.8" r="1"/>',
       settings: '<path d="M8 1.9v1.7M8 12.4v1.7M14.1 8h-1.7M3.6 8H1.9M12.3 3.7l-1.2 1.2M4.9 11.1l-1.2 1.2M12.3 12.3l-1.2-1.2M4.9 4.9L3.7 3.7"/><circle class="accent" cx="8" cy="8" r="2.2"/>',
       // Fork is not copy: a copy is a second identical file, a fork is a branch that continues from a point.

@@ -18,9 +18,6 @@ import {
   MENU_ACTION_KEYS,
   MAX_DIM,
   MAX_WALLPAPER_PERCENT,
-  MODAL_FIXED_SIZES,
-  MODAL_PERCENT_SIZES,
-  MODAL_SIZING,
   OPEN_MODES,
   SIDEBAR_ARCHIVE_FILTERS,
   SIDEBAR_LAYOUTS,
@@ -33,19 +30,24 @@ import {
   SUBAGENT_MODES,
   defaultSettings,
   mergeSettings,
-  modalSizeOf,
+  MODAL_FREE_MIN,
   normalizeBounds,
+  normalizeFreeRect,
   normalizeSettings,
 } from "../src/domain/settings.js";
 
-test("defaults keep the panel plain: 浮窗, fixed medium, no scrim", () => {
+test("defaults keep the panel plain: 浮窗, the default box, no scrim", () => {
   const settings = defaultSettings();
-  assert.equal(settings.shell.modal.sizing, "fixed");
-  assert.equal(settings.shell.modal.size, "md");
-  assert.equal(settings.shell.modal.percent, "p70");
   // Hard constraint 10: a wallpaper must never be darkened by default.
   assert.equal(settings.shell.modal.dim, 0);
   assert.equal(settings.shell.modal.closeOnBackdrop, true);
+  // No rectangle until the user drags one: the stylesheet's own box is what a fresh install uses, and
+  // the preset vocabulary is not in the document at all.
+  assert.equal(settings.shell.modal.free, null);
+  // The mode is the one size word left: it says how a rectangle is read, not how big it is.
+  assert.equal(settings.shell.modal.sizing, "fixed");
+  assert.equal("size" in settings.shell.modal, false);
+  assert.equal("percent" in settings.shell.modal, false);
   assert.equal(settings.shell.window.gpu, true);
   assert.equal(settings.shell.window.alwaysOnTop, false);
   assert.equal(settings.shell.window.bounds, null);
@@ -87,8 +89,8 @@ test("默认打开方式 is a closed vocabulary of three launch modes", () => {
 test("a launch-mode patch merges without disturbing the modal group", () => {
   const merged = mergeSettings(defaultSettings(), { shell: { open: { mode: "detached" } } });
   assert.equal(merged.shell.open.mode, "detached");
-  assert.equal(merged.shell.modal.sizing, "fixed");
-  assert.equal(merged.shell.modal.size, "md");
+  assert.equal(merged.shell.modal.free, null);
+  assert.equal(merged.shell.modal.closeOnBackdrop, true);
 });
 
 test("侧边栏 is 原生 unless the document asks for the tree", () => {
@@ -148,7 +150,7 @@ test("会话界面按钮样式 is a closed vocabulary, defaulting to 自动", ()
 test("a header-style patch merges without disturbing its siblings", () => {  const merged = mergeSettings(defaultSettings(), { shell: { header: { style: "icon" } } });
   assert.equal(merged.shell.header.style, "icon");
   assert.equal(merged.shell.open.mode, "panel");
-  assert.equal(merged.shell.modal.size, "md");
+  assert.equal(merged.shell.modal.closeOnBackdrop, true);
   // A later patch that only touches the open mode keeps the saved button style.
   const again = mergeSettings(merged, { shell: { open: { mode: "detached" } } });
   assert.equal(again.shell.header.style, "icon");
@@ -346,29 +348,23 @@ test("日期格式 and 大小单位 are closed vocabularies, defaulting to what 
   assert.equal(both.list.sizeFormat, "kb");
 });
 
-test("sizing modes and presets are closed vocabularies", () => {
-  for (const sizing of MODAL_SIZING) {
-    assert.equal(normalizeSettings({ shell: { modal: { sizing } } }).shell.modal.sizing, sizing);
+test("an older size vocabulary keeps its mode and drops its presets", () => {
+  // The panel used to be sized by presets: `sizing` said fixed or percent, `size` and `percent` named the
+  // preset. The mode is still the rule the card is drawn under, so it is read; the presets named four boxes
+  // no surface can pick any more, so they must not reach the client.
+  for (const modal of [
+    { sizing: "fixed", size: "md", percent: "p70" },
+    { sizing: "percent", size: "full" },
+    { size: "xl" },
+  ]) {
+    const normalised = normalizeSettings({ shell: { modal } });
+    assert.equal("size" in normalised.shell.modal, false);
+    assert.equal("percent" in normalised.shell.modal, false);
+    assert.equal(normalised.shell.modal.free, null, "and no rectangle is invented from it");
   }
-  assert.equal(normalizeSettings({ shell: { modal: { sizing: "auto" } } }).shell.modal.sizing, "fixed");
-
-  for (const size of MODAL_FIXED_SIZES) {
-    assert.equal(normalizeSettings({ shell: { modal: { size } } }).shell.modal.size, size);
-  }
-  assert.equal(normalizeSettings({ shell: { modal: { size: "huge" } } }).shell.modal.size, "md");
-
-  for (const percent of MODAL_PERCENT_SIZES) {
-    assert.equal(normalizeSettings({ shell: { modal: { percent } } }).shell.modal.percent, percent);
-  }
-  assert.equal(normalizeSettings({ shell: { modal: { percent: "p12" } } }).shell.modal.percent, "p70");
-});
-
-test("a settings file from the old size vocabulary still yields a usable size", () => {
-  // The previous build wrote size "full"; that used to mean "a share of the
-  // viewport", so it must land in the percent branch rather than be discarded.
-  const migrated = normalizeSettings({ shell: { modal: { size: "full" } } });
-  assert.equal(migrated.shell.modal.sizing, "percent");
-  assert.equal(migrated.shell.modal.percent, "p100");
+  assert.equal(normalizeSettings({ shell: { modal: { sizing: "percent" } } }).shell.modal.sizing, "percent");
+  // A hand-edited mode is not a rule the card could be drawn under.
+  assert.equal(normalizeSettings({ shell: { modal: { sizing: "absolute" } } }).shell.modal.sizing, "fixed");
 });
 
 test("the scrim is clamped to [0, MAX_DIM]", () => {
@@ -418,6 +414,55 @@ test("remembered window bounds are validated, not echoed", () => {
   assert.equal(normalizeSettings({ shell: { modal: { bounds: good } } }).shell.window.bounds.width, 900);
 });
 
+test("the panel's dragged rectangle is validated, and clearing it is one write", () => {
+  const good = normalizeFreeRect({ unit: "fixed", left: 0.0315, top: 0.09, width: 900, height: 610 });
+  assert.deepEqual(good, { unit: "fixed", left: 0.0315, top: 0.09, width: 900, height: 610 });
+  // A share keeps four places and a pixel size keeps whole pixels, so a rectangle read back is the one
+  // that was written.
+  assert.deepEqual(normalizeFreeRect({ unit: "fixed", left: 0.03156, top: 0.5, width: 900.4, height: 610.6 }), {
+    unit: "fixed",
+    left: 0.0316,
+    top: 0.5,
+    width: 900,
+    height: 611,
+  });
+  // Nothing unusable may reach the DOM as an inline style — and a rectangle with no unit predates the
+  // share model, so guessing what its four numbers meant would move the card somewhere it never was.
+  assert.equal(normalizeFreeRect(null), null);
+  assert.equal(normalizeFreeRect({}), null);
+  assert.equal(normalizeFreeRect({ left: 0.1, top: 0.1, width: 900, height: 600 }), null);
+  assert.equal(normalizeFreeRect({ unit: "fixed", left: 0, top: 0, width: "x", height: 600 }), null);
+  // A share outside the window is not a place on the screen.
+  assert.equal(normalizeFreeRect({ unit: "fixed", left: 1.4, top: 0, width: 900, height: 600 }), null);
+  // A panel has two panes to fill, so its floor is higher than a window's 240×180.
+  assert.equal(normalizeFreeRect({ unit: "fixed", left: 0, top: 0, width: 400, height: 300 }), null);
+  assert.equal(MODAL_FREE_MIN.width, 560);
+  // Percent stores the size as a share too, which is what makes the card grow with the window.
+  const share = { unit: "percent", left: 0.25, top: 0.25, width: 0.7031, height: 0.75 };
+  assert.deepEqual(normalizeFreeRect(share), share);
+  assert.equal(normalizeFreeRect({ unit: "percent", left: 0, top: 0, width: 0, height: 0.5 }), null);
+  assert.equal(normalizeSettings({ shell: { modal: { free: good } } }).shell.modal.free.width, 900);
+  assert.equal(normalizeSettings({}).shell.modal.free, null);
+  // A drag merges onto the stored document without disturbing the group around it.
+  const merged = mergeSettings(defaultSettings(), { shell: { modal: { free: good } } });
+  assert.equal(merged.shell.modal.free.left, 0.0315);
+  assert.equal(merged.shell.modal.closeOnBackdrop, true);
+  // A double-click on the titlebar clears the rectangle with one write: null, and the card returns to
+  // the stylesheet's default box.
+  const cleared = mergeSettings(merged, { shell: { modal: { free: null } } });
+  assert.equal(cleared.shell.modal.free, null);
+});
+
+test("picking a sizing mode keeps the rectangle the card is drawn in", () => {
+  const free = { unit: "fixed", left: 0.1, top: 0.1, width: 900, height: 600 };
+  const stored = mergeSettings(defaultSettings(), { shell: { modal: { free } } });
+  const switched = mergeSettings(stored, { shell: { modal: { sizing: "percent" } } });
+  assert.equal(switched.shell.modal.sizing, "percent");
+  // A mode is never a reason to forget where the card is: the panel re-expresses this same rectangle under
+  // the new rule, so switching changes what the numbers mean and nothing about what is on screen.
+  assert.deepEqual(switched.shell.modal.free, free);
+});
+
 test("a data directory is remembered only when it is a place the plugin may own", () => {
   assert.equal(normalizeSettings({ dataDir: { current: "C:/tmp/se" } }).dataDir.current, "C:/tmp/se");
   assert.equal(normalizeSettings({ dataDir: { current: "   " } }).dataDir.current, null);
@@ -436,7 +481,7 @@ test("mergeSettings keeps known keys and drops unknown ones", () => {
   });
   assert.equal(merged.shell.modal.dim, 0.2);
   // Sibling keys survive a partial nested patch.
-  assert.equal(merged.shell.modal.size, "md");
+  assert.equal(merged.shell.modal.closeOnBackdrop, true);
   assert.equal("nonsense" in merged, false);
 });
 
@@ -445,27 +490,6 @@ test("mergeSettings does not mutate the document it was given", () => {
   const before = JSON.stringify(base);
   mergeSettings(base, { shell: { modal: { dim: 0.4 } } });
   assert.equal(JSON.stringify(base), before);
-});
-
-test("a fixed preset is clamped to the viewport", () => {
-  assert.deepEqual(modalSizeOf({ sizing: "fixed", size: "sm" }), {
-    width: "min(860px, 94vw)",
-    height: "min(560px, 90vh)",
-  });
-  assert.deepEqual(modalSizeOf({ sizing: "fixed", size: "md" }), {
-    width: "min(1100px, 94vw)",
-    height: "min(720px, 90vh)",
-  });
-  // An unknown preset falls back rather than producing an empty box.
-  assert.deepEqual(modalSizeOf({ sizing: "fixed", size: "huge" }), modalSizeOf({ sizing: "fixed" }));
-  assert.deepEqual(modalSizeOf(null), modalSizeOf({ sizing: "fixed" }));
-});
-
-test("a percentage preset follows the viewport", () => {
-  assert.deepEqual(modalSizeOf({ sizing: "percent", percent: "p50" }), { width: "50vw", height: "50vh" });
-  assert.deepEqual(modalSizeOf({ sizing: "percent", percent: "p85" }), { width: "85vw", height: "85vh" });
-  assert.deepEqual(modalSizeOf({ sizing: "percent", percent: "p100" }), { width: "100vw", height: "100vh" });
-  assert.deepEqual(modalSizeOf({ sizing: "percent" }), { width: "70vw", height: "70vh" });
 });
 
 test("the 会话内容 index keeps its file and builds itself while idle by default", () => {
@@ -563,5 +587,5 @@ test("a wallpaper patch merges without disturbing the groups around it", () => {
   const merged = mergeSettings(defaultSettings(), { wallpaper: { blur: 10 } });
   assert.equal(merged.wallpaper.blur, 10);
   assert.equal(merged.wallpaper.enabled, true);
-  assert.equal(merged.shell.modal.sizing, "fixed");
+  assert.equal(merged.shell.modal.free, null);
 });

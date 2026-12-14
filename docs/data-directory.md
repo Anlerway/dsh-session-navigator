@@ -174,11 +174,10 @@ key 变了（旧版本算的是别的东西、或数据目录换过）就会留�
 {
   "shell": {
     "open":   { "mode": "panel" },                    // panel | detached
-    "modal":  { "sizing": "fixed",                    // fixed | percent
-                "size": "md",                         // sm | md | lg | xl
-                "percent": "p70",                     // p50 | p70 | p85 | p100
+    "modal":  { "sizing": "fixed",                    // fixed = width/height 存像素；percent = 存窗口比例
+                "free": null,                         // 拖出来的矩形 {unit,left,top,width,height}；left/top 恒为窗口比例；null = 样式表默认的 1100×720 居中盒子
                 "dim": 0,                             // 0 – 0.8，默认无遮罩
-                "closeOnBackdrop": true },
+                "closeOnBackdrop": true },            // 旧文档里的 size / percent 已废弃，不再读取
     "window": { "gpu": true,                        // 独立窗口的 GPU 合成；不支持时自动落成 false
                 "alwaysOnTop": false, "bounds": null } // 独立窗口记住的几何
   },

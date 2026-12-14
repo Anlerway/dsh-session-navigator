@@ -152,19 +152,6 @@
     };
     const COL_ORDER = ["name", "tags", "note", "updated", "size", "status"];
 
-    /** CSS size for the panel, mirroring `modalSizeOf` in src/domain/settings.js: the client cannot import a
-     * host module, so the test suite keeps them in step; numbers here let the native Modal frame be exact.
-     * @param {{ sizing?: string, size?: string, percent?: string } | null} modal
-     * @returns {{ width: string, height: string }} */
-    function frameSizeOf(modal) {
-      if (modal?.sizing === "percent") {
-        const share = MODAL_SHARE[modal?.percent] ?? MODAL_SHARE.p70;
-        return { width: `${share}vw`, height: `${share}vh` };
-      }
-      const [width, height] = MODAL_FIXED[modal?.size] ?? MODAL_FIXED.md;
-      return { width: `min(${width}px, 94vw)`, height: `min(${height}px, 90vh)` };
-    }
-
     // ── Session status ─────────────────────────────────────────────────────
     // The ladder is DSH's own (`sessionStatuses()`, ui-workspace rows/Rows.tsx:344): a pending interaction
     // outranks live activity, which outranks a completion reminder; idle is what is left. No state DSH does

@@ -31,6 +31,31 @@
       };
     })();
 
+    // ── Settings store ─────────────────────────────────────────────────────
+    // The settings page writes the document and gets the host's normalised answer back; the panel is
+    // another component that read its copy once, at mount, and may still be mounted behind the
+    // settings surface. Carrying that answer here is what makes a size choice land on the card that
+    // is already on screen; a reload would cost a bootstrap, so the document travels, not a request.
+    const settingsStore = (() => {
+      let doc = null;
+      let version = 0;
+      const listeners = new Set();
+      return {
+        getSnapshot: () => version,
+        get: () => doc,
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        set(next) {
+          if (!next || typeof next !== "object") return;
+          doc = next;
+          version += 1;
+          for (const listener of listeners) listener(version);
+        },
+      };
+    })();
+
     // ── Bridge (panel ↔ detached window) ─────────────────────────────────
     /** How often the poll asks the Host for anything the stream did not deliver. */
     const BRIDGE_POLL_MS = 4000;

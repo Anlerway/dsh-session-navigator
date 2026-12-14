@@ -147,11 +147,6 @@
     const identityT = (key) => key;
 
 
-    // Frame presets for the native Modal (`frameSizeOf`), at module scope so a render allocates no table;
-    // named apart from FIXED so `FIXED.root` inside that helper cannot read undefined.
-    const MODAL_FIXED = { sm: [860, 560], md: [1100, 720], lg: [1320, 820], xl: [1600, 960] };
-    const MODAL_SHARE = { p50: 50, p70: 70, p85: 85, p100: 100 };
-
     const FIXED = {
       root: "f-root",
       // The flat all-sessions list; the root is the tree and holds no session rows of its own.

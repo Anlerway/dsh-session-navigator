@@ -565,6 +565,13 @@
               // UI language: every label here comes from T(), so applying the saved choice repaints
               // the page in place.
               applyUiLang(result.settings);
+              // The panel is drawn by another component and may still be on screen behind this page,
+              // so the answered document is handed over instead of waiting for its next mount.
+              settingsStore.set(result.settings);
+              // The panel can be shut while this page writes, and the rectangle is what its next open paints
+              // before the host answers: without this line a size picked here would cost one frame of the old
+              // rectangle followed by the new one.
+              mergeLayout({ panelRect: result.settings?.shell?.modal?.free ?? null });
               setNote(t("setSaved"));
               // The saved document, so a control that keeps its own draft sees what the host holds
               // instead of guessing.
@@ -856,8 +863,9 @@
         // one reads the logs to search them, the other to write a summary.
         h(SummaryGroup, { t, settings, saving, save }),
 
-        // Panel window: how the panel's own dialog is sized, dimmed and closed — four limits that
-        // only matter once a panel is on screen.
+        // Panel window: how the panel's own dialog is sized, dimmed and closed — the limits that only matter
+        // once a panel is on screen. The size itself is dragged on the card; this row only says which of the
+        // two readings of that rectangle gets remembered.
         h(
           "div",
           { className: "se-set-grp" },
@@ -872,30 +880,9 @@
                 { value: "fixed", label: t("setSizingFixed"), title: t("setSizingFixedHint") },
                 { value: "percent", label: t("setSizingPercent"), title: t("setSizingPercentHint") },
               ],
+              // The card keeps its pixels across the switch: the panel re-expresses the rectangle it already
+              // has under the new rule (adaptRect), so the rectangle itself is not cleared here.
               onPick: (sizing) => save({ shell: { modal: { sizing } } }),
-            }),
-          ),
-          h(
-            SetRow,
-            { label: t("setSize"), hint: modal.sizing === "percent" ? t("setSizePercentHint") : t("setSizeHint") },
-            h(SetChips, {
-              value: modal.sizing === "percent" ? modal.percent : modal.size,
-              disabled: saving,
-              options: modal.sizing === "percent"
-                ? [
-                    { value: "p50", label: t("setSizeP50") },
-                    { value: "p70", label: t("setSizeP70") },
-                    { value: "p85", label: t("setSizeP85") },
-                    { value: "p100", label: t("setSizeP100") },
-                  ]
-                : [
-                    { value: "sm", label: t("setSizeSm") },
-                    { value: "md", label: t("setSizeMd") },
-                    { value: "lg", label: t("setSizeLg") },
-                    { value: "xl", label: t("setSizeXl") },
-                  ],
-              onPick: (value) =>
-                save({ shell: { modal: modal.sizing === "percent" ? { percent: value } : { size: value } } }),
             }),
           ),
           h(

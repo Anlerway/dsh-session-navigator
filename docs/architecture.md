@@ -293,8 +293,8 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
 
 浮窗本体是 `Panel`（`src/client/14-panel-open-tabs-filter.js`，内部按功能分段），
 默认被 portal 到 `<body>` 上的固定层——侧栏有 `overflow: hidden`，原地渲染会被裁掉
-（同一段的注释）。它还有一个 `host` 参数：`host === "dock"` 时遮罩不画、固定框架与尺寸预设
-不输出、`return shell` 而不是 portal，整个树由右侧栏的 tab 或 `mountPanel` 的容器给尺寸；
+（同一段的注释）。它还有一个 `host` 参数：`host === "dock"` 时遮罩不画、固定框架不输出、
+`return shell` 而不是 portal，整个树由右侧栏的 tab 或 `mountPanel` 的容器给尺寸；
 两种挂载因此是同一个 Panel，不会漂成两个。状态与副作用已经拆进九个 `use*` hook，
 见 `src/client/13e` 到 `13i`。
 
@@ -316,6 +316,43 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
 
 左树与详情栏的宽度是拖出来的（`--nav-width` / `--detail-width`，手柄 `.rsz` / `.rsz-detail`，
 双击归位），存进设置；绘制时按 body 的 55% 封顶，免得一根拖到 420px 把列表挤没。
+浮窗自己也能拖：标题栏就是把手，四边和四角各有一处拉大小的地方（边条 5px 贴着边框、角 12px，
+边框上一笔都不画——悬停也不画，只换光标，画出来就成了一条压在面板上的条子，何况这块卡片一直
+挂在屏幕上；z-index 又必须高过底部 28px 的状态栏，否则最下面那条边永远抓不到），松手才写一次 `shell.modal.free`。
+存下来的矩形自己说明怎么读：`{unit,left,top,width,height}`。`left`/`top` 永远是窗口的比例（0–1），
+所以窗口变大变小卡片跟着走；`width`/`height` 在 `unit:"fixed"` 下是像素，在 `unit:"percent"` 下也是比例。
+没有 `unit` 的矩形是旧格式（那时存的是像素），`normalizeFreeRect` 直接丢掉——猜它的四个数字是什么意思，
+只会把卡片放到用户没拖过的地方。
+设置里「窗口缩放」那一行（`shell.modal.sizing`，fixed | percent）就是这个读法：切换只换读法、不换画面，
+面板用 `adaptRect` 把手里这块矩形换算成新单位再写回，所以切模式的那一刻卡片不动，下次打开也不会先大后小。
+预设尺寸已经删掉，`free` 为空时就是样式表自己那只 1100×720 的居中盒子
+（`min(1100px,94vw)` × `min(720px,90vh)`，再用 `--dsh-frame-overlay-top` 让开应用标题栏）。
+有矩形的时候 `data-placed="free"`，CSS 换成 `position:fixed` 的绝对落位
+（`--se-x` / `--se-y` / `--se-w` / `--se-h`，由 `rectPx` 按当前窗口算出来）——居中的盒子没有坐标可拖，
+两种落位因此不并存。双击标题栏或把手写回 `free: null`，卡片就回到那只默认盒子；旧文档里的
+`size` / `percent` 不再读，留在文件里也不生效。拉哪条边就只动那对边，对边钉着不动，所以往里
+拉到 560 是宽度停住、而不是整块跟着指针滑走。拖动过程只在 `pointermove` 里 clamp 到视口
+并重画，写盘放在 `pointerup`：一次手势一次 PUT，中途失败也不会留下半截状态。
+
+标题栏的「最大化」把卡片按 100% 的工作区画出来：左、右、下贴边，上沿让到
+`--dsh-frame-top-clearance`——应用 chrome 结束的那条边，旧 100% 预设用的就是它；`--dsh-frame-overlay-top`
+是它加 20px 呼吸区，只在宿主没公布 clearance 时兜底。所以 DSH 自己的窗口按钮还点得到。
+落位整个写在样式表里（`.se-shell[data-maximized="true"]`），窗口怎么变都由 CSS 跟着，客户端不写像素框，
+也不另存矩形；存着的那块原封不动，再点一次原样还回来，最大化期间也不给拉边（没有可拉的边）。
+标题栏的按钮顺序是 独立窗口 → 最大化 → 关闭，独立窗口自己里面不再给最大化。
+
+落位是比例，窗口怎么变都不必重算也不必写盘：同一块矩形在新窗口里就是另一组像素，重画一帧即可。
+窗口缩放没有松手可言，矩形本身又没变，所以这里连写盘都没有，只有一次重测。
+第一帧还没有文档（boot 在路上），卡片若先画自己，就会画成默认盒子再跳一下。所以上次画过的矩形跟
+窗格宽度一起记在 layout 里（`pointerup` 写，每次文档落地也写，设置页写完也写），第一帧先画它；没有那份
+记录时（DSH 每次启动换一个端口，localStorage 跟着换，所以每个运行期的第一次打开都没有）卡片干脆先不画
+（`placementReady` 给 `visibility:hidden`），等文档落地一次画在位置上。
+
+设置写完要立刻落在已经开着的卡片上。设置页是 DSH 自己的面，浮窗只是被它盖住、没有卸载；
+`PUT /settings` 的应答只在设置页那份 boot 里，而广播不会回给发起者，于是那份应答被放进
+`settingsStore`，面板订阅它、把自己 boot 里的 settings 换掉（`src/client/03-store-and-bridge.js`）。
+重拉一次 `/bootstrap` 也能做到，代价是整个会话列表。应答里的矩形同时抄进 layout：设置页写的时候
+面板可能关着，而那份记录正是下次打开第一帧要画的东西。
 
 详情栏有列和卡片两态（`detailMode`，切换按钮在关闭左侧，`src/client/12-detail-pane.js`
 的 `.dmode`）。列态就是上面那第三条；卡片态 `.det-float` 绝对定位在 body 里，位置和大小由

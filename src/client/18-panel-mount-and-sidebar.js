@@ -1,13 +1,184 @@
       // ── how the panel is mounted ─────────────────────────────────────────
-      // One surface: the floating card over the optional scrim, sized by the preset. A separate window is a
-      // separate browser window, not another way to paint this card, so nothing branches here.
-      const modalFrame = frameSizeOf(settings?.shell?.modal ?? null);
-      // The size comes from settings — except in the side rail, where the host's pane owns the frame: the tab
-      // is 100% of what it is given, and a stored viewport size means nothing inside a column.
+      // One surface: the floating card over the optional scrim, sized by the rectangle the user dragged. A
+      // separate window is a separate browser window, not another way to paint this card, so nothing branches.
+      // The settings page hands over the document the host answered with, so a size picked while this
+      // card is on screen lands now instead of at the next open. Re-reading the bootstrap would answer
+      // the same thing for a whole session list, so the document travels and nothing is fetched.
+      const settingsVersion = useSyncExternalStore(
+        settingsStore.subscribe,
+        settingsStore.getSnapshot,
+        settingsStore.getSnapshot,
+      );
+      useEffect(() => {
+        const answered = settingsStore.get();
+        if (!answered) return;
+        setBoot((previous) =>
+          previous.data ? { ...previous, data: { ...previous.data, settings: answered } } : previous,
+        );
+      }, [settingsVersion]);
+      // ── free drag ───────────────────────────────────────────────────────────
+      // Drag the titlebar to move the card, any border or corner to resize it, and the rectangle the pointer
+      // lands on is remembered as `modal.free`. A double-click on either handle drops it and the card returns
+      // to the stylesheet's default box. What is stored is a share of the window plus the rule that says how
+      // to read its width and height (see MODAL_SIZING): a window that grows carries the card along with it,
+      // and the mode in settings decides whether the card keeps its pixels or its share.
+      const sizing = settings?.shell?.modal?.sizing === "percent" ? "percent" : "fixed";
+      const storedFree = settings?.shell?.modal?.free ?? null;
+      const freeKey = storedFree
+        ? `${storedFree.unit}:${storedFree.left},${storedFree.top},${storedFree.width},${storedFree.height}`
+        : "";
+      // The first paint has no document yet — boot is still in flight — so a card that waited for it would be
+      // drawn at the default box and jump when the answer landed. The rectangle the last paint used is kept
+      // next to the pane widths, and this first frame draws that; the answer replaces it a moment later, at
+      // the same numbers.
+      const [freeRect, setFreeRect] = useState(() => storedFree ?? cachedFreeRect());
+      const [freeKeySeen, setFreeKeySeen] = useState(settings ? freeKey : "waiting");
+      // A write from elsewhere — the settings page clearing the rectangle, another window moving the card —
+      // has to win over the copy held here. Comparing the written numbers rather than the object keeps a drag
+      // that is still under the pointer alive: this only fires when settings really changed.
+      if (freeKey !== freeKeySeen) {
+        setFreeKeySeen(freeKey);
+        setFreeRect(storedFree);
+      }
+      // The copy the next open paints is written down on every answer, not only on a drag: a rectangle the
+      // settings page wrote, or one this run never dragged, would otherwise be missing from layout and the
+      // next open would have to paint the default box and then move. `saveFree` writes the same key.
+      const answered = settings !== null;
+      useEffect(() => {
+        if (!answered) return;
+        mergeLayout({ panelRect: storedFree });
+      }, [freeKey, answered]);
+      // ── maximised ─────────────────────────────────────────────────────────────────────────
+      // The card at 100% of the workspace: the stylesheet's [data-maximized] rule places it — flush to the
+      // right and bottom edges, starting where the app's own chrome ends (--dsh-frame-top-clearance, the
+      // same edge the old 100% preset started at) — so a resize of the window is tracked by CSS without a
+      // frame in between. It is not a stored rectangle: whatever is stored is left untouched for the click
+      // that restores it.
+      const [maximized, setMaximized] = useState(() => readLayout().maximized === true);
+      const setMax = (next) => {
+        if (next === maximized) return;
+        setMaximized(next);
+        // Remembered per run, so closing and reopening the card does not undo it. A restart is a new
+        // port and so a new localStorage; what comes back then is the rectangle the document holds.
+        mergeLayout({ maximized: next });
+      };
+      // The floor and the rectangle arithmetic live at module scope, below the panel: the clamp has to
+      // run while the pointer is down, and the rule worth pinning down is where a rectangle stops, not
+      // which pointer event carried it there. See clampedFree / resizedFree / rectPx / adaptRect.
+      /** One write per gesture, at release, plus the local copy the next open paints before the host answers.
+       * A failed write only means the next launch starts from the previous rectangle, so it is not worth a
+       * message over a panel that has already been redrawn. */
+      const saveFree = (rect) => {
+        mergeLayout({ panelRect: rect });
+        void apiSend("PUT", "/settings", { shell: { modal: { free: rect } } }).catch(() => {});
+      };
+      const resetFree = () => {
+        if (!freeRect) return;
+        setFreeRect(null);
+        setFreeKeySeen("");
+        saveFree(null);
+      };
+      // A window that changes size does not move the card, and in percent mode does not resize it either:
+      // both are shares of the window, so the same rectangle is a different number of pixels on the next
+      // frame. Nothing is written here — the rectangle itself did not change — the card is only measured
+      // again, once per frame, however many resize events one drag of the window edge fires. A maximised
+      // card is placed by the stylesheet and needs no measurement here.
+      const [viewport, setViewport] = useState(viewportSize);
+      useEffect(() => {
+        if (!freeRect) return undefined;
+        let frame = 0;
+        const onWindowResize = () => {
+          if (frame) return;
+          frame = window.requestAnimationFrame(() => {
+            frame = 0;
+            setViewport(viewportSize());
+          });
+        };
+        window.addEventListener("resize", onWindowResize);
+        return () => {
+          window.removeEventListener("resize", onWindowResize);
+          if (frame) window.cancelAnimationFrame?.(frame);
+        };
+      }, [freeRect === null]);
+      /** Follow the pointer from this press to its release, then remember where it landed. `mode` says what
+       * the gesture moves: "move" the whole card, or the border it names — "n" the top edge, "nw" the
+       * top-left corner. Both run on window listeners, so a fast pointer that leaves the card keeps
+       * dragging instead of sticking. */
+      const beginFreeGesture = (event, mode) => {
+        if (docked || maximized || event.button !== 0) return;
+        const box = shellRef.current?.getBoundingClientRect?.();
+        if (!box) return;
+        const from = { left: box.left, top: box.top, width: box.width, height: box.height };
+        const startX = event.clientX;
+        const startY = event.clientY;
+        let landed = freeRect;
+        let live = false;
+        const onMove = (moveEvent) => {
+          const dx = moveEvent.clientX - startX;
+          const dy = moveEvent.clientY - startY;
+          // A few pixels of slack: a press that shifts by one pixel is still a click.
+          if (!live && Math.abs(dx) + Math.abs(dy) < 3) return;
+          live = true;
+          const pixels =
+            mode === "move"
+              ? clampedFree({ ...from, left: from.left + dx, top: from.top + dy })
+              : resizedFree(from, dx, dy, mode);
+          // Written the way the document keeps it: a share of the window, plus the rule in force.
+          landed = encodeRect(pixels, sizing, viewportSize());
+          setFreeRect(landed);
+        };
+        const onEnd = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onEnd);
+          window.removeEventListener("pointercancel", onEnd);
+          document.body.style.userSelect = "";
+          if (live) saveFree(landed);
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onEnd);
+        window.addEventListener("pointercancel", onEnd);
+        // Text under the cursor would otherwise be selected as the card slides over it.
+        document.body.style.userSelect = "none";
+        event.preventDefault();
+      };
+      // The rectangle is the only size there is — except in the side rail, where the host's pane owns the
+      // frame: the tab is 100% of what it is given, and a stored rectangle means nothing inside a column. No
+      // rectangle means the default box, which the stylesheet draws on its own.
+      // What the card is drawn at: the stored rectangle re-expressed under the rule in force, then turned into
+      // pixels for this window. A switch of mode therefore never changes the card — the same pixels are read
+      // back under the other rule — and a card opened after a switch converts before it is ever painted.
+      const shownRect = adaptRect(freeRect, sizing, viewport);
+      // Maximised wins over the stored rectangle for as long as it is on: the card is the workspace, placed
+      // by the stylesheet, and the saved rectangle is what the next click gives back. No pixel box is
+      // written then — data-placed and --se-* stay off — or the stored box would pin it.
+      const shownPx = maximized ? null : shownRect ? rectPx(shownRect, viewport) : null;
+      // The conversion is remembered, not just drawn: the next open reads a rectangle that already carries
+      // the rule in force. A drag writes the same way through saveFree.
+      useEffect(() => {
+        if (!freeRect || freeRect.unit === sizing) return;
+        const converted = adaptRect(freeRect, sizing, viewportSize());
+        if (!converted || converted.unit !== sizing) return;
+        setFreeRect(converted);
+        saveFree(converted);
+      }, [freeRect?.unit, sizing]);
+      // Drawn only once there is a rectangle to be drawn at: the document's, or the one this run's last open
+      // painted. Before either exists the frame would be the stylesheet's centred default box, and the answer
+      // landing on top of it is the jump — see placementReady, which also covers the run that has no record
+      // at all because DSH serves every launch from a fresh port.
+      const placed = placementReady({ docked, phase: boot.phase, rect: maximized || freeRect });
       const shellStyle = {
         "--nav-width": `${navWidth}px`,
         "--detail-width": `${detailWidth}px`,
-        ...(docked ? {} : { width: modalFrame.width, height: modalFrame.height }),
+        // Not drawn, not unmounted: the scrim is already up, and the answer lands with the first list.
+        ...(placed ? {} : { visibility: "hidden" }),
+        ...(docked || !shownPx
+          ? {}
+          : {
+              "--se-x": `${shownPx.left}px`,
+              "--se-y": `${shownPx.top}px`,
+              "--se-w": `${shownPx.width}px`,
+              "--se-h": `${shownPx.height}px`,
+            }),
       };
 
       // The bin has its own vocabulary: everything acting on a live session (paste, cut, rename,
@@ -22,9 +193,12 @@
             "data-view": view,
             "data-detail": showDetail ? "on" : "off",
             "data-material": "auto",
-            // side rail: the preset vocabulary sizes a floating card; a tab body has its own frame.
-            "data-size": docked ? undefined : modalSize,
-            "data-sizing": docked ? undefined : sizing,
+            // side rail: a tab body has its own frame, so the floating placement is not written there.
+            // `data-placed="free"` is the one state left — a rectangle the user dragged. Absent means the
+            // default box, and the stylesheet draws that without being told a size.
+            "data-placed": docked ? undefined : shownPx ? "free" : undefined,
+            // The stylesheet places a maximised card at 100% of the workspace below the app's chrome.
+            "data-maximized": maximized ? "true" : undefined,
             style: shellStyle,
           },
           staleBuild
@@ -47,7 +221,26 @@
           // titlebar
           h(
             "div",
-            { className: "titlebar" },
+            {
+              className: "titlebar",
+              // The bar itself is the handle: no extra affordance to aim at, and DSH's own titlebar is not
+              // ours to move. A double-click puts the card back on the preset.
+              title: docked
+                ? undefined
+                : maximized
+                  ? T("双击还原大小")
+                  : T("按住标题栏拖动面板（双击回到默认大小）"),
+              onPointerDown: (event) => {
+                // Whatever sits in the bar owns the pointer where it sits: tabs switch, buttons act.
+                if (event.target?.closest?.("button, .tab, .x, input, select, textarea, a")) return;
+                beginFreeGesture(event, "move");
+              },
+              onDoubleClick: (event) => {
+                if (event.target?.closest?.("button, .tab, .x, input, select, textarea, a")) return;
+                if (maximized) setMax(false);
+                else resetFree();
+              },
+            },
             h(
               "div",
               { className: "tabs", role: "tablist" },
@@ -108,9 +301,11 @@
             h(
               "div",
               { className: "wbtns" },
-              // Two window actions, and only two: detach and close. No maximum — a maximised panel
-              // has no obvious way back (size is a setting, and the detached window goes bigger).
-              // Detach is absent *in* the window: nothing to detach to, its titlebar owns the frame.
+              // Three window actions: detach, maximise and close. Detach leads, and is absent *in* the
+              // window: nothing to detach to, its titlebar owns the frame. Max is a toggle whose own face
+              // says what the next click does, so the way back is the button that took it there; it is
+              // absent in the window too (the window is already the whole frame) and in the side rail,
+              // which is the host's pane.
               windowHost()
                 ? null
                 : h(
@@ -129,6 +324,20 @@
                     },
                     h(Icon, { name: "external", size: 12 }),
                   ),
+              docked || windowHost()
+                ? null
+                : h(
+                    "button",
+                    {
+                      key: "maximize",
+                      type: "button",
+                      className: "wbtn",
+                      title: maximized ? T("还原大小") : T("最大化"),
+                      "aria-pressed": maximized,
+                      onClick: () => setMax(!maximized),
+                    },
+                    h(Icon, { name: maximized ? "unmaximize" : "maximize", size: 12 }),
+                  ),
               h(
                 "button",
                 {
@@ -144,6 +353,24 @@
               ),
             ),
           ),
+          // Resize handles: a strip per border and a square per corner, laid over the panel's own border
+          // so a press on the frame resizes instead of reaching what is inside. Nothing is painted, not
+          // even on hover: the cursor is the affordance, and the status bar under the bottom strip is why
+          // the stylesheet lifts them to z-index 11. Corners are listed last so they win the overlap.
+          // A maximised card has no edges to pull: its rectangle is derived from the window, so a border
+          // under the pointer would either fight the derivation or have to store a size nobody chose.
+          // Restoring puts the handles and the stored rectangle back together.
+          docked || maximized
+            ? null
+            : FREE_HANDLES.map((dir) =>
+                h("div", {
+                  key: dir,
+                  className: freeHandleClass(dir),
+                  title: T("拖动调整面板大小（双击回到默认大小）"),
+                  onPointerDown: (event) => beginFreeGesture(event, dir),
+                  onDoubleClick: resetFree,
+                }),
+              ),
           // navbar
           h(
             "div",
@@ -523,6 +750,124 @@
         }
         return this.props.children;
       }
+    }
+
+    // ── the arithmetic behind a free rectangle ──────────────────────────────────────────────────
+    // A gesture works in pixels — the pointer reports them — while the document keeps a share of the window
+    // and a rule for how to read the size. rectPx and encodeRect are the two directions, adaptRect re-reads
+    // one under the other rule, and clampedFree / resizedFree are what a gesture may do to the pixels in
+    // between. They sit outside Panel because the panel is driven by pointer events, and what is worth
+    // pinning down is where a rectangle stops, not which event carried the pointer there.
+    /** The floor for a resize, mirrored from MODAL_FREE_MIN in src/domain/settings.js: the client cannot
+     * import a host module, and it has to clamp while the pointer is down, not after the write. */
+    const freeMin = Object.freeze({ width: 560, height: 360 });
+    /** One axis as a low/high pair, written so a viewport smaller than the floor cannot invert it: a high
+     * below the low means the low wins rather than the range flipping. */
+    const clampAxis = (value, low, high) => Math.min(Math.max(value, low), Math.max(low, high));
+    /** Keep a rectangle on screen: a card whose titlebar is dragged above the window cannot be picked up
+     * again, and a resize is not allowed to leave a sliver of a panel behind. The 8px of slack is the
+     * shadow's; a viewport of zero (unit tests, SSR) clamps nothing, the same as the floating ball. */
+    function clampedFree(rect) {
+      const view = viewportSize();
+      const width = Math.round(clampAxis(rect.width, freeMin.width, Math.max(freeMin.width, view.width - 8)));
+      const height = Math.round(clampAxis(rect.height, freeMin.height, Math.max(freeMin.height, view.height - 8)));
+      return {
+        left: Math.round(clampAxis(rect.left, 0, Math.max(0, view.width - width))),
+        top: Math.round(clampAxis(rect.top, 0, Math.max(0, view.height - height))),
+        width,
+        height,
+      };
+    }
+    /** A border resize moves both edges of the pair its direction names and leaves the other pair where it
+     * is, so the card grows away from the side that stayed put instead of sliding. Pulling a west edge in
+     * stops at the floor with the *right* edge fixed; dragging that right edge along would make the panel
+     * jump under a pointer that is still travelling left. */
+    function resizedFree(from, dx, dy, dir) {
+      const view = viewportSize();
+      const west = dir.includes("w");
+      const east = dir.includes("e");
+      const north = dir.includes("n");
+      const south = dir.includes("s");
+      let left = from.left;
+      let right = from.left + from.width;
+      let top = from.top;
+      let bottom = from.top + from.height;
+      if (west) left = clampAxis(left + dx, 0, Math.max(0, right - freeMin.width));
+      if (east) right = clampAxis(right + dx, left + freeMin.width, Math.max(left + freeMin.width, view.width - 8));
+      if (north) top = clampAxis(top + dy, 0, Math.max(0, bottom - freeMin.height));
+      if (south) bottom = clampAxis(bottom + dy, top + freeMin.height, Math.max(top + freeMin.height, view.height - 8));
+      return {
+        left: Math.round(left),
+        top: Math.round(top),
+        width: Math.round(right - left),
+        height: Math.round(bottom - top),
+      };
+    }
+    /** The two units a stored rectangle can carry, mirrored from MODAL_SIZING for the same reason as the
+     * floor: the client cannot import a host module. */
+    const FREE_UNITS = Object.freeze(["fixed", "percent"]);
+    /** A share, kept to the four places the document rounds to, so a rectangle read back is the one stored. */
+    const toShare = (value, total) => (total > 0 ? Math.round((value / total) * 1e4) / 1e4 : 0);
+    /** Pixels the pointer produced, written the way the document keeps them: the position always a share of
+     * the window, the size a share only under `percent`. */
+    function encodeRect(px, unit, view) {
+      return {
+        unit: unit === "percent" ? "percent" : "fixed",
+        left: toShare(px.left, view.width),
+        top: toShare(px.top, view.height),
+        width: unit === "percent" ? toShare(px.width, view.width) : Math.round(px.width),
+        height: unit === "percent" ? toShare(px.height, view.height) : Math.round(px.height),
+      };
+    }
+    /** A stored rectangle in pixels for the window in hand, clamped like any other: the card may not be
+     * smaller than the floor, wider than the screen, or hanging off an edge. A percent rectangle needs a
+     * window to be a share of, so an unmeasured one (unit tests, SSR) leaves it unplaced rather than guessing
+     * at a size the first real frame would contradict. */
+    function rectPx(rect, view) {
+      const rawWidth = rect.unit === "percent" ? rect.width * view.width : rect.width;
+      const rawHeight = rect.unit === "percent" ? rect.height * view.height : rect.height;
+      if (!(view.width > 0) || !(view.height > 0)) {
+        return rect.unit === "percent"
+          ? null
+          : { left: 0, top: 0, width: Math.round(rawWidth), height: Math.round(rawHeight) };
+      }
+      const width = Math.round(clampAxis(rawWidth, freeMin.width, Math.max(freeMin.width, view.width - 8)));
+      const height = Math.round(clampAxis(rawHeight, freeMin.height, Math.max(freeMin.height, view.height - 8)));
+      return {
+        left: Math.round(clampAxis(rect.left * view.width, 0, Math.max(0, view.width - width))),
+        top: Math.round(clampAxis(rect.top * view.height, 0, Math.max(0, view.height - height))),
+        width,
+        height,
+      };
+    }
+    /** A stored rectangle re-expressed under another rule: the same pixels, read back under the other unit.
+     * Switching fixed ↔ percent changes what the numbers mean, never what the card looks like — and a card
+     * opened after a switch converts here, before it is painted. */
+    function adaptRect(rect, unit, view) {
+      if (!rect || rect.unit === unit) return rect;
+      const px = rectPx(rect, view);
+      return px ? encodeRect(px, unit, view) : rect;
+    }
+    /** The rectangle the last paint used, for the frame before the host's answer arrives. A hint, not a
+     * setting: the document wins as soon as it lands, and a hint the document denies is dropped. */
+    function cachedFreeRect() {
+      const cached = readLayout().panelRect;
+      if (!cached || typeof cached !== "object" || !FREE_UNITS.includes(cached.unit)) return null;
+      const numbers = [cached.left, cached.top, cached.width, cached.height].map(Number);
+      return numbers.every((number) => Number.isFinite(number)) ? cached : null;
+    }
+    /** Whether the card may be drawn yet. Its place is one of two rectangles — the one the document holds, or
+     * the one this run last painted — and until one of them exists a frame would be the stylesheet's centred
+     * box, which the answer then moves. A docked card is sized by the host's pane and never waits, and an
+     * answer that failed is drawn anyway: an error has to have a surface to appear on. */
+    function placementReady({ docked, phase, rect }) {
+      return docked === true || Boolean(rect) || phase !== "loading";
+    }
+    /** The eight handles, sides before corners so a corner wins where they meet. */
+    const FREE_HANDLES = Object.freeze(["n", "e", "s", "w", "nw", "ne", "sw", "se"]);
+    /** Which class a handle wears: one letter is a side, two are a corner of that pair. */
+    function freeHandleClass(dir) {
+      return (dir.length === 1 ? "se-edge se-edge-" : "se-corner se-corner-") + dir;
     }
 
     // ── Sidebar footer entry + floating ball ──────────────────────────────────────
