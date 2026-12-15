@@ -38,6 +38,13 @@
     }
 
     // ── Panel ──────────────────────────────────────────────────────────────
+    // Drag limits, in pixels. The name floor is also the CSS min-width of its cells; the size
+    // column is narrow enough to fit its two-digit value, the rest keep a readable label.
+    function columnResizeWidth(key, startWidth, startX, pointerX) {
+      const floor = key === "name" ? 110 : key === "size" ? 54 : 64;
+      return Math.max(floor, Math.min(480, startWidth + pointerX - startX));
+    }
+
     function Panel({ t, host }) {
       // the side rail mounts this same tree inside a DSH tab instead of the viewport-wide overlay: no
       // scrim, no fixed frame, the pane gives the size. Everything below branches on this word.
@@ -962,19 +969,22 @@
         });
       }, []);
 
-      const resizeColumn = useCallback((event, key) => {
+      // `layout` comes from the list: its startWidth is the width actually drawn (the name column
+      // may be squeezed below colWidths.name), and onNameWidth freezes that rendered width for
+      // the gesture. A stored number alone made the separator wait for stale slack to be used up.
+      const resizeColumn = useCallback((event, key, layout) => {
         event.preventDefault();
         event.stopPropagation();
         const startX = event.clientX;
-        const startWidth = colWidths[key] ?? 100;
+        const startWidth = Number.isFinite(layout?.startWidth) ? layout.startWidth : colWidths[key] ?? 100;
         // The strip is inside the header cell, which is a button: a press must
         // not also sort, and a drag must not also select the label text.
         const strip = event.currentTarget ?? null;
         if (strip?.classList) strip.classList.add("on");
         const move = (moveEvent) => {
-          const raw = startWidth + (moveEvent.clientX - startX);
-          const width = Math.max(key === "size" ? 54 : 64, Math.min(480, raw));
+          const width = columnResizeWidth(key, startWidth, startX, moveEvent.clientX);
           setColWidths((previous) => ({ ...previous, [key]: width }));
+          if (key === "name") layout?.onNameWidth?.(width);
         };
         const up = () => {
           if (strip?.classList) strip.classList.remove("on");
