@@ -233,3 +233,39 @@ test("a dispose during an in-flight check cannot start or stop anything afterwar
   await enhance.sync();
   assert.equal(calls.prewarm, 0, "a disposed coordinator stays inert");
 });
+
+test("a migration suppresses checks already in flight and resumes warmup once it finishes", async () => {
+  let release;
+  let reads = 0;
+  let prewarms = 0;
+  const api = {
+    migration: null,
+    documents: {
+      settings: {
+        read: () => {
+          reads += 1;
+          if (reads === 1) return new Promise((resolve) => (release = resolve));
+          return applied();
+        },
+      },
+    },
+    wallpaperEngine: { snapshot: async () => ({ available: true, items: [picture], activeId: picture.id }) },
+    component: { status: async () => ({ phase: "ready" }) },
+    detachedOpen: false,
+    detached: { prewarm: async () => (prewarms += 1), retain() {} },
+  };
+  const enhance = createStartupEnhance(api);
+  const inFlight = enhance.sync();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  api.migration = { target: "next", startedAt: Date.now() };
+  const queued = enhance.sync();
+  release(applied());
+  await Promise.all([inFlight, queued]);
+  assert.equal(reads, 1, "the in-flight check stops before reading further or prewarming");
+  assert.equal(prewarms, 0);
+  await enhance.sync();
+  assert.equal(prewarms, 0, "the migration lock blocks fresh checks too");
+  api.migration = null;
+  await enhance.sync();
+  assert.equal(prewarms, 1, "warmup runs again after the migration releases its lock");
+});

@@ -246,13 +246,116 @@ test("a failed migration keeps a target directory the user already had", async (
   }
 });
 
+test("a migration exits a live or pending helper before creating the target", async () => {
+  for (const state of [
+    { name: "running", running: true, pending: false },
+    { name: "pending warmup", running: false, pending: true },
+  ]) {
+    const box = await sandbox();
+    try {
+      const current = join(box.root, "current");
+      const target = join(box.root, "next");
+      const api = await host(current);
+      const events = [];
+      Object.defineProperties(api, {
+        detachedOpen: { get: () => state.running },
+        detachedPending: { get: () => state.pending },
+      });
+      api.detached = {
+        async close() {
+          events.push("close");
+          assert.equal(existsSync(target), false, `${state.name}: the helper exits before the copy creates the target`);
+          state.running = false;
+          state.pending = false;
+          return true;
+        },
+      };
+      const originalReopen = api.reopen;
+      api.reopen = (next) => {
+        events.push("reopen");
+        originalReopen(next);
+      };
+      let syncs = 0;
+      api.startupEnhance = {
+        sync() {
+          assert.equal(api.migration, null);
+          syncs += 1;
+          return Promise.resolve();
+        },
+      };
+
+      const result = await migrateDataDir(api, { target });
+      assert.deepEqual(events, ["close", "reopen"], state.name);
+      assert.equal(syncs, 1, `${state.name}: warmup resumes only after the migration releases its lock`);
+      assert.equal(result.target, target);
+    } finally {
+      await box.cleanup();
+    }
+  }
+});
+
+test("a migration aborts without copying when the helper will not exit", async () => {
+  const box = await sandbox();
+  try {
+    const current = join(box.root, "current");
+    const target = join(box.root, "next");
+    const api = await host(current);
+    let closed = 0;
+    Object.defineProperties(api, {
+      detachedOpen: { get: () => true },
+      detachedPending: { get: () => false },
+    });
+    api.detached = { async close() { closed += 1; return false; } };
+    let syncs = 0;
+    api.startupEnhance = { sync() { syncs += 1; return Promise.resolve(); } };
+
+    await assert.rejects(
+      () => migrateDataDir(api, { target }),
+      (error) => error.code === "bad-request" && /detached helper did not exit/.test(error.message),
+    );
+    assert.equal(closed, 1);
+    assert.equal(existsSync(target), false);
+    assert.equal(api.dataDir, current);
+    assert.equal(api.migration, null);
+    assert.equal(syncs, 1, "an aborted migration still lets warmup resume");
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("a migration does not build a detached controller when no helper exists", async () => {
+  const box = await sandbox();
+  try {
+    const current = join(box.root, "current");
+    const target = join(box.root, "next");
+    const api = await host(current);
+    let reads = 0;
+    const idle = () => {
+      reads += 1;
+      return false;
+    };
+    Object.defineProperties(api, {
+      detachedOpen: { get: idle },
+      detachedPending: { get: idle },
+      detached: { get() { throw new Error("the controller must stay lazy"); } },
+    });
+
+    const result = await migrateDataDir(api, { target });
+    assert.equal(result.target, target);
+    assert.ok(reads >= 2, "both helper states are checked before copying");
+  } finally {
+    await box.cleanup();
+  }
+});
+
 test("inspect refuses a target that already holds files", async () => {
   const box = await sandbox();
   try {
     const api = await host(join(box.root, "current"));
     const target = join(box.root, "next");
     await mkdir(target, { recursive: true });
-    await writeFile(join(target, "notes.txt"), "mine", "utf8");    await assert.rejects(
+    await writeFile(join(target, "notes.txt"), "mine", "utf8");
+    await assert.rejects(
       () => inspectDataDir(api, target),
       (error) => error.code === "datadir-not-empty",
     );
@@ -328,6 +431,106 @@ test("describeDataDir reports the location, size and contents", async () => {
     // The documents live in the two folders; everything else stays at the root.
     assert.ok(names.includes("userdata"), "documents move into userdata/");
     assert.ok(names.includes("cache"), "derived files move into cache/");
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("describeDataDir splits the measured total into ordered storage buckets", async () => {
+  const box = await sandbox();
+  try {
+    const current = join(box.root, "current");
+    const api = await host(current);
+    /** @param {string} relative @param {number} bytes */
+    const put = async (relative, bytes) => {
+      const parts = relative.split("/");
+      await mkdir(join(current, ...parts.slice(0, -1)), { recursive: true });
+      await writeFile(join(current, ...parts), Buffer.alloc(bytes, 65));
+    };
+    // Owned runtimes, rebuildable files and the two documents the user would miss.
+    await put("component/runtime/chrome.dll", 100);
+    await put("component/runtime-1700000000000/electron.exe", 40);
+    await put("detached/helper-app/main.cjs", 30);
+    await put("cache/content-index.v1.json", 200);
+    await put("cache/extra.bin", 7);
+    await put(".tmp/junk.bin", 9);
+    await put(".component-staging/stage.bin", 11);
+    await put("component/download/archive.tgz", 13);
+    await put("detached/chromium/Default/Cookies", 15);
+    await put("content-index.v1.json", 17);
+    await put("sessions-manifest.v1.json", 19);
+    await put("userdata/tree.v1.json", 23);
+    await put("component/state.v1.json", 29);
+    await put("component/manifest.v1.json", 31);
+    await put("component/pending-cleanup.v1.json", 37);
+    await put("detached/window.json", 41);
+    await put(".location", 43);
+    await put("move-journal.v1.json", 47);
+    await put("tree.v1.json", 53);
+    await put("trash/index.v1.json", 59);
+    await put("trash/payload/a.json", 61);
+    await put("wallpaper/runtime/webwallgl/engine.js", 67);
+    await put("wallpaper/custom.jpg", 71);
+    await put("quarantine/bad.json", 73);
+    await put("logs/reveal.log", 79);
+    await put("component/unknown.txt", 83);
+    await put("detached/other.bin", 89);
+    await put("unknown.txt", 97);
+    await put("unknown/nested/file.bin", 101);
+
+    const described = await describeDataDir(api);
+    assert.deepEqual(described.usage, [
+      { key: "runtime", bytes: 170 },
+      { key: "cache", bytes: 291 },
+      { key: "essential", bytes: 304 },
+      { key: "trash", bytes: 120 },
+      { key: "wallpaper", bytes: 138 },
+      { key: "other", bytes: 522 },
+    ]);
+    assert.equal(described.sizeBytes, 1545);
+    assert.equal(described.contents.reduce((sum, entry) => sum + entry.bytes, 0), described.sizeBytes);
+    assert.deepEqual(
+      described.contents.map((entry) => entry.name),
+      [
+        ".component-staging",
+        ".location",
+        ".tmp",
+        "cache",
+        "component",
+        "content-index.v1.json",
+        "detached",
+        "logs",
+        "move-journal.v1.json",
+        "quarantine",
+        "sessions-manifest.v1.json",
+        "trash",
+        "tree.v1.json",
+        "unknown",
+        "unknown.txt",
+        "userdata",
+        "wallpaper",
+      ].sort((a, b) => a.localeCompare(b)),
+    );
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("describeDataDir reports six empty buckets for a directory that does not exist", async () => {
+  const box = await sandbox();
+  try {
+    const missing = join(box.root, "missing");
+    const described = await describeDataDir({
+      dataDir: missing,
+      documents: { settings: { read: async () => null } },
+    });
+    assert.equal(described.exists, false);
+    assert.equal(described.sizeBytes, 0);
+    assert.deepEqual(described.contents, []);
+    assert.deepEqual(
+      described.usage.map((entry) => [entry.key, entry.bytes]),
+      [["runtime", 0], ["cache", 0], ["essential", 0], ["trash", 0], ["wallpaper", 0], ["other", 0]],
+    );
   } finally {
     await box.cleanup();
   }

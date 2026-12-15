@@ -93,7 +93,7 @@ bad-request`：一个写错的头不该变成"最后写入者赢"。
 | `internal-error` | 500 | 代码自己炸了（`ReferenceError`/`TypeError`/`SyntaxError`）：同样是「不再冒充 `bad-request`」，客户端不该被告诉是自己请求写错了 |
 | `move-incomplete` / `move-rollback-failed` | 500 | 跨卷拷贝不完整、回滚没做完——会话**没有**被删，见 `move.js` |
 | `trash-rollback-failed` | 500 | 删除搬完文件后 DSH 拒绝解绑登记，且搬不回去——payload 在回收站里，可以恢复 |
-| `update-unreachable` | 502 | 连不上 GitHub，或答复不是 release JSON（更新检查，见 §4.11） |
+| `update-unreachable` | 502 | 连不上 npm registry，或它的 `latest` 响应不是带版本号的 JSON（更新检查，见 §4.11） |
 | `open-failed` | 502 | 系统浏览器拉不起来（Star / Issue 链接） |
 | `capability-missing` | 501 | 该 profile 缺这个服务 |
 | `registry-detach-failed` | 409 | DSH 的工作区登记拒绝了这次解绑，删除已整体撤销，会话原样留在原处 |
@@ -518,6 +518,7 @@ knows about`——客户端只会送它正在显示的会话的 cwd，所以这�
 且不含另一套安装。盘符不存在（`Z:\\nope`）也是 `400 bad-request`，不是"不可写"——那台机器上根本没有那条路。
 `mode` 由是否同卷决定（同卷 `move`，跨卷 `copy`），`move` 是唯一会删旧目录的模式。
 `POST /datadir/migrate` 的 body 只带 `target`：`mode` 以预检算出来的计划为准，请求改不动它。
+迁移开始先关闭正在运行或待预热的独立窗口 helper，等它退出后再复制；关闭失败返回 `400 bad-request`，不创建目标。迁移期间启动增强暂停，结束后重新核对预热。
 
 `GET /datadir` 的 `restorable` 决定设置页要不要画「还原至默认位置」：已经在家（`atDefault`）
 或位置被 `DSH_SE_DATA_DIR` 钉住（`fromEnv`）时为 `false`。`inspect` 的 `isDefault` 表示目标
@@ -661,7 +662,7 @@ Host 自己也留一份：收到 `session-status` 时把 `rows` 连同到达时�
 | `DELETE /wallpaper/runtime` | — | 卸载固定版本的 WebWallGL 并返回 `absent` 状态；不删用户上传壁纸或其它版本，卸载中重复调用也成功；正在下载时返回 `bad-request` |
 | `GET /ui/webwallgl.js` | — | 已安装时是固定版本运行时脚本；未安装时是一段注释占位，仍是 `text/javascript`。每次都答 200，`Cache-Control: no-store`，不带 ETag 或 Last-Modified，也不做条件校验 |
 | `GET /ui/wallpaper-live.html` | — | 独立窗口动态渲染用的透明承载页，加载 `/ui/webwallgl.js` 与同目录的 `wallpaper-live.js`；不运行工程本身 |
-| `GET /ui/wallpaper-live.js` | — | 承载页的脚本：创建 WebWallGL 并预热渲染器，只在首帧 `onReady` 后告诉父页显示画布；加载失败时释放渲染器，让父页保留静态预览。独立窗口关闭待机时，文档隐藏后暂停已预热的实例，重新显示时恢复同一实例。它不下载运行时，也不持久保存工程文件。查询参数 `fps` 是这张壁纸的帧率上限：缺失、空白或非数字按 20，有限数字四舍五入后夹到 5–60，再原样传给 WebWallGL 的 `createScene`；承载页每次加载只读取一次 |
+| `GET /ui/wallpaper-live.js` | — | 承载页的脚本：创建 WebWallGL 并预热渲染器，只在首帧 `onReady` 后告诉父页显示画布；加载失败时释放渲染器，让父页保留静态预览。独立窗口关闭待机时，文档隐藏后暂停已预热的实例，重新显示时恢复同一实例。纹理烘焙是纯性能优化：脚本在创建渲染器前把页面的 `caches` 置为不可用，WebWallGL 只在当前渲染器实例的内存里保留烘焙纹理，不写 Cache Storage，随实例销毁释放。它不下载运行时，也不持久保存工程文件。查询参数 `fps` 是这张壁纸的帧率上限：缺失、空白或非数字按 20，有限数字四舍五入后夹到 5–60，再原样传给 WebWallGL 的 `createScene`；承载页每次加载只读取一次 |
 | `GET /wallpaper/live/:id/project.json` | — | 经扫描器解析的工程文档，`type` 来自磁盘而非请求，`file` 归一成工程内相对路径；未知 id 或不可动态渲染的壁纸 404 `wallpaper-not-found` |
 | `GET /wallpaper/live/:id/*` | `Range`（可选） | 工程内单个文件（页面入口、场景着色器、贴图或 `scene.pkg`）；拒绝绝对路径、`..`、盘符与越界符号链接。带 MIME，`Accept-Ranges: bytes`，每次都答 200 或 206；`Cache-Control: no-store`，不带 ETag 或 Last-Modified，也不做 304 校验，每次读取当前文件 |
 
@@ -679,7 +680,7 @@ Host 自己也留一份：收到 `session-status` 时把 `rows` 连同到达时�
 
 用户点独立窗口的关闭按钮后，helper 只隐藏窗口并保留同一个渲染进程，不触发上面的图层移除或重新加载。窗口隐藏时恢复 Chromium 的可见性报告，预热完成的动态壁纸实例随即暂停；再次打开时恢复常规后台计时并把同一窗口带到前台，文档回到可见后恢复渲染。保留没有固定时长：它跟随默认开启的「启动增强」生效条件——存在已应用的壁纸（自定义模式的上传文件可用，或引擎模式打开了引擎壁纸且当前条目有效），并且壁纸开关、启动增强与引擎壁纸总开关（引擎模式）都允许绘制。满足条件时宿主在插件启动时调用预热，此后每次设置或壁纸变化都会重新核对；条件不再成立时，只有隐藏的后台窗口会被要求退出，用户正在看的可见窗口不会被打断，但它下次关闭时按普通退出处理。卸载插件、退出 DSH、宿主主动关闭与 Windows 会话结束同样直接退出，不进入保留。保留只存于进程内存，不把工程文件、渲染结果或窗口快照写入磁盘。
 
-WebWallGL 自己负责纹理与烘焙缓存，本插件不为原始工程另存一份。`project.json`、网页入口及资源、场景的 `scene.pkg`、松散场景的清单与贴图都由 `wallpaper-live.js` 用 `fetch(..., { cache: "no-store" })` 每次向宿主重新读取；宿主对实时工程文件与运行时脚本同样答 `Cache-Control: no-store` 且不提供验证器或 304。运行时脚本每次重新加载，以保证预热的确实是当前安装的那份。松散场景仅在同一个 `sceneDir()` 返回值的内存里复用本次已经取到的清单与贴图，供 WebWallGL 的同一次加载读取；404 不缓存，每次调用返回新对象，不跨渲染器加载保存，也不写 Cache Storage、IndexedDB 或插件数据目录，渲染器销毁后这份临时字节随之释放。本插件的启动、轮询和渲染都不读写 Cache Storage，WebWallGL 自己的烘焙缓存不受影响。
+WebWallGL 自己负责纹理与烘焙缓存，本插件不为原始工程另存一份。它默认会把预缩放后的烘焙纹理写进 Cache Storage；`wallpaper-live.js` 在创建渲染器前把页面的 `caches` 置为不可用，WebWallGL 于是只用当前渲染器实例的内存 Map 存放烘焙纹理，不落盘，随渲染器销毁释放；每次新建渲染器会重新烘焙，换取纹理不占磁盘。`project.json`、网页入口及资源、场景的 `scene.pkg`、松散场景的清单与贴图都由 `wallpaper-live.js` 用 `fetch(..., { cache: "no-store" })` 每次向宿主重新读取；宿主对实时工程文件与运行时脚本同样答 `Cache-Control: no-store` 且不提供验证器或 304。运行时脚本每次重新加载，以保证预热的确实是当前安装的那份。松散场景仅在同一个 `sceneDir()` 返回值的内存里复用本次已经取到的清单与贴图，供 WebWallGL 的同一次加载读取；404 不缓存，每次调用返回新对象，不跨渲染器加载保存，也不写 Cache Storage、IndexedDB 或插件数据目录，渲染器销毁后这份临时字节随之释放。本插件的启动、轮询与渲染脚本都不读取 Cache Storage；脚本只在创建渲染器前把它从页面隐藏。
 
 上传体**不是** JSON：一个 200 MB 的视频 base64 之后是 270 MB，而 `readJsonBody` 的上限是
 8 MB。所以这条路由登记在 `src/index.js` 的 `RAW_BODY_ROUTES` 里，分发器不为它读 body，
@@ -763,7 +764,7 @@ handler 自己 `createWriteStream` 落盘。**上传没有固定上限，边界�
 
 | 路由 | body / query | 返回 |
 |---|---|---|
-| `GET /update` | `?force=1` 跳过 5 分钟缓存 | `{ current, latest, hasUpdate, url, name, publishedAt, notes, checkedAt }` |
+| `GET /update` | `?force=1` 跳过 5 分钟缓存 | `{ current, latest, hasUpdate, checkedAt }` |
 | `GET /version` | — | `{ build, version }` |
 | `POST /about/open` | `{ target }` | `{ target, url, opened: true }` |
 | `POST /cache/clear` | — | `{ freedBytes, caches, tmp, downloads, staging, manifest, profile, skipped, tookMs }` |
@@ -773,13 +774,15 @@ handler 自己 `createWriteStream` 落盘。**上传没有固定上限，边界�
 `GET /version` 是客户端模块的构建戳：`build` 是 `lib/client.js` 的 hash，`version` 是 `package.json` 的版本号。
 面板把自己那份和它对一下，不一致就提示刷新——插件更新后没刷新的面板还在跑旧模块，看着就像坏了。
 
-`GET /update` 在 host 侧访问 `api.github.com`（`src/host/update.js`）：客户端是个网页，
-直连会撞 CORS；独立窗口里 `window.open` 又被主进程拒掉，两条路都不通，所以这件事只能
-host 做。仓库地址只在 `src/constants.js` 的 `REPO_URL` 写一次，API 地址由它拼出来。
-结果缓存 5 分钟：设置页每开一次就问一次 GitHub 的话，未登录的 60 次/小时会很快用完。
+`GET /update` 在 host 侧询问 npm registry 的 `latest` 标签（`src/host/update.js`）：客户端只读
+自己的 host，出站请求由 host 发出，不依赖页面的网络环境。请求
+`https://registry.npmjs.org/<package>/latest`，只取 JSON 里的 `version`，不下载安装包；
+包名和当前版本都读自 `package.json`。结果缓存 5 分钟：设置页每开一次就问一次 npm 的话，
+既慢也多余。
 
-`latest` 为 `null` 不是错误——仓库还没有 release，和"连不上"是两回事（后者是
-`502 update-unreachable`）。版本比较只按数字段走：`v1.10.0 > v1.9.0`，`1.0` 与 `1.0.0`
+`latest` 为 `null` 不是错误——registry 回答 404，表示这个包还没有发布任何版本；
+和"连不上"是两回事（后者是 `502 update-unreachable`）。非 2xx、正文不是 JSON 或没有可用的
+`version` 同样报 `502`。版本比较只按数字段走：`v1.10.0 > v1.9.0`，`1.0` 与 `1.0.0`
 相等，预发布版低于同号正式版。`current` 读的是 `package.json`，不是第二份写死的数字。
 
 `POST /about/open` 收的是**名字**不是 URL，白名单 `{ repo, star, issues, releases }`
@@ -800,7 +803,7 @@ host 做。仓库地址只在 `src/constants.js` 的 `REPO_URL` 写一次，API 
 - 磁盘：数据目录的 `.tmp`（`cleanTmp`，被中断的写会被**搬进** `quarantine/` 而不是删掉）、
   组件的 `download/`（含续传用的 `.part`）与 `.component-staging/`。
 - 独立窗口那台 Chromium 的 profile：`detached/chromium/<hash>/`（`<hash>` 是 profileKey 的 sha256 前 16 位，
-  见 §1 与 data-directory.md）。里面只有 Cache / GPUCache / Code Cache / Local Storage，几 MB 到几十 MB，
+  见 data-directory.md）。里面是可重建的 Cache / GPUCache / Code Cache 等派生数据，几 MB 到几十 MB，
   下次开窗口重建一份空的；窗口的几何在 `detached/window.json`，会话、设置、壁纸都不在这一棵里。
   `caches` 报 `detached-profile`，`profile` 是它的 `{ removed, bytes }`。
 - 派生文件：`cache/content-index.v1.json`（§4.14）与 `cache/sessions-manifest.v1.json`（§1 目录内容里那条，会话头与 projection facts 的上次答案）。
@@ -818,10 +821,11 @@ host 做。仓库地址只在 `src/constants.js` 的 `REPO_URL` 写一次，API 
 
 组件正在 `downloading / verifying / extracting`，或状态文件读不出来时，后两项跳过，
 `skipped` 里报 `component-busy`——那正是它在用的目录，删一半等于让它下次从断点装坏。
-独立窗口**开着**时 profile 这一项整棵跳过，`skipped` 报 `window-open`：活着的 Chromium 占着自己那份
+独立窗口**开着**，或预热正在启动、已经占着 profile 时，这一项整棵跳过，`skipped` 报 `window-open`：活着的 Chromium 占着自己那份
 profile，删一半留下的是一份谁都用不了的目录，等下一次比删一半正确。这个判断读的是
-`api.detachedOpen`（一个纯布尔），不是 `api.detached`：后者懒创建控制器，为一个判断把它建起来
-会顺带绑上控制口，用户只是清理缓存却收到一个 helper 控制器。
+`api.detachedOpen` 与 `api.detachedPending`（纯布尔），不是 `api.detached`：后者懒创建控制器，为一个判断把它建起来
+会顺带绑上控制口，用户只是清理缓存却收到一个 helper 控制器。请求体带 `{"closeWindow": true}` 时，用户确认结束
+Electron 后先调 `detached.close()`，等 helper 真正退出再删 profile；关不掉仍按 `window-open` 跳过。
 
 `quarantine/`（用户自己的坏数据）、DSH 的 `storages/session_projcache` 和会话本身
 **从不**在这里被碰。DSH 渲染进程自己的页面缓存不在插件手里，面板的 `/ui/*` 一律

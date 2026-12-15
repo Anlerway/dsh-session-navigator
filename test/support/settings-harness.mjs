@@ -379,7 +379,7 @@ export async function renderSettings({
     settingsRevision += 1;
     return { ok: true, result: { settings: doc.settings, revision: settingsRevision } };
   };
-  const fetchImpl = recordingFetch((call) => {
+  const fetchImpl = recordingFetch(async (call) => {
 // The page may name its interface language (`?lang=ja`); the route table matches
 // paths, so the query stays on `call.url` for assertions only.
     const path = call.url.replace(/^.*?\/api/, "").split("?")[0];
@@ -553,15 +553,21 @@ export async function renderSettings({
     if (path.startsWith("/update")) {
       return update
         ? { ok: true, result: update }
-        : { ok: false, code: "update-unreachable", error: "GitHub is not reachable" };
+        : { ok: false, code: "update-unreachable", error: "npm registry is not reachable" };
     }
     if (path === "/cache/clear") {
-      const result = clear ?? { freedBytes: 0, caches: [], tmp: { removed: 0, bytes: 0 }, downloads: { removed: 0, bytes: 0 }, staging: { removed: 0, bytes: 0 }, manifest: { removed: 0, bytes: 0 }, skipped: [], tookMs: 1 };
-// A real clear takes the bytes out of the data directory, which is what the
-// size-on-disk row reads back: the stub has to shrink by as much or the refresh
-// has nothing to show.
+      const result = (await (typeof clear === "function" ? clear(call) : clear)) ?? { freedBytes: 0, caches: [], tmp: { removed: 0, bytes: 0 }, downloads: { removed: 0, bytes: 0 }, staging: { removed: 0, bytes: 0 }, manifest: { removed: 0, bytes: 0 }, skipped: [], tookMs: 1 };
+// A real clear takes the bytes out of the cache bucket, which is what the
+// size-on-disk row reads back: the stub shrinks both by the same amount.
       if (result.ok !== false && dataDir && typeof dataDir.sizeBytes === "number") {
-        dataDir = { ...dataDir, sizeBytes: Math.max(0, dataDir.sizeBytes - (result.freedBytes ?? 0)) };
+        const freed = result.freedBytes ?? 0;
+        dataDir = {
+          ...dataDir,
+          sizeBytes: Math.max(0, dataDir.sizeBytes - freed),
+          ...(Array.isArray(dataDir.usage)
+            ? { usage: dataDir.usage.map((entry) => (entry.key === "cache" ? { ...entry, bytes: Math.max(0, entry.bytes - freed) } : entry)) }
+            : {}),
+        };
       }
       return { ok: true, result };
     }

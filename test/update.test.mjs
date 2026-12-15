@@ -1,7 +1,6 @@
 /**
- * "Is there a newer release?" — the parsing, the ordering and the one request. Everything
- * here is injected: `fetch` is a parameter, so the suite never talks to GitHub and never
- * spends a rate-limit token on a CI run.
+ * "Is there a newer release?" — npm registry JSON, version ordering, and the one request.
+ * `fetch` is injected, so the suite never talks to npm.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -12,26 +11,24 @@ import { dirname, join } from "node:path";
 import {
   checkUpdate,
   compareVersions,
-  parseRelease,
   pluginVersion,
   resetUpdateCache,
 } from "../src/host/update.js";
-import { REPO_URL } from "../src/constants.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8"));
+const LATEST_URL = `https://registry.npmjs.org/${pkg.name}/latest`;
 
-/** A fetch that answers once with the given status/body and counts calls. */
-function stubFetch(status, body) {
+/** A fetch that answers once with a status and JSON body, and counts calls. */
+function stubFetch(status, payload) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, init });
     return {
       status,
-      ok: status >= 200 && status < 300,
       json: async () => {
-        if (body === undefined) throw new Error("not json");
-        return body;
+        if (payload instanceof Error) throw payload;
+        return payload;
       },
     };
   };
@@ -59,79 +56,73 @@ test("compareVersions orders releases the way a human reads them", () => {
   assert.equal(compareVersions("1.0.0", "1.0.0-rc.1"), 1);
 });
 
-test("parseRelease keeps what the rows show and trims the notes", () => {
-  const release = parseRelease({
-    tag_name: "v2.0.0",
-    html_url: "https://github.com/Anlerway/dsh-session-navigator/releases/tag/v2.0.0",
-    name: "2.0.0",
-    published_at: "2026-10-20T10:00:00Z",
-    body: "x".repeat(5000),
-  });
-  assert.equal(release.latest, "2.0.0", "the tag is shown without its v");
-  assert.equal(release.name, "2.0.0");
-  assert.equal(release.publishedAt, "2026-10-20T10:00:00Z");
-  assert.equal(release.notes.length, 2000);
-
-  // An empty answer is not an exception: it is "nothing to compare".
-  const empty = parseRelease({});
-  assert.equal(empty.latest, null);
-  assert.equal(empty.url, REPO_URL + "/releases");
-});
-
-test("a newer release turns hasUpdate on, and is answered from the cache next time", async () => {
+test("the registry latest version is compared with this build, and the answer is cached", async () => {
   // One patch above whatever this checkout ships: a literal number here would stop
   // being "newer" the release after this was written.
   const newer = pkg.version.replace(/(\d+)$/, (_, n) => String(Number(n) + 1));
-  const { fetchImpl, calls } = stubFetch(200, { tag_name: "v" + newer, html_url: REPO_URL + "/releases/tag/v" + newer });
+  const { fetchImpl, calls } = stubFetch(200, { name: pkg.name, version: newer });
+  const before = Date.now();
   const first = await checkUpdate({ fetchImpl });
-  assert.equal(first.current, pkg.version);
-  assert.equal(first.latest, newer);
-  assert.equal(first.hasUpdate, true);
+  const after = Date.now();
+  assert.deepEqual(first, {
+    current: pkg.version,
+    latest: newer,
+    hasUpdate: true,
+    checkedAt: first.checkedAt,
+  });
+  assert.ok(first.checkedAt >= before && first.checkedAt <= after);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, "https://api.github.com/repos/Anlerway/dsh-session-navigator/releases/latest");
+  assert.equal(calls[0].url, LATEST_URL);
+  assert.equal(calls[0].init.headers.accept, "application/json");
   assert.match(calls[0].init.headers["user-agent"], /^dsh-session-navigator\//);
+  assert.ok(calls[0].init.signal instanceof AbortSignal);
 
-  // Second press inside the TTL: no second request.
-  await checkUpdate({ fetchImpl });
+  // Second press inside the TTL: no second request, the very same answer.
+  assert.strictEqual(await checkUpdate({ fetchImpl }), first);
   assert.equal(calls.length, 1);
 
   // ...unless the caller forces it.
-  await checkUpdate({ fetchImpl, force: true });
+  const forced = await checkUpdate({ fetchImpl, force: true });
   assert.equal(calls.length, 2);
+  assert.notStrictEqual(forced, first);
+  assert.equal(forced.latest, newer);
 });
 
 test("the running version, or an older one, is not an update", async () => {
-  const same = await checkUpdate({ fetchImpl: stubFetch(200, { tag_name: "v" + pkg.version }).fetchImpl });
-  assert.equal(same.hasUpdate, false);
-
-  resetUpdateCache();
-  const older = await checkUpdate({ fetchImpl: stubFetch(200, { tag_name: "v0.0.1" }).fetchImpl });
-  assert.equal(older.hasUpdate, false);
+  for (const [published, latest] of [["v" + pkg.version, pkg.version], ["v0.0.1", "0.0.1"]]) {
+    resetUpdateCache();
+    const result = await checkUpdate({ fetchImpl: stubFetch(200, { version: published }).fetchImpl });
+    assert.equal(result.latest, latest);
+    assert.equal(result.hasUpdate, false);
+  }
 });
 
-test("a repository with no releases yet is not an error", async () => {
-  const { fetchImpl } = stubFetch(404, { message: "Not Found" });
-  const result = await checkUpdate({ fetchImpl });
-  assert.equal(result.latest, null);
-  assert.equal(result.hasUpdate, false);
-  assert.equal(result.url, REPO_URL + "/releases");
+test("a package with no published version is not an error", async () => {
+  const missing = await checkUpdate({ fetchImpl: stubFetch(404).fetchImpl });
+  assert.equal(missing.latest, null);
+  assert.equal(missing.hasUpdate, false);
 });
 
-test("unreachable, refused and malformed answers are reported as failures", async () => {
+test("unreachable, refused and unexpected answers are reported as failures", async () => {
   await assert.rejects(
     () => checkUpdate({ fetchImpl: async () => { throw new Error("getaddrinfo ENOTFOUND"); } }),
-    (error) => error.code === "update-unreachable" && /cannot reach GitHub/.test(error.message),
+    (error) => error.code === "update-unreachable" && /cannot reach npm registry/.test(error.message),
   );
 
-  resetUpdateCache();
-  await assert.rejects(
-    () => checkUpdate({ fetchImpl: stubFetch(500, { message: "boom" }).fetchImpl }),
-    (error) => error.code === "update-unreachable" && /HTTP 500/.test(error.message),
-  );
-
-  resetUpdateCache();
-  await assert.rejects(
-    () => checkUpdate({ fetchImpl: stubFetch(200, undefined).fetchImpl }),
-    (error) => error.code === "update-unreachable" && /not JSON/.test(error.message),
-  );
+  const cases = [
+    [500, { version: "9.9.9" }, /HTTP 500/],
+    [302, { version: "9.9.9" }, /HTTP 302/],
+    [200, new Error("invalid json"), /not JSON/],
+    [200, null, /without a version/],
+    [200, {}, /without a version/],
+    [200, { version: "" }, /without a version/],
+    [200, { version: 42 }, /without a version/],
+  ];
+  for (const [status, payload, message] of cases) {
+    resetUpdateCache();
+    await assert.rejects(
+      () => checkUpdate({ fetchImpl: stubFetch(status, payload).fetchImpl }),
+      (error) => error.code === "update-unreachable" && message.test(error.message),
+    );
+  }
 });

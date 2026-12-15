@@ -165,6 +165,16 @@
       });
     }
 
+    /** Storage buckets in the order the bar stacks them; unknown future buckets are left out. */
+    const DATA_USAGE_LABELS = {
+      runtime: "setDataDirUsageRuntime",
+      cache: "setDataDirUsageCache",
+      essential: "setDataDirUsageEssential",
+      trash: "setDataDirUsageTrash",
+      wallpaper: "setDataDirUsageWallpaper",
+      other: "setDataDirUsageOther",
+    };
+
     // This group owns its own request cycle: a migration is long and has a pre-flight the rest of the page has no business knowing, and a failure here must not blank the other settings.
     // Cache clearing lives here too, since it frees bytes under this directory.
     function DataDirGroup({ t, current, onMigrated, saving, refreshToken }) {
@@ -190,12 +200,12 @@
         load();
       }, [load, refreshToken]);
 
-      // Derived caches only: sessions, logs and the component download stay. Not a settings write, so no revision is cited — that would 409 a clear just because a switch was toggled in another window; the size row above is re-read afterwards, since it is the number this button changes.
-      const clearCache = useCallback(async () => {
+      // Derived caches only: sessions, logs and the component download stay. Not a settings write, so no revision is cited — that would 409 a clear just because a switch was toggled in another window; the size row above is re-read afterwards, since it is the number this button changes. An open Electron keeps its profile until the caller explicitly asks to end it (`closeWindow`).
+      const clearCache = useCallback(async (closeWindow) => {
         setCleaning(true);
         setCache({ phase: "idle", data: null, error: "" });
         try {
-          const data = await apiSend("POST", "/cache/clear", {}, { ifMatch: false });
+          const data = await apiSend("POST", "/cache/clear", closeWindow ? { closeWindow: true } : {}, { ifMatch: false });
           setCache({ phase: "ready", data, error: "" });
           await load();
         } catch (failure) {
@@ -275,6 +285,10 @@
 
       const data = state.data;
       const sizeText = data ? formatSize(data.sizeBytes) : "";
+      const usage = data && Array.isArray(data.usage)
+        ? data.usage.filter((entry) => entry && entry.bytes > 0 && DATA_USAGE_LABELS[entry.key])
+        : [];
+      const usageSummary = usage.map((entry) => t(DATA_USAGE_LABELS[entry.key]) + " " + formatSize(entry.bytes)).join(" · ");
       const freed = cache.data?.freedBytes ?? 0;
       const skipped = Array.isArray(cache.data?.skipped) ? cache.data.skipped : [];
       // Spelled out rather than counted: "1.2 MB" is what the user came for, and "0 B" reads as a failure when there was nothing to clear.
@@ -314,43 +328,6 @@
             ),
           ),
         ),
-        data
-          ? h(
-              SetRow,
-              { label: t("setDataDirSize") },
-              h("span", { className: "se-set-path" }, sizeText || "-"),
-              data.fromEnv ? h("span", { className: "se-set-hint" }, t("setEnvOverride")) : null,
-            )
-          : null,
-        h(
-          SetRow,
-          { label: t("setCacheClear"), hint: t("setCacheClearHint") },
-          h(
-            "button",
-            { type: "button", className: "se-set-chip", disabled: cleaning, onClick: clearCache },
-            cleaning ? t("setCacheClearing") : t("setCacheGo"),
-          ),
-        ),
-        cache.phase === "ready"
-          ? h(
-              "div",
-              { className: "se-set-row" },
-              h(
-                "div",
-                { className: "se-set-main" },
-                h("div", { className: "se-set-note" }, freedText ? t("setCacheFreed", { size: freedText }) : t("setCacheFreedNone")),
-                skipped.includes("component-busy") ? h("div", { className: "se-set-hint" }, t("setCacheSkipped")) : null,
-                skipped.includes("window-open") ? h("div", { className: "se-set-hint" }, t("setCacheWindowOpen")) : null,
-              ),
-            )
-          : null,
-        cache.phase === "error"
-          ? h(
-              "div",
-              { className: "se-set-row" },
-              h("div", { className: "se-set-main" }, h("div", { className: "se-set-err" }, t("setCacheFailed", { reason: cache.error }))),
-            )
-          : null,
         plan
           ? h(
               "div",
@@ -382,6 +359,88 @@
                     : t(restoring ? "setDataDirRestoreGo" : "setDataDirGo"),
                 ),
               ),
+            )
+          : null,
+        data
+          ? h(
+              "div",
+              { className: "se-set-row se-usage-row" },
+              h(
+                "div",
+                { className: "se-usage-head" },
+                h("div", { className: "se-set-lbl" }, t("setDataDirSize")),
+                h("span", { className: "se-set-path se-usage-total" }, sizeText || "-"),
+              ),
+              data.fromEnv ? h("div", { className: "se-set-hint" }, t("setEnvOverride")) : null,
+              usage.length > 0
+                ? h(
+                    "div",
+                    { className: "se-usage-bar", role: "img", "aria-label": t("setDataDirSize") + ": " + usageSummary },
+                    usage.map((entry) =>
+                      h("span", {
+                        key: entry.key,
+                        className: "se-usage-seg se-usage-" + entry.key,
+                        style: { flexGrow: entry.bytes },
+                        title: t(DATA_USAGE_LABELS[entry.key]) + " " + formatSize(entry.bytes),
+                      }),
+                    ),
+                  )
+                : null,
+              usage.length > 0
+                ? h(
+                    "div",
+                    { className: "se-usage-legend" },
+                    usage.map((entry) =>
+                      h(
+                        "span",
+                        { key: entry.key, className: "se-usage-item se-usage-" + entry.key },
+                        h("i", { className: "se-usage-dot", "aria-hidden": "true" }),
+                        h("span", { className: "se-usage-name" }, t(DATA_USAGE_LABELS[entry.key])),
+                        h("span", { className: "se-usage-size" }, formatSize(entry.bytes)),
+                      ),
+                    ),
+                  )
+                : null,
+            )
+          : null,
+        h(
+          SetRow,
+          { label: t("setCacheClear"), hint: t("setCacheClearHint") },
+          h(
+            "button",
+            { type: "button", className: "se-set-chip", disabled: cleaning, onClick: () => clearCache(false) },
+            cleaning ? t("setCacheClearing") : t("setCacheGo"),
+          ),
+        ),
+        cache.phase === "ready"
+          ? h(
+              "div",
+              { className: "se-set-row" },
+              h(
+                "div",
+                { className: "se-set-main" },
+                h("div", { className: "se-set-note" }, freedText ? t("setCacheFreed", { size: freedText }) : t("setCacheFreedNone")),
+                skipped.includes("component-busy") ? h("div", { className: "se-set-hint" }, t("setCacheSkipped")) : null,
+                skipped.includes("window-open") ? h("div", { className: "se-set-hint" }, t("setCacheWindowOpen")) : null,
+              ),
+              skipped.includes("window-open")
+                ? h(
+                    "div",
+                    { className: "se-set-choices" },
+                    h(
+                      "button",
+                      { type: "button", className: "se-set-chip", disabled: cleaning, onClick: () => clearCache(true) },
+                      t("setCacheEndElectron"),
+                    ),
+                  )
+                : null,
+            )
+          : null,
+        cache.phase === "error"
+          ? h(
+              "div",
+              { className: "se-set-row" },
+              h("div", { className: "se-set-main" }, h("div", { className: "se-set-err" }, t("setCacheFailed", { reason: cache.error }))),
             )
           : null,
         error ? h("div", { className: "se-set-row" }, h("div", { className: "se-set-err" }, error)) : null,

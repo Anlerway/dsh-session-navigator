@@ -123,9 +123,10 @@ export function invalidateMemory(api) {
  * Clear every cache this plugin owns.
  *
  * @param {any} api
+ * @param {{ closeWindow?: boolean }} [options] end the detached helper first, then remove its profile too
  * @returns {Promise<{ freedBytes: number, caches: string[], tmp: { removed: number, bytes: number }, downloads: { removed: number, bytes: number }, staging: { removed: number, bytes: number }, manifest: { removed: number, bytes: number }, profile: { removed: number, bytes: number }, orphans: { annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }, skipped: string[], tookMs: number }>}
  */
-export async function clearCaches(api) {
+export async function clearCaches(api, options = {}) {
   const started = Date.now();
   const dataDir = typeof api?.dataDir === "string" ? api.dataDir : "";
   const caches = invalidateMemory(api);
@@ -214,11 +215,13 @@ export async function clearCaches(api) {
   let profile = { removed: 0, bytes: 0 };
   const profileRoot = dataDir ? join(dataDir, "detached", "chromium") : "";
   if (profileRoot && existsSync(profileRoot)) {
-    // A running Chromium holds its profile open, so an open window makes this item wait;
-    // the question goes to `detachedOpen`, since building the controller binds a socket.
+    // A running Chromium holds its profile open, so an open window makes this item wait unless the caller explicitly
+    // asked to end it. A pending warmup owns or is about to own the profile too. The questions go to the booleans,
+    // since building the controller binds a socket.
     let windowOpen = false;
     try {
-      windowOpen = api?.detachedOpen === true;
+      windowOpen = api?.detachedOpen === true || api?.detachedPending === true;
+      if (windowOpen && options.closeWindow === true) windowOpen = !(await api.detached.close());
     } catch {
       /** Unreadable state cannot prove the window is closed, so it waits too. */
       windowOpen = true;

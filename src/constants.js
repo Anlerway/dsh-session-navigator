@@ -6,7 +6,7 @@ export const API_PREFIX = "/session-navigator/api";
 /** Plugin id: used by DSH's loader and its client module loader. */
 export const PLUGIN_ID = "dsh-session-navigator";
 
-/** Public project page: the update check derives its GitHub API URL from it, and the settings page's Star / Issue links and the README point at it; a second hardcoded copy would be a project link that rots. */
+/** Public project page: the settings page's Star / Issue / Releases links and the README point at it; a second hardcoded copy would be a project link that rots. */
 export const REPO_URL = "https://github.com/Anlerway/dsh-session-navigator";
 
 /** Fixed tree node ids: never moved, never deleted; the rest of the tree is user content. */

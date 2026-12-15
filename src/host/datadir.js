@@ -9,7 +9,7 @@ import { access, cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, parse, resolve } from "node:path";
 
-import { LOCATION_FILE, defaultDataDir, samePath } from "../paths.js";
+import { CACHE_DOCUMENTS, LOCATION_FILE, USERDATA_DOCUMENTS, defaultDataDir, samePath } from "../paths.js";
 import { codedError } from "../store/sidecar.js";
 
 /** Sidecars carried over first: they are small and describe everything else. */
@@ -165,13 +165,13 @@ export async function inspectDataDir(api, target) {
  * `cp` serves both modes: it recurses, preserves timestamps and fails on a missing source.
  * @param {string} from
  * @param {string} to
- * @returns {Promise<string[]>} the top-level names written, for rollback
+ * @param {string[]} copied collects top-level names before copying, so a failure mid-copy can still roll back
  */
-async function carry(from, to) {
+async function carry(from, to, copied) {
   await mkdir(to, { recursive: true });
   const names = await readdir(from).catch(() => []);
+  copied.push(...names);
   await cp(from, to, { recursive: true, force: true, errorOnExist: false });
-  return names;
 }
 
 /**
@@ -215,8 +215,14 @@ export async function migrateDataDir(api, body) {
   api.migration = { target: destination, startedAt: Date.now() };
 
   try {
+    // Chromium keeps its profile under the data directory, so a live helper would
+    // share-lock its files against the copy. Closing also cancels a pending warmup.
+    if (api.detachedOpen || api.detachedPending === true) {
+      if (!(await api.detached.close())) throw codedError("bad-request", "the detached helper did not exit");
+    }
+
     // Step 4: carry, then verify the copy before trusting it.
-    copied = await carry(source, destination);
+    await carry(source, destination, copied);
     steps.push("copied");
     const sourceSize = await sizeOf(source);
     const copiedSize = await sizeOf(destination);
@@ -272,6 +278,7 @@ export async function migrateDataDir(api, body) {
     throw error;
   } finally {
     api.migration = null;
+    void api.startupEnhance?.sync?.();
   }
 }
 
@@ -305,6 +312,7 @@ export async function describeDataDir(api) {
   const defaultDir = defaultDataDir(env);
   const atDefault = samePath(api.dataDir, defaultDir);
   const fromEnv = typeof env?.DSH_SE_DATA_DIR === "string" && env.DSH_SE_DATA_DIR.trim() !== "";
+  const measured = await measureDataDir(api.dataDir);
   return {
     current: api.dataDir,
     recorded,
@@ -314,40 +322,112 @@ export async function describeDataDir(api) {
     restorable: !atDefault && !fromEnv,
     fromEnv,
     exists: existsSync(api.dataDir),
-    sizeBytes: await sizeOf(api.dataDir),
-    contents: await listContents(api.dataDir),
+    ...measured,
   };
 }
 
+/** Ordered storage buckets; the settings page paints them in this order. */
+const USAGE_KEYS = ["runtime", "cache", "essential", "trash", "wallpaper", "other"];
+
+const ESSENTIAL_ROOT_FILES = new Set([LOCATION_FILE, "move-journal.v1.json", ...USERDATA_DOCUMENTS]);
+const CACHE_ROOT_FILES = new Set(CACHE_DOCUMENTS);
+
 /**
- * @param {string} dir
- * @returns {Promise<{ name: string, bytes: number, directory: boolean }[]>}
+ * Which bucket a path under the data directory belongs to. `null` means the
+ * directory mixes buckets, so its children decide.
+ * @param {string[]} parts path segments below the data directory
+ * @returns {"runtime" | "cache" | "essential" | "trash" | "wallpaper" | "other" | null}
  */
-async function listContents(dir) {
+function usageCategory(parts) {
+  const [top, second] = parts;
+  if (top === "wallpaper") return "wallpaper";
+  if (top === "trash") return "trash";
+  if (top === "userdata") return "essential";
+  if (top === "cache" || top === ".tmp" || top === ".component-staging") return "cache";
+  if (top === "component") {
+    if (second === undefined) return null;
+    if (second === "runtime" || second.startsWith("runtime-")) return "runtime";
+    if (second === "download") return "cache";
+    return second === "state.v1.json" || second === "manifest.v1.json" || second === "pending-cleanup.v1.json"
+      ? "essential"
+      : "other";
+  }
+  if (top === "detached") {
+    if (second === undefined) return null;
+    if (second === "chromium") return "cache";
+    if (second === "helper-app") return "runtime";
+    return second === "window.json" ? "essential" : "other";
+  }
+  if (parts.length > 1) return "other";
+  if (ESSENTIAL_ROOT_FILES.has(top)) return "essential";
+  if (CACHE_ROOT_FILES.has(top)) return "cache";
+  return "other";
+}
+
+/**
+ * One walk for the total, the per-type breakdown and the top-level contents.
+ * @param {string} dir
+ * @returns {Promise<{ sizeBytes: number, usage: { key: string, bytes: number }[], contents: { name: string, bytes: number, directory: boolean }[] }>}
+ */
+async function measureDataDir(dir) {
+  const totals = new Map(USAGE_KEYS.map((key) => [key, 0]));
   /** @type {{ name: string, bytes: number, directory: boolean }[]} */
-  const out = [];
+  const contents = [];
+  /** @param {string} current @param {string[]} parts @param {ReturnType<typeof usageCategory>} category */
+  async function walk(current, parts, category) {
+    let entries;
+    try {
+      entries = await readdir(current, { withFileTypes: true });
+    } catch {
+      return 0;
+    }
+    let total = 0;
+    for (const entry of entries) {
+      const child = join(current, entry.name);
+      if (entry.isDirectory()) {
+        const nextParts = category === null ? [...parts, entry.name] : parts;
+        total += await walk(child, nextParts, category ?? usageCategory(nextParts));
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      try {
+        const bytes = (await stat(child)).size;
+        const key = category ?? usageCategory([...parts, entry.name]) ?? "other";
+        totals.set(key, totals.get(key) + bytes);
+        total += bytes;
+      } catch {
+        /* vanished mid-scan */
+      }
+    }
+    return total;
+  }
+
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
   } catch {
-    return out;
+    return { sizeBytes: 0, usage: USAGE_KEYS.map((key) => ({ key, bytes: 0 })), contents };
   }
   for (const entry of entries) {
     const child = join(dir, entry.name);
     if (entry.isDirectory()) {
-      out.push({ name: entry.name, bytes: await sizeOf(child), directory: true });
+      const parts = [entry.name];
+      contents.push({ name: entry.name, bytes: await walk(child, parts, usageCategory(parts)), directory: true });
       continue;
     }
-    let bytes = 0;
+    if (!entry.isFile()) continue;
     try {
-      bytes = (await stat(child)).size;
+      const bytes = (await stat(child)).size;
+      const key = usageCategory([entry.name]) ?? "other";
+      totals.set(key, totals.get(key) + bytes);
+      contents.push({ name: entry.name, bytes, directory: false });
     } catch {
-      /* vanished */
+      /* vanished mid-scan */
     }
-    out.push({ name: entry.name, bytes, directory: false });
   }
-  out.sort((a, b) => a.name.localeCompare(b.name));
-  return out;
+  contents.sort((a, b) => a.name.localeCompare(b.name));
+  const usage = USAGE_KEYS.map((key) => ({ key, bytes: totals.get(key) }));
+  return { sizeBytes: usage.reduce((sum, entry) => sum + entry.bytes, 0), usage, contents };
 }
 
 /**

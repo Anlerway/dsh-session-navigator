@@ -590,7 +590,10 @@ async function handle(api, req, res) {
     if (res.writableEnded || res.headersSent) return;
     ok(res, result);
     announceWrite(api, route.path, method);
-    if (method !== "GET" && method !== "HEAD") api.startupEnhance?.sync?.();
+    // An explicit close-and-clear ended the helper on purpose: reconciling now would immediately warm a new one and
+    // recreate the profile that was just removed.
+    const closedForClear = route.path === "/cache/clear" && req.body?.closeWindow === true;
+    if (method !== "GET" && method !== "HEAD" && !closedForClear) api.startupEnhance?.sync?.();
     // The panel just got what it asked for, and with "build while idle" on this is the moment for an index slice; the
     // switch is checked inside the builder, so no setting is read here.
     api.indexBuilder.nudge(api);

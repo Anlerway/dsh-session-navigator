@@ -420,7 +420,7 @@
 
     // ── about ──────────────────────────────────────────────────────────────
     // Which build this is, whether a newer one exists, where the project lives: none of it touches the settings document (cache clearing moved to the data directory group, which measures those bytes).
-    // Update check and links go through the host: api.github.com sends no CORS headers and the detached window denies window.open, so the client names a target and the host's allowlist resolves it.
+    // Update check and links go through the host: outbound network calls and window.open stay off the page, and the host's allowlist resolves link targets.
     function AboutGroup({ t, version }) {
       const [check, setCheck] = useState({ phase: "idle", data: null, error: "" });
       const [opening, setOpening] = useState("");
@@ -504,9 +504,6 @@
                 "div",
                 { className: "se-set-main" },
                 h("div", { className: "se-set-lbl" }, t("setUpdateAvailable", { version: update.latest })),
-                update.publishedAt
-                  ? h("div", { className: "se-set-hint" }, formatDate(Date.parse(update.publishedAt) || 0, Date.now()))
-                  : null,
               ),
               h(
                 "button",

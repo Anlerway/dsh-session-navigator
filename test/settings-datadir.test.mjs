@@ -116,6 +116,31 @@ test("还原至默认位置 inspects the default folder and confirms it as a res
   assert.equal(chipLabelled(dataGroup(done), "setDataDirRestore"), undefined);
 });
 
+test("位置确认位于占用空间上方", async () => {
+  // Restoring shares the migration plan row; either way the confirmation sits directly above the usage it is about to change.
+  const info = {
+    current: "D:/se",
+    recorded: "D:/se",
+    defaultDir: "C:/Users/me/.dsh-session-navigator",
+    atDefault: false,
+    restorable: true,
+    fromEnv: false,
+    exists: true,
+    sizeBytes: USAGE.reduce((sum, entry) => sum + entry.bytes, 0),
+    usage: USAGE,
+    contents: [],
+  };
+  const { tree, driver, api, t } = await renderSettings({ dataDirInfo: info });
+  chipLabelled(tree, "setDataDirRestore").props.onClick();
+  await tick();
+  const group = dataGroup(await driver.settle(() => page(driver, api, t)));
+  const rows = collect(group, byClass("se-set-row"));
+  const confirmRow = rows.findIndex((row) => textOf(row).includes("setDataDirRestoreConfirm"));
+  const usageRow = rows.findIndex(byClass("se-usage-row"));
+  assert.ok(confirmRow >= 0 && usageRow >= 0, "both the confirmation and the usage row are shown");
+  assert.ok(confirmRow < usageRow, "the confirmation comes before the usage row");
+});
+
 /** How many times the page has asked the host for the directory's size. */
 const sizeReads = (calls) => calls.filter((call) => call.method === "GET" && /\/datadir$/.test(call.url)).length;
 
@@ -197,4 +222,240 @@ test("安装 and 卸载组件 both refresh 占用大小", async () => {
   await tick();
   await ready.driver.settle(() => page(ready.driver, ready.api, ready.t));
   assert.equal(sizeReads(ready.calls), 2, "remove");
+});
+
+const MB = 1024 * 1024;
+const USAGE = [
+  { key: "runtime", bytes: 150 * MB },
+  { key: "cache", bytes: 4 * MB },
+  { key: "essential", bytes: MB },
+  { key: "trash", bytes: 0 },
+  { key: "wallpaper", bytes: 2 * MB },
+  { key: "other", bytes: 0 },
+];
+
+test("占用空间 draws one colored segment and legend entry per non-empty storage type", async () => {
+  const { tree, calls, driver, api, t } = await renderSettings({
+    dataDirInfo: {
+      current: "D:/se",
+      recorded: "D:/se",
+      defaultDir: "D:/se",
+      atDefault: true,
+      restorable: false,
+      fromEnv: false,
+      exists: true,
+      sizeBytes: USAGE.reduce((sum, entry) => sum + entry.bytes, 0),
+      usage: USAGE,
+      contents: [],
+    },
+    clear: {
+      freedBytes: 4 * MB,
+      caches: [],
+      tmp: { removed: 0, bytes: 0 },
+      downloads: { removed: 0, bytes: 0 },
+      staging: { removed: 0, bytes: 0 },
+      manifest: { removed: 0, bytes: 0 },
+      skipped: [],
+      tookMs: 3,
+    },
+  });
+  const group = dataGroup(tree);
+  assert.equal(sizeText(tree), "157 MB");
+  const [bar] = collect(group, byClass("se-usage-bar"));
+  assert.equal(bar.props.role, "img");
+  assert.equal(
+    bar.props["aria-label"],
+    "setDataDirSize: setDataDirUsageRuntime 150 MB · setDataDirUsageCache 4.0 MB · setDataDirUsageEssential 1.0 MB · setDataDirUsageWallpaper 2.0 MB",
+  );
+  const segments = collect(bar, byClass("se-usage-seg"));
+  assert.deepEqual(segments.map((node) => node.props.className), [
+    "se-usage-seg se-usage-runtime",
+    "se-usage-seg se-usage-cache",
+    "se-usage-seg se-usage-essential",
+    "se-usage-seg se-usage-wallpaper",
+  ]);
+  // Segment widths are proportional to bytes; the flex gap and minimum width are CSS's job.
+  assert.deepEqual(segments.map((node) => node.props.style.flexGrow), [150 * MB, 4 * MB, MB, 2 * MB]);
+  assert.equal(segments[0].props.title, "setDataDirUsageRuntime 150 MB");
+  const items = collect(group, byClass("se-usage-item"));
+  assert.deepEqual(items.map(textOf), [
+    "setDataDirUsageRuntime150 MB",
+    "setDataDirUsageCache4.0 MB",
+    "setDataDirUsageEssential1.0 MB",
+    "setDataDirUsageWallpaper2.0 MB",
+  ]);
+  assert.equal(collect(group, byClass("se-usage-dot")).length, 4);
+  assert.ok(!textOf(group).includes("setDataDirUsageTrash"), "empty buckets have no legend entry");
+  assert.ok(!textOf(group).includes("setDataDirUsageOther"), "empty buckets have no legend entry");
+
+  chipLabelled(group, "setCacheGo").props.onClick();
+  await tick();
+  const after = await driver.settle(() => page(driver, api, t));
+  assert.equal(sizeReads(calls), 2);
+  assert.equal(sizeText(after), "153 MB");
+  assert.deepEqual(
+    collect(dataGroup(after), byClass("se-usage-seg")).map((node) => node.props.className),
+    ["se-usage-seg se-usage-runtime", "se-usage-seg se-usage-essential", "se-usage-seg se-usage-wallpaper"],
+  );
+  assert.deepEqual(
+    collect(dataGroup(after), byClass("se-usage-item")).map(textOf),
+    ["setDataDirUsageRuntime150 MB", "setDataDirUsageEssential1.0 MB", "setDataDirUsageWallpaper2.0 MB"],
+  );
+});
+
+test("占用空间 omits the bar and legend when every bucket is empty", async () => {
+  const { tree } = await renderSettings({
+    dataDirInfo: {
+      current: "D:/se",
+      recorded: "D:/se",
+      defaultDir: "D:/se",
+      atDefault: true,
+      restorable: false,
+      fromEnv: false,
+      exists: true,
+      sizeBytes: 0,
+      usage: USAGE.map((entry) => ({ ...entry, bytes: 0 })),
+      contents: [],
+    },
+  });
+  const group = dataGroup(tree);
+  assert.equal(sizeText(tree), "-");
+  assert.equal(collect(group, byClass("se-usage-bar")).length, 0);
+  assert.equal(collect(group, byClass("se-usage-legend")).length, 0);
+});
+
+test("清理缓存 reports what came back, and skips a download in flight", async () => {
+  const { tree, calls, driver, api, t } = await renderSettings({
+    clear: {
+      freedBytes: 1_500_000,
+      caches: ["sessions", "log-facts"],
+      tmp: { removed: 2, bytes: 1_500_000 },
+      downloads: { removed: 0, bytes: 0 },
+      staging: { removed: 0, bytes: 0 },
+      skipped: ["component-busy"],
+      tookMs: 4,
+    },
+  });
+  chipLabelled(tree, "setCacheGo").props.onClick();
+  await tick();
+
+  const cleared = calls.find((call) => call.method === "POST" && call.url.endsWith("/cache/clear"));
+  assert.ok(cleared);
+// No revision is cited: a clear must not 409 because another window toggled a
+// switch while this page was open.
+  assert.equal(cleared.headers["if-match"], undefined);
+
+  const after = await driver.settle(() => page(driver, api, t));
+  const text = textOf(dataGroup(after));
+  assert.match(text, /setCacheFreed/);
+  assert.match(text, /setCacheSkipped/, "a busy component's download directory is skipped, not deleted");
+});
+
+test("清理缓存 says why the window's profile was left alone", async () => {
+  const { tree, driver, api, t } = await renderSettings({
+    clear: {
+      freedBytes: 900,
+      caches: ["sessions"],
+      tmp: { removed: 1, bytes: 900 },
+      downloads: { removed: 0, bytes: 0 },
+      staging: { removed: 0, bytes: 0 },
+      profile: { removed: 0, bytes: 0 },
+      skipped: ["window-open"],
+      tookMs: 3,
+    },
+  });
+  chipLabelled(tree, "setCacheGo").props.onClick();
+  await tick();
+
+  const after = await driver.settle(() => page(driver, api, t));
+  const text = textOf(dataGroup(after));
+  assert.match(text, /setCacheWindowOpen/, "an open window is named, not silently left out");
+  assert.ok(!/setCacheSkipped/.test(text), "and it is not reported as a component install");
+});
+
+test("清理缓存 offers to end Electron and then removes the profile it was holding", async () => {
+  const answers = [
+    {
+      freedBytes: 512,
+      caches: ["sessions"],
+      tmp: { removed: 1, bytes: 512 },
+      downloads: { removed: 0, bytes: 0 },
+      staging: { removed: 0, bytes: 0 },
+      profile: { removed: 0, bytes: 0 },
+      skipped: ["window-open"],
+      tookMs: 2,
+    },
+    {
+      freedBytes: 2048,
+      caches: ["sessions", "detached-profile"],
+      tmp: { removed: 0, bytes: 0 },
+      downloads: { removed: 0, bytes: 0 },
+      staging: { removed: 0, bytes: 0 },
+      profile: { removed: 1, bytes: 2048 },
+      skipped: [],
+      tookMs: 5,
+    },
+  ];
+  const bodies = [];
+  const { tree, calls, driver, api, t } = await renderSettings({
+    clear(call) {
+      bodies.push(call.body);
+      return answers[bodies.length - 1];
+    },
+  });
+
+  chipLabelled(tree, "setCacheGo").props.onClick();
+  await tick();
+  const afterFirst = await driver.settle(() => page(driver, api, t));
+  assert.deepEqual(bodies, [{}], "the ordinary clear does not ask to end Electron");
+  assert.match(textOf(dataGroup(afterFirst)), /setCacheWindowOpen/);
+  const endElectron = chipLabelled(afterFirst, "setCacheEndElectron");
+  assert.ok(endElectron, "the skipped profile comes with an explicit action to end Electron and retry");
+
+  endElectron.props.onClick();
+  await tick();
+  const afterSecond = await driver.settle(() => page(driver, api, t));
+  assert.deepEqual(bodies, [{}, { closeWindow: true }]);
+  const clears = calls.filter((call) => call.method === "POST" && call.url.endsWith("/cache/clear"));
+  assert.equal(clears.length, 2);
+  assert.equal(clears[1].headers["if-match"], undefined, "ending Electron and clearing is still not a settings write");
+  const secondText = textOf(dataGroup(afterSecond));
+  assert.match(secondText, /setCacheFreed/);
+  assert.ok(!/setCacheWindowOpen|setCacheEndElectron/.test(secondText), "once Electron is gone the hint and its action disappear");
+});
+
+test("清理缓存 shows it is busy while Electron is being ended", async () => {
+  let release;
+  let calls = 0;
+  const { tree, driver, api, t } = await renderSettings({
+    clear() {
+      calls += 1;
+      if (calls === 1) {
+        return {
+          freedBytes: 512, caches: ["sessions"], tmp: { removed: 1, bytes: 512 },
+          downloads: { removed: 0, bytes: 0 }, staging: { removed: 0, bytes: 0 },
+          profile: { removed: 0, bytes: 0 }, skipped: ["window-open"], tookMs: 2,
+        };
+      }
+      return new Promise((resolve) => { release = resolve; });
+    },
+  });
+  chipLabelled(tree, "setCacheGo").props.onClick();
+  await tick();
+  const waiting = await driver.settle(() => page(driver, api, t));
+  chipLabelled(waiting, "setCacheEndElectron").props.onClick();
+  await tick();
+  const busy = await driver.settle(() => page(driver, api, t));
+  const busyText = textOf(dataGroup(busy));
+  assert.match(busyText, /setCacheClearing/);
+  assert.ok(!/setCacheEndElectron/.test(busyText), "the action is not offered again while it is running");
+  assert.equal(chipLabelled(busy, "setCacheClearing").props.disabled, true);
+  release({
+    freedBytes: 2048, caches: ["sessions", "detached-profile"], tmp: { removed: 0, bytes: 0 },
+    downloads: { removed: 0, bytes: 0 }, staging: { removed: 0, bytes: 0 },
+    profile: { removed: 1, bytes: 2048 }, skipped: [], tookMs: 5,
+  });
+  const done = await driver.settle(() => page(driver, api, t));
+  assert.equal(chipLabelled(done, "setCacheGo").props.disabled, false);
+  assert.ok(!/setCacheClearing/.test(textOf(dataGroup(done))));
 });

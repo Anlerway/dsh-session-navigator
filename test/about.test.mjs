@@ -264,7 +264,94 @@ test("the sweep learns whether a window is open without building one", () => {
   // control socket. A clear that only needs "is a window open" must not pay
   // for a controller the user may never use.
   assert.match(read("index.js"), /get detachedOpen\(\) \{\s*return detached\?\.running === true;/);
-  assert.match(read(join("host", "maintenance.js")), /windowOpen = api\?\.detachedOpen === true;/);
+  assert.match(read(join("host", "maintenance.js")), /windowOpen = api\?\.detachedOpen === true \|\| api\?\.detachedPending === true;/);
+});
+
+test("ending Electron explicitly closes it before removing the profile it was holding", async () => {
+  const dir = makeDataDir();
+  const profile = join(dir, "detached", "chromium", "a8ae9bd0cc051c3f", "Cache");
+  mkdirSync(profile, { recursive: true });
+  writeFileSync(join(profile, "data_0"), "c".repeat(500));
+  const api = stubApi(dir, "ready");
+  api.detachedOpen = true;
+  let closes = 0;
+  Object.defineProperty(api, "detached", {
+    get() {
+      return {
+        close: async () => {
+          closes += 1;
+          api.detachedOpen = false;
+          return true;
+        },
+      };
+    },
+  });
+  try {
+    const result = await clearCaches(api, { closeWindow: true });
+
+    assert.equal(closes, 1, "the explicit request ends the helper");
+    assert.equal(existsSync(join(dir, "detached", "chromium")), false, "and then the profile can go");
+    assert.deepEqual(result.profile, { removed: 1, bytes: 500 });
+    assert.ok(result.caches.includes("detached-profile"));
+    assert.deepEqual(result.skipped, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a helper that does not exit keeps its profile even when the clear asked to end it", async () => {
+  const dir = makeDataDir();
+  const data = join(dir, "detached", "chromium", "a8ae9bd0cc051c3f", "Cache", "data_0");
+  mkdirSync(join(data, ".."), { recursive: true });
+  writeFileSync(data, "c".repeat(500));
+  const api = stubApi(dir, "ready");
+  api.detachedOpen = true;
+  api.detached = { close: async () => false };
+  try {
+    const result = await clearCaches(api, { closeWindow: true });
+
+    assert.deepEqual(result.skipped, ["window-open"]);
+    assert.deepEqual(result.profile, { removed: 0, bytes: 0 });
+    assert.equal(existsSync(data), true, "a live Chromium keeps its files");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a warmup still starting protects its profile until the clear explicitly ends Electron", async () => {
+  const dir = makeDataDir();
+  const data = join(dir, "detached", "chromium", "a8ae9bd0cc051c3f", "Cache", "data_0");
+  mkdirSync(join(data, ".."), { recursive: true });
+  writeFileSync(data, "c".repeat(500));
+  const api = stubApi(dir, "ready");
+  api.detachedOpen = false;
+  api.detachedPending = true;
+  let closes = 0;
+  Object.defineProperty(api, "detached", {
+    get() {
+      return {
+        close: async () => {
+          closes += 1;
+          api.detachedPending = false;
+          return true;
+        },
+      };
+    },
+  });
+  try {
+    const skipped = await clearCaches(api);
+    assert.deepEqual(skipped.skipped, ["window-open"], "an ordinary clear leaves a pending warmup alone");
+    assert.equal(closes, 0);
+    assert.equal(existsSync(data), true);
+
+    const result = await clearCaches(api, { closeWindow: true });
+    assert.equal(closes, 1, "the explicit action ends the pending warmup");
+    assert.deepEqual(result.skipped, []);
+    assert.deepEqual(result.profile, { removed: 1, bytes: 500 });
+    assert.equal(existsSync(join(dir, "detached", "chromium")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a component install in flight keeps its download directory", async () => {

@@ -5,7 +5,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -31,7 +32,7 @@ async function waitFor(read, accept, timeout = 3000) {
  * Borrowed-runtime layout: the launcher writes only the tiny wrapper into `appDir`, then starts this process's
  * own `node.exe` with the helper's inherited DSH_SE_* environment. The stand-in logs what it received.
  */
-async function harness({ connectDelay = 0, exitImmediately = false } = {}) {
+async function harness({ connectDelay = 0, exitImmediately = false, webPort = 12345 } = {}) {
   const root = await mkdtemp(join(tmpdir(), "se-launcher-"));
   const log = join(root, "helper-log.jsonl");
   const main = join(root, "helper.cjs");
@@ -65,11 +66,13 @@ async function harness({ connectDelay = 0, exitImmediately = false } = {}) {
   await writeFile(main, source, "utf8");
   const lifecycle = [];
   const logs = [];
+  const dataDir = join(root, "data");
   const controller = createDetachedController({
-    dataDir: join(root, "data"),
+    dataDir,
+    profileKey: dataDir,
     helperMain: main,
     runtime: async () => ({ ready: true, binary: process.execPath, appDir }),
-    webPort: () => 12345,
+    webPort: () => webPort,
     hardwareAcceleration: async () => true,
     onEvent: (event) => lifecycle.push(event),
     log: (level, message) => logs.push(`${level}: ${message}`),
@@ -84,6 +87,7 @@ async function harness({ connectDelay = 0, exitImmediately = false } = {}) {
   };
   return {
     controller,
+    dataDir,
     lifecycle,
     logs,
     entries,
@@ -101,7 +105,7 @@ async function harness({ connectDelay = 0, exitImmediately = false } = {}) {
  * itself like a user clicking X. `exitDelay` leaves a released helper alive for a moment so an Open can race it.
  */
 async function lifecycleHarness(options = {}) {
-  const { connectDelay = 0, showDelay = 60, autoCloseMs = null, exitDelay = 0, noticeDelayMs = 0, launchDelayMs = 0, crashAfterMs = null } = options;
+  const { connectDelay = 0, showDelay = 60, autoCloseMs = null, exitDelay = 0, noticeDelayMs = 0, launchDelayMs = 0, crashAfterMs = null, webPort = 12345 } = options;
   const root = await mkdtemp(join(tmpdir(), "se-lifecycle-"));
   const log = join(root, "helper-log.jsonl");
   const main = join(root, "helper.cjs");
@@ -171,14 +175,16 @@ async function lifecycleHarness(options = {}) {
   await writeFile(main, source, "utf8");
   const lifecycle = [];
   const logs = [];
+  const dataDir = join(root, "data");
   const controller = createDetachedController({
-    dataDir: join(root, "data"),
+    dataDir,
+    profileKey: dataDir,
     helperMain: main,
     runtime: async () => {
       if (launchDelayMs > 0) await sleep(launchDelayMs);
       return { ready: true, binary: process.execPath, appDir };
     },
-    webPort: () => 12345,
+    webPort: () => webPort,
     hardwareAcceleration: async () => true,
     onEvent: (event) => lifecycle.push(event),
     log: (level, message) => logs.push(`${level}: ${message}`),
@@ -193,6 +199,7 @@ async function lifecycleHarness(options = {}) {
   };
   return {
     controller,
+    dataDir,
     lifecycle,
     logs,
     entries,
@@ -333,7 +340,7 @@ test("stopping the controller during an in-flight warmup leaves no orphan helper
   }
 });
 /** POST through the real dispatcher, answering with the JSON envelope the GUI receives. */
-async function postDetachedOpen(api, lang = "zh") {
+async function postJson(api, path, payload) {
   const chunks = [];
   const headers = {};
   const res = {
@@ -367,9 +374,9 @@ async function postDetachedOpen(api, lang = "zh") {
       return res;
     },
   };
-  const body = JSON.stringify({ lang });
+  const body = JSON.stringify(payload);
   const req = {
-    url: API_PREFIX + "/detached/open",
+    url: API_PREFIX + path,
     method: "POST",
     headers: { "content-type": "application/json" },
     async *[Symbol.asyncIterator]() {
@@ -378,6 +385,10 @@ async function postDetachedOpen(api, lang = "zh") {
   };
   await handle(api, req, res);
   return { status: res.statusCode, json: JSON.parse(Buffer.concat(chunks).toString("utf8")) };
+}
+
+async function postDetachedOpen(api, lang = "zh") {
+  return postJson(api, "/detached/open", { lang });
 }
 
 /**
@@ -619,6 +630,145 @@ test("with retention on, prewarm stays hidden, Open reuses it, and retain(false)
     await waitFor(() => h.controller.running, (running) => running === false);
     entries = await h.entries();
     assert.equal(entries.filter((entry) => entry.event === "boot").length, 1);
+  } finally {
+    await h.dispose();
+  }
+});
+
+test("the Chromium profile is keyed by the data directory, and stale profiles are swept", async () => {
+  const h = await harness({ webPort: 51001 });
+  try {
+    const stale = join(h.dataDir, "detached", "chromium", "0123456789abcdef", "Cache", "data_0");
+    await mkdir(join(stale, ".."), { recursive: true });
+    await writeFile(stale, "old origin cache");
+    const expected = createHash("sha256").update(h.dataDir).digest("hex").slice(0, 16);
+
+    await h.controller.open({ lang: "zh" });
+
+    assert.deepEqual(await readdir(join(h.dataDir, "detached", "chromium")), [expected], "the port does not change the profile name");
+    await assert.rejects(readFile(stale), /ENOENT/, "the profile left by another key was swept");
+  } finally {
+    await h.dispose();
+  }
+});
+
+test("close waits for a warmup that is still launching and keeps it from spawning behind the clear", async () => {
+  const h = await lifecycleHarness({ launchDelayMs: 120 });
+  try {
+    const warming = h.controller.prewarm();
+    await sleep(20);
+    assert.equal(h.controller.running, false, "the helper has not spawned yet");
+    assert.equal(h.controller.pendingWarmup, true);
+
+    assert.equal(await h.controller.close(), true);
+    const warm = await warming;
+    assert.equal(warm.pid, null, "the in-flight warmup settled without spawning behind the clear");
+    const entries = await h.entries();
+    assert.equal(entries.filter((entry) => entry.event === "boot").length, 0);
+    assert.equal(h.controller.running, false);
+    assert.equal(h.controller.pendingWarmup, false);
+    await sleep(1200);
+    assert.equal((await h.entries()).filter((entry) => entry.event === "boot").length, 0, "nothing respawned after the clear");
+  } finally {
+    await h.dispose();
+  }
+});
+
+test("close ends a helper that was spawned but had not authenticated yet", async () => {
+  const h = await lifecycleHarness({ connectDelay: 300 });
+  try {
+    const warm = await h.controller.prewarm();
+    assert.equal(typeof warm.pid, "number");
+    assert.equal(await h.controller.close(), true);
+    await waitFor(h.entries, (entries) => entries.some((entry) => entry.event === "quitting" && entry.pid === warm.pid));
+    await waitFor(() => h.controller.running, (running) => running === false);
+    assert.equal(h.controller.pendingWarmup, false);
+    assert.equal(h.controller.running, false);
+    const entries = await h.entries();
+    assert.equal(entries.filter((entry) => entry.event === "boot").length, 1);
+    assert.equal(entries.filter((entry) => entry.event === "shown").length, 0);
+  } finally {
+    await h.dispose();
+  }
+});
+
+test("close cancels a pending warmup retry so a crashed helper cannot return while caches are being removed", async () => {
+  const h = await harness({ exitImmediately: true });
+  try {
+    await h.controller.prewarm();
+    await waitFor(h.entries, (entries) => entries.some((entry) => entry.event === "boot"));
+    await waitFor(() => h.controller.running, (running) => running === false);
+    assert.equal(h.controller.pendingWarmup, true, "a retry is pending");
+
+    assert.equal(await h.controller.close(), true);
+    assert.equal(h.controller.pendingWarmup, false);
+    await sleep(1200);
+    assert.equal((await h.entries()).filter((entry) => entry.event === "boot").length, 1, "the scheduled retry never ran");
+  } finally {
+    await h.dispose();
+  }
+});
+
+test("clearing with closeWindow ends the helper and removes its profile without the follow-up sync warming it again", async () => {
+  const h = await lifecycleHarness();
+  try {
+    await mkdir(join(h.dataDir, "wallpaper"), { recursive: true });
+    await writeFile(join(h.dataDir, "wallpaper", "wallpaper.jpg"), "jpg");
+    const settings = { wallpaper: { enabled: true, startupEnhance: true, mode: "custom", custom: "wallpaper.jpg", customName: "wall" } };
+    const api = {
+      dataDir: h.dataDir,
+      paths: { tmpDir: join(h.dataDir, ".tmp"), manifest: join(h.dataDir, "sessions-manifest.v1.json") },
+      documents: {
+        settings: { read: async () => settings, invalidate() {} },
+        tree: { invalidate() {} },
+        trash: { read: async () => ({ entries: {} }) },
+      },
+      reader: { invalidate() {}, forgetManifest() {} },
+      component: { status: async () => ({ phase: "ready" }) },
+      detached: h.controller,
+      get detachedOpen() {
+        return h.controller.running;
+      },
+      get detachedPending() {
+        return h.controller.pendingWarmup;
+      },
+      indexBuilder: { nudge() {} },
+    };
+    const enhance = createStartupEnhance(api);
+    const syncs = [];
+    api.startupEnhance = {
+      sync() {
+        const pending = enhance.sync();
+        syncs.push(pending);
+        return pending;
+      },
+    };
+
+    await api.startupEnhance.sync();
+    assert.equal(syncs.length, 1);
+    await waitFor(() => h.controller.running, (running) => running === true);
+    await waitFor(h.entries, (entries) => entries.some((entry) => entry.event === "connected"));
+    const profiles = join(h.dataDir, "detached", "chromium");
+    const names = await readdir(profiles);
+    assert.equal(names.length, 1, "the warmup prepared its profile");
+    await writeFile(join(profiles, names[0], "Cache.bin"), "cached pixels");
+
+    const response = await postJson(api, "/cache/clear", { closeWindow: true });
+    assert.equal(response.status, 200, JSON.stringify(response.json));
+    assert.equal(response.json.ok, true);
+    const result = response.json.result;
+    assert.equal(result.skipped.includes("window-open"), false, JSON.stringify(result));
+    assert.equal(result.profile.removed, 1);
+    assert.ok(result.profile.bytes > 0);
+    assert.ok(result.caches.includes("detached-profile"));
+    assert.equal(syncs.length, 1, "the explicit close-clear skipped the dispatcher's startup-enhancement sync");
+    assert.equal(h.controller.running, false);
+    assert.equal(h.controller.pendingWarmup, false);
+    await assert.rejects(readdir(profiles), /ENOENT/, "the profile was removed after the helper exited");
+    const entries = await h.entries();
+    assert.equal(entries.filter((entry) => entry.event === "quitting" && entry.why === "close").length, 1);
+    await sleep(1200);
+    assert.equal((await h.entries()).filter((entry) => entry.event === "boot").length, 1, "the policy did not warm another helper behind the clear");
   } finally {
     await h.dispose();
   }

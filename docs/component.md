@@ -215,6 +215,7 @@ GPU 进程异常退出会在 Host 日志留一行 `gpu process gone`；`DSH_SE_G
 用户点关闭按钮后，`src/detached/main.cjs` 阻止这一次 close，把同一个窗口和已预热的渲染进程留在内存，不设保留期限。只要启动增强仍生效，下次打开直接复用；页面的壁纸涂层与动态实例不移除、不重载。条件变成不满足时，Host 调用 `detached.retain(false)`：只有当前隐藏的预热 / 待机窗口会被要求 `app.quit()`，走原有的 `closed` 通知让 Host 回收状态；此时若窗口尚可见就不打断用户，等其下次关闭时按普通退出。重新满足条件时 `prewarm()` 再次隐藏预热；宿主主动 `close`、`before-quit`、Windows `session-end` 与卸载都不会被拦成保留。
 
 普通后台监控需要不节流的刷新计时器，所以创建窗口时 `backgroundThrottling` 仍为 `false`；但 Chromium 在这种情况下连隐藏页面也报 `visible`，动态壁纸的渲染循环会继续跑。隐藏预热超过回退时限，或窗口关闭进入保留时，helper 临时把 `webContents` 的 `backgroundThrottling` 设回 `true` 并恢复可见性报告，让文档真正报 `hidden`，由 `assets/detached/wallpaper-live.js` 暂停已预热的 WebWallGL 实例；重新显示前恢复为 `false`，同一实例随文档可见而继续。启动增强仅保存内存里的预热状态，不保存窗口快照、工程文件或渲染结果，也不改 WebWallGL 自己的缓存规则。
+数据目录迁移会先退出正在运行或待预热的 helper，释放其 Chromium profile 的文件锁后再复制；迁移期间暂停预热，结束后按上述条件重新核对。
 
 ## 7. 相关文件
 

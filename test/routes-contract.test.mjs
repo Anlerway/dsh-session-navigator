@@ -400,7 +400,7 @@ test("send, ok and fail build one envelope shape", () => {
  * @type {Map<string, string>}
  */
 const NO_PROBE = new Map([
-  ["GET /update", "checks GitHub for the latest release; test/update.test.mjs covers it without the network"],
+  ["GET /update", "checks npm for the latest published version; test/update.test.mjs covers it without the network"],
   ["GET /bridge/events", "server-sent events: the answer stays open until the panel leaves, so a fake response would hang"],
   ["POST /wallpaper/custom", "the request body *is* the file: test/wallpaper.test.mjs drives it with a real stream"],
   ["POST /wallpaper/runtime/install", "downloads the optional WebWallGL runtime on demand; test/webwallgl.test.mjs covers its states with an injected fetch, and test/wallpaper-pages.test.mjs proves the switch is the only caller"],
@@ -505,8 +505,8 @@ test("every read route answers a placeholder id without a server fault", async (
       // JSON body here would mean the route fell back to send().
       assert.equal(answer.status, 200, key + ": an asset must be served");
       assert.ok(answer.headers["content-type"], key + ": an asset needs a content type");
-      // Even the runtime script is read afresh when a live wallpaper warms up: WebWallGL keeps its own bake cache,
-      // but no plugin asset or raw project file is served from, or revalidated through, an HTTP cache.
+      // Even the runtime script is read afresh when a live wallpaper warms up: no plugin asset or raw project file is
+      // served from, or revalidated through, an HTTP cache.
       assert.equal(answer.headers["cache-control"], "no-store", key + ": an asset must not be cached");
       assert.equal(answer.headers.etag, undefined, key + ": no-store assets do not carry a validator");
       continue;

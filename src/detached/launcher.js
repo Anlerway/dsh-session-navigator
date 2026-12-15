@@ -621,7 +621,16 @@ export function createDetachedController(options) {
     /** Close the window. @returns {Promise<boolean>} whether nothing is left running: `false` means a helper ignored
      * the close message and SIGTERM and still holds the executable's file handles */
     async close() {
-      // Nothing was running, so nothing is in the way.
+      // An explicit close also cancels a scheduled crash retry and waits for an in-flight warmup, so no helper is
+      // spawned behind the caller while it removes the profile.
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      // Nothing should stay warm after an explicit close: a warmup that has not authenticated yet learns this on
+      // hello, and one still preparing sees retention gone and never spawns.
+      keepWarm = false;
+      await launchTail;
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
       if (!child) return true;
       const helper = child;
       expectedExits.add(helper);
@@ -646,7 +655,8 @@ export function createDetachedController(options) {
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
       if (child === helper) child = null;
-      return helper.exitCode !== null;
+      if (child === null) childHidden = false;
+      return helper.exitCode !== null || helper.signalCode !== null;
     },
     /** Tear everything down (plugin unload). */
     stop() {

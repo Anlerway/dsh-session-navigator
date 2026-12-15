@@ -1,30 +1,43 @@
 /**
- * "Is there a newer release?" and the project links, both on the host: GitHub's
- * API sends no CORS headers, and the detached window denies `window.open`
- * (src/component/layout.js). The check is a manual GET cached for a few minutes.
+ * "Is there a newer release?" on the host: npm's registry is the source of truth
+ * for the latest published version. One GET, cached for a few minutes.
  */
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { REPO_URL } from "../constants.js";
+import { PLUGIN_ID } from "../constants.js";
 import { codedError } from "../store/sidecar.js";
 
-/** How long an answer stays fresh. GitHub allows 60 anonymous requests / hour. */
+/** How long an answer stays fresh; opening the settings page should not hammer npm. */
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-/** GitHub gives up before a stuck connection does. */
+/** npm gets the same short leash as any other network call here. */
 const REQUEST_TIMEOUT_MS = 8_000;
 
-/** `https://github.com/owner/repo` → `https://api.github.com/repos/owner/repo`. */
-const API_BASE = REPO_URL.replace("https://github.com/", "https://api.github.com/repos/");
+const NPM_REGISTRY = "https://registry.npmjs.org";
 
-/** The newest published release, or 404 when the project has none yet. */
-const LATEST_RELEASE = `${API_BASE}/releases/latest`;
+/** @type {{ name: string, version: string } | null} */
+let packageCache = null;
 
-/** @type {string | null} */
-let versionCache = null;
+function readPackage() {
+  if (packageCache) return packageCache;
+  /** @type {any} */
+  let parsed = {};
+  try {
+    const file = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json");
+    parsed = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    // A missing package.json means a source checkout run out of context; the
+    // check still works, it just cannot say what "current" is.
+  }
+  packageCache = {
+    name: typeof parsed.name === "string" && parsed.name ? parsed.name : PLUGIN_ID,
+    version: typeof parsed.version === "string" && parsed.version ? parsed.version : "0.0.0",
+  };
+  return packageCache;
+}
 
 /**
  * The version this build was packaged as, read from `package.json` rather than
@@ -33,17 +46,7 @@ let versionCache = null;
  * @returns {string}
  */
 export function pluginVersion() {
-  if (versionCache) return versionCache;
-  try {
-    const file = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json");
-    const parsed = JSON.parse(readFileSync(file, "utf8"));
-    versionCache = typeof parsed.version === "string" && parsed.version ? parsed.version : "0.0.0";
-  } catch {
-    // A missing package.json means a source checkout run out of context; the
-    // check still works, it just cannot say what "current" is.
-    versionCache = "0.0.0";
-  }
-  return versionCache;
+  return readPackage().version;
 }
 
 /**
@@ -88,29 +91,6 @@ export function compareVersions(a, b) {
   return left.pre < right.pre ? -1 : 1;
 }
 
-/**
- * The fields of a GitHub release this plugin uses.
- *
- * @param {any} payload
- * @returns {{ latest: string | null, url: string, name: string, publishedAt: string | null, notes: string }}
- */
-export function parseRelease(payload) {
-  const tag = typeof payload?.tag_name === "string" && payload.tag_name.trim()
-    ? payload.tag_name.trim()
-    : typeof payload?.name === "string" && payload.name.trim()
-      ? payload.name.trim()
-      : "";
-  const latest = tag ? tag.replace(/^v/i, "") : null;
-  return {
-    latest,
-    url: typeof payload?.html_url === "string" && payload.html_url ? payload.html_url : `${REPO_URL}/releases`,
-    name: typeof payload?.name === "string" ? payload.name : "",
-    publishedAt: typeof payload?.published_at === "string" ? payload.published_at : null,
-    // Enough of the notes for one row; the page reads the whole thing.
-    notes: typeof payload?.body === "string" ? payload.body.slice(0, 2000) : "",
-  };
-}
-
 /** @type {{ at: number, current: string, result: any } | null} */
 let cached = null;
 
@@ -120,10 +100,26 @@ export function resetUpdateCache() {
 }
 
 /**
- * Ask GitHub for the newest release and compare it with this build.
+ * @param {string} current
+ * @param {string | null} latest
+ * @param {number} now
+ */
+function remember(current, latest, now) {
+  const result = {
+    current,
+    latest,
+    hasUpdate: latest !== null && compareVersions(latest, current) > 0,
+    checkedAt: now,
+  };
+  cached = { at: now, current, result };
+  return result;
+}
+
+/**
+ * Ask npm for the published `latest` version and compare it with this build.
  *
  * @param {{ force?: boolean, fetchImpl?: typeof fetch }} [options]
- * @returns {Promise<{ current: string, latest: string | null, hasUpdate: boolean, url: string, name: string, publishedAt: string | null, notes: string, checkedAt: number }>}
+ * @returns {Promise<{ current: string, latest: string | null, hasUpdate: boolean, checkedAt: number }>}
  */
 export async function checkUpdate(options = {}) {
   const current = pluginVersion();
@@ -140,52 +136,35 @@ export async function checkUpdate(options = {}) {
   /** @type {any} */
   let response;
   try {
-    response = await doFetch(LATEST_RELEASE, {
+    const name = readPackage().name;
+    response = await doFetch(`${NPM_REGISTRY}/${encodeURIComponent(name)}/latest`, {
       headers: {
-        accept: "application/vnd.github+json",
+        accept: "application/json",
         "user-agent": `dsh-session-navigator/${current}`,
       },
       signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined,
     });
   } catch (error) {
-    throw codedError("update-unreachable", `cannot reach GitHub: ${error?.message ?? error}`);
+    throw codedError("update-unreachable", `cannot reach npm registry: ${error?.message ?? error}`);
   }
 
-  // No published release yet is not a failure: it is the normal state of a
-  // project between its first commit and its first tag.
+  // Not published yet is not a failure: it is the normal state before a first release.
   if (response.status === 404) {
-    const result = {
-      current,
-      latest: null,
-      hasUpdate: false,
-      url: `${REPO_URL}/releases`,
-      name: "",
-      publishedAt: null,
-      notes: "",
-      checkedAt: now,
-    };
-    cached = { at: now, current, result };
-    return result;
+    return remember(current, null, now);
   }
-  if (!response.ok) {
-    throw codedError("update-unreachable", `GitHub answered HTTP ${response.status}`);
+  if (response.status < 200 || response.status >= 300) {
+    throw codedError("update-unreachable", `npm registry answered HTTP ${response.status}`);
   }
-
+  /** @type {any} */
   let payload;
   try {
     payload = await response.json();
   } catch {
-    throw codedError("update-unreachable", "GitHub answered with something that is not JSON");
+    throw codedError("update-unreachable", "npm registry answered with something that is not JSON");
   }
-
-  const release = parseRelease(payload);
-  /** @type {any} */
-  const result = {
-    current,
-    ...release,
-    hasUpdate: release.latest !== null && compareVersions(release.latest, current) > 0,
-    checkedAt: now,
-  };
-  cached = { at: now, current, result };
-  return result;
+  const latest = typeof payload?.version === "string" ? payload.version.trim().replace(/^v/i, "") : "";
+  if (!latest) {
+    throw codedError("update-unreachable", "npm registry answered without a version");
+  }
+  return remember(current, latest, now);
 }

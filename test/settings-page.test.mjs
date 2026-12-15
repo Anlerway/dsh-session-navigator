@@ -275,7 +275,7 @@ test("关于 prints the build it is running", async () => {
     collect(about, byClass("se-set-chip")).map(textOf),
     ["setCheckUpdate", "setNotesOpen", "setStarGo", "setIssueGo"],
   );
-// Nothing is asked of GitHub until the user presses the button: a settings page
+// Nothing is asked of npm until the user presses the button: a settings page
 // that phones home on open is a settings page people remove.
   assert.equal(collect(about, byClass("se-set-err")).length, 0);
 });
@@ -286,10 +286,6 @@ test("检查更新 asks the host once and reports the newer release", async () =
       current: "1.0.0",
       latest: "1.0.1",
       hasUpdate: true,
-      url: "https://github.com/Anlerway/dsh-session-navigator/releases",
-      name: "1.0.1",
-      publishedAt: null,
-      notes: "",
       checkedAt: 0,
     },
   });
@@ -297,7 +293,7 @@ test("检查更新 asks the host once and reports the newer release", async () =
   await new Promise((resolve) => setTimeout(resolve, 10));
 
   const asked = calls.find((call) => call.method === "GET" && /\/update/.test(call.url));
-  assert.ok(asked, "the check is a host request — api.github.com sends no CORS headers");
+  assert.ok(asked, "the check is a host request");
 // The first press uses the short-lived cache; only a second press forces.
   assert.doesNotMatch(asked.url, /force=1/);
 
@@ -314,7 +310,7 @@ test("检查更新 asks the host once and reports the newer release", async () =
 
 test("a second press of 检查更新 bypasses the cached answer", async () => {
   const { tree, calls, driver, api, t } = await renderSettings({
-    update: { current: "1.0.0", latest: "1.0.0", hasUpdate: false, url: "", name: "", publishedAt: null, notes: "", checkedAt: 0 },
+    update: { current: "1.0.0", latest: "1.0.0", hasUpdate: false, checkedAt: 0 },
   });
   chipLabelled(tree, "setCheckUpdate").props.onClick();
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -336,55 +332,6 @@ test("a failed 检查更新 says so instead of claiming the build is current", a
   const text = textOf(aboutGroup(after));
   assert.match(text, /setUpdateFailed/);
   assert.doesNotMatch(text, /setUpdateLatest/);
-});
-
-test("清理缓存 reports what came back, and skips a download in flight", async () => {
-  const { tree, calls, driver, api, t } = await renderSettings({
-    clear: {
-      freedBytes: 1_500_000,
-      caches: ["sessions", "log-facts"],
-      tmp: { removed: 2, bytes: 1_500_000 },
-      downloads: { removed: 0, bytes: 0 },
-      staging: { removed: 0, bytes: 0 },
-      skipped: ["component-busy"],
-      tookMs: 4,
-    },
-  });
-  chipLabelled(tree, "setCacheGo").props.onClick();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-
-  const cleared = calls.find((call) => call.method === "POST" && call.url.endsWith("/cache/clear"));
-  assert.ok(cleared);
-// No revision is cited: a clear must not 409 because another window toggled a
-// switch while this page was open.
-  assert.equal(cleared.headers["if-match"], undefined);
-
-  const after = await driver.settle(() => page(driver, api, t));
-  const text = textOf(dataGroup(after));
-  assert.match(text, /setCacheFreed/);
-  assert.match(text, /setCacheSkipped/, "a busy component's download directory is skipped, not deleted");
-});
-
-test("清理缓存 says why the window's profile was left alone", async () => {
-  const { tree, driver, api, t } = await renderSettings({
-    clear: {
-      freedBytes: 900,
-      caches: ["sessions"],
-      tmp: { removed: 1, bytes: 900 },
-      downloads: { removed: 0, bytes: 0 },
-      staging: { removed: 0, bytes: 0 },
-      profile: { removed: 0, bytes: 0 },
-      skipped: ["window-open"],
-      tookMs: 3,
-    },
-  });
-  chipLabelled(tree, "setCacheGo").props.onClick();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-
-  const after = await driver.settle(() => page(driver, api, t));
-  const text = textOf(dataGroup(after));
-  assert.match(text, /setCacheWindowOpen/, "an open window is named, not silently left out");
-  assert.ok(!/setCacheSkipped/.test(text), "and it is not reported as a component install");
 });
 
 test("Star opens the repository through the host", async () => {

@@ -1,5 +1,5 @@
 // Renders one Wallpaper Engine web page or scene with WebWallGL. Project files are read through the host API;
-// rendering caches belong to WebWallGL. Failure reports to the parent, which keeps the still preview visible.
+// baked textures stay in WebWallGL's instance memory. Failure reports to the parent, which keeps the still preview visible.
 (function () {
   "use strict";
 
@@ -94,6 +94,9 @@
   function base() {
     return API + "/wallpaper/live/" + encodeURIComponent(id);
   }
+
+  // WebWallGL persists baked textures to Cache Storage when available; hiding it keeps them in the instance's memory.
+  Object.defineProperty(window, "caches", { value: undefined });
 
   // A renderer may report its first frame before createScene returns, so settling waits for the instance.
   function settleReady() {

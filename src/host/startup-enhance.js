@@ -31,15 +31,16 @@ export function createStartupEnhance(api, options = {}) {
   let running = null;
 
   async function reconcile() {
+    if (api.migration) return;
     const eligible = await startupEnhanceEligible(api);
-    if (disposed) return;
+    if (disposed || api.migration) return;
     if (!eligible) {
       // Never construct the controller just to discover there is nothing to warm.
       if (api.detachedOpen || api.detachedPending === true) api.detached.retain(false);
       return;
     }
     const component = await api.component.status();
-    if (disposed) return;
+    if (disposed || api.migration) return;
     if (component.phase !== "ready") {
       if (api.detachedOpen || api.detachedPending === true) api.detached.retain(false);
       return;

@@ -33,7 +33,7 @@ const USERDATA_DIR_NAME = "userdata";
 const CACHE_DIR_NAME = "cache";
 
 /** Documents that live in `userdata/`. */
-const USERDATA_DOCUMENTS = [
+export const USERDATA_DOCUMENTS = [
   "tree.v1.json",
   "annotations.v1.json",
   "settings.v1.json",
@@ -42,7 +42,7 @@ const USERDATA_DOCUMENTS = [
 ];
 
 /** Derived documents that live in `cache/`. */
-const CACHE_DOCUMENTS = ["content-index.v1.json", "sessions-manifest.v1.json"];
+export const CACHE_DOCUMENTS = ["content-index.v1.json", "sessions-manifest.v1.json"];
 
 /** Directory name (under the data directory) holding documents set aside as unreadable. */
 const QUARANTINE_DIR_NAME = "quarantine";

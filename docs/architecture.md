@@ -145,17 +145,17 @@ src/
 │  ├─ registry.js     141  DSH 工作区登记：删除即解绑、恢复即绑回，走 registry 自己的写链；没有 registry 的宿主静默跳过
 │  ├─ move.js         746  跨 workspace 移动/复制（重写 header cwd + 换登记）
 │  ├─ move-journal.js 101  移动的意图日志：崩在两次写之间时由启动收尾，不留孤儿
-│  ├─ datadir.js      367  数据目录检查与七步迁移
+│  ├─ datadir.js      445  数据目录检查与七步迁移
 │  ├─ bridge.js       170  命令环形缓冲 + 游标
 │  ├─ session-sync.js 256  跟 DSH 保持同步：订阅 session/* 与 agent/* 事件，合并成一次刷新；发的是三档代价（structural / content / cosmetic），只有 structural 才值得重扫文件系统
-│  ├─ startup-enhance.js 76  启动增强：有真实已应用的壁纸且相关开关打开时后台预热独立窗口，条件失效时释放隐藏预热；不做磁盘持久化
+│  ├─ startup-enhance.js 76  启动增强：有真实已应用的壁纸且相关开关打开时后台预热独立窗口，条件失效时释放隐藏预热，数据目录迁移期间暂停；不做磁盘持久化
 │  ├─ storage-watch.js 224  盯两个签名：`storages/workspace.json` 的改动与 `sessions/` 下各会话目录的 mtime——DSH 侧栏删掉一条没在跑的会话时不会发 `session/disposed`，只能靠目录消失被看见
 │  ├─ status-board.js  70  会话状态的最后一格缓存：窗口每秒经 `GET /bridge/status` 读它，挂载与回到前台时用 `status-request` 问同一份（推送在后台文档里会被节流，只靠推会一直停在旧状态）
 │  ├─ pending-drafts.js 271 文件夹里新建会话的意图：DSH 的 `startSession` 只认工作区、会话 id 也由它给，所以草稿出现后由 host 补一条 placement（基线 + 3 秒容差，120 秒作废）
 │  ├─ theme.js        103  调色板令牌白名单与校验
 │  ├─ native-reveal.js 107 koffi → `SHOpenFolderAndSelectItems`，"在文件夹中显示"
 │  ├─ reveal-agent.js  203 常驻 PowerShell：省掉每次 reveal 一秒多的进程启动
-│  ├─ update.js       210  更新检查：版本比较、GitHub release 解析、5 分钟缓存
+│  ├─ update.js       170  更新检查：版本比较、npm registry 的 latest、5 分钟缓存
 │  ├─ open-link.js    161  链接白名单（repo / star / issues / releases）→ 系统浏览器（带降级链）
 │  ├─ fsutil.js        22  psQuote / dshHomeOf：两条 PowerShell 命令行共用的引用与 home
 │  ├─ maintenance.js  229  缓存清理：内存三件 + `.tmp` / 下载目录 / staging，跳过在装的组件
@@ -221,9 +221,9 @@ AI 字段（标题 / 描述 / 标签）是插件里**唯一**会把会话内容�
 
 设置页「关于」组的三个入口里有两个**不能**由客户端完成，这是它们单独放在 `host/` 的原因：
 
-- **更新检查**：客户端是个普通网页，直接问 `api.github.com` 会撞 CORS；独立窗口里
-  `window.open` 与 `fetch` 也被主进程限定。所以由 `host/update.js` 代问、代比较，
-  结果缓存 5 分钟——设置页每打开一次就问一次的话，未登录的 60 次/小时会很快用完。
+- **更新检查**：客户端只问自己的 host；`host/update.js` 代问 npm registry 的
+  `/<package>/latest`，只读 JSON 的 `version` 再和本机比较。包名与当前版本都来自
+  `package.json`；结果缓存 5 分钟——设置页每打开一次就问一次 npm 的话，既慢也多余。
 - **打开链接**：`host/open-link.js` 用系统浏览器打开，但**只认四个名字**
   （`repo` / `star` / `issues` / `releases`），不收 URL。这条 API 挂在 DSH 的端口上、没有 token，
   接受任意 URL 就等于送给每个网页一个"用系统浏览器打开这个地址"的按钮。

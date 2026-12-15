@@ -346,7 +346,7 @@ test("live project files are never stored by HTTP: conditional headers neither r
 
 /**
  * Run the detached frame's real script with a small fake renderer and a plain host that always returns current bytes.
- * Touching Cache Storage at all would throw: persisting raw project files is not this page's job.
+ * Cache Storage is a trap: the frame must hide it before creating the renderer without reading it.
  */
 async function liveWallpaperFrame({ projectFile = "scene.pkg", refuseLoad = false, syncReady = false, projectDocument = { ok: true, result: { file: projectFile } }, search = "?id=scn-cache&kind=scene" } = {}) {
   const script = await readFile(new URL("../assets/detached/wallpaper-live.js", import.meta.url), "utf8");
@@ -390,7 +390,7 @@ async function liveWallpaperFrame({ projectFile = "scene.pkg", refuseLoad = fals
     },
     addEventListener() {},
     get caches() {
-      throw new Error("the live frame must not open Cache Storage");
+      throw new Error("the live frame must not read Cache Storage");
     },
     WebWallGL: {
       createScene(_host, options) {
@@ -436,7 +436,7 @@ async function liveWallpaperFrame({ projectFile = "scene.pkg", refuseLoad = fals
       },
     },
   };
-  runInContext(script, createContext({ window, document, fetch, Response, URLSearchParams, console }), { filename: "wallpaper-live.js" });
+  runInContext(script, createContext({ window, document, fetch, Response, URLSearchParams, TextEncoder, console }), { filename: "wallpaper-live.js" });
   assert.ok(source && config, "the frame loads its WebWallGL source and renderer callbacks");
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   return {
@@ -493,7 +493,7 @@ test("live wallpaper keeps no raw project cache: repeated or changed reads go st
   const frame = await liveWallpaperFrame();
   for (let index = 0; index < 2; index += 1) {
     assert.equal(Buffer.from(await frame.source.scenePkg()).toString("utf8"), "first scene bytes");
-    assert.equal(frame.sceneFetches().length, index + 1, "each load reads scene.pkg afresh; browser caching belongs to WebWallGL alone");
+    assert.equal(frame.sceneFetches().length, index + 1, "each load reads scene.pkg afresh; no HTTP cache is used");
     const call = frame.sceneFetches()[index];
     assert.equal(call.options.cache, "no-store");
     assert.equal(call.options.headers, undefined, "raw reads carry no conditional validator");
@@ -502,9 +502,10 @@ test("live wallpaper keeps no raw project cache: repeated or changed reads go st
   assert.equal(Buffer.from(await frame.source.scenePkg()).toString("utf8"), "updated scene bytes");
   assert.equal(frame.sceneFetches().length, 3);
   assert.ok(frame.fetches.every((call) => call.options.cache === "no-store"), "including the project document, no request may use an HTTP or Cache Storage copy");
+  assert.equal(frame.window.caches, undefined, "WebWallGL gets no Cache Storage, so it cannot persist raw bytes or baked textures");
 });
 
-test("loose scene reads only within one load, discards raw bytes with the renderer object, and never touches Cache Storage", async () => {
+test("loose scene reads only within one load, discards raw bytes with the renderer object, and never writes to Cache Storage", async () => {
   const frame = await liveWallpaperFrame({ projectFile: "project.json" });
   const first = await frame.source.sceneDir();
   assert.equal(first.entry, "project.json");
@@ -523,6 +524,7 @@ test("loose scene reads only within one load, discards raw bytes with the render
   assert.equal(await second.read("textures/missing.tex"), null);
   assert.equal(await second.read("../escape.txt"), null, "dot segments are dropped, so the request stays inside the project");
   assert.ok(frame.fetches.every((call) => !call.url.includes("..")), "no request ever escapes the project root");
+  assert.equal(frame.window.caches, undefined, "loose textures and bakes stay in memory, with no Cache Storage to write to");
 });
 
 test("the live frame warms behind the preview and announces readiness only on WebWallGL's first frame", async () => {
