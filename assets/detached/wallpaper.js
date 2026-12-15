@@ -78,6 +78,14 @@
   /** Stop the previous video's frame pump and release its decoder. */
   let stopFrames = null;
 
+  /** Battery state from the helper preload; moving wallpapers pause only while the setting also allows it. */
+  let onBattery = false;
+  let pauseOnBattery = true;
+  let syncPlayback = null;
+  let wakePoll = null;
+
+  const pausedForBattery = () => onBattery && pauseOnBattery;
+
   function dropLiveFrame() {
     const current = live;
     live = null;
@@ -89,6 +97,16 @@
     } catch {
       /* already detached with the whole layer */
     }
+  }
+
+  /** Ask the current live renderer to pause or resume without removing its frame. Hiding the window is handled by
+   * the child itself; battery pause is this parent's decision and arrives as a message. */
+  function syncLivePlayback() {
+    const current = live;
+    if (!current) return;
+    const target = current.frame.contentWindow;
+    if (!target) return;
+    target.postMessage({ source: "se-wallpaper-host", status: pausedForBattery() ? "pause" : "resume", id: current.id }, location.origin);
   }
 
   /** The child announces its first rendered frame, or a later failure. Both have to come from the frame that is
@@ -108,6 +126,7 @@
     if (data.status === "ready") {
       current.frame.setAttribute("data-state", "ready");
       signalWarm();
+      syncLivePlayback();
     } else if (data.status === "error") {
       // Keep the preview underneath and do not respawn the same failed renderer on every poll.
       dropLiveFrame();
@@ -118,6 +137,7 @@
   function stopVideoFrames() {
     const stop = stopFrames;
     stopFrames = null;
+    syncPlayback = null;
     if (typeof stop !== "function") return;
     try {
       stop();
@@ -196,12 +216,17 @@
 
   /** Video is painted into the canvas at the configured frame ceiling, anything else is a still. The video element stays in the layer as an
    * invisible source: a detached element still decodes, and this keeps rendering consistent while the canvas gets frames. */
+  function playVideo(video) {
+    const played = typeof video.play === "function" ? video.play() : null;
+    if (played && typeof played.catch === "function") played.catch(() => {});
+  }
+
   function videoFor(entry) {
     const video = document.createElement("video");
     video.className = "se-wallpaper-source";
     video.muted = true;
     video.loop = true;
-    video.autoplay = true;
+    video.autoplay = !pausedForBattery();
     video.playsInline = true;
     video.setAttribute("preload", "auto");
     video.setAttribute("disablepictureinpicture", "");
@@ -214,7 +239,27 @@
     const context = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
     if (!context) {
       // A window without a 2D canvas can still show the clip, just unthrottled: then the media element is the video.
+      let stopped = false;
+      let held = false;
+      const syncBattery = () => {
+        if (stopped) return;
+        if (pausedForBattery()) {
+          if (held) return;
+          held = true;
+          try {
+            video.pause();
+          } catch {
+            /* a video that is already gone has nothing to pause */
+          }
+          return;
+        }
+        if (!held) return;
+        held = false;
+        if (!document.hidden) playVideo(video);
+      };
       stopFrames = () => {
+        stopped = true;
+        syncPlayback = null;
         try {
           video.pause();
         } catch {
@@ -224,8 +269,9 @@
       video.className = "se-wallpaper-media";
       video.addEventListener("loadeddata", signalWarm, { once: true });
       video.setAttribute("src", entry.media);
-      const played = typeof video.play === "function" ? video.play() : null;
-      if (played && typeof played.catch === "function") played.catch(() => {});
+      held = pausedForBattery();
+      if (!held) playVideo(video);
+      syncPlayback = syncBattery;
       return video;
     }
 
@@ -233,6 +279,7 @@
     let frameKind = "";
     let running = false;
     let stopped = false;
+    let heldForBattery = pausedForBattery();
     let lastPaintAt = 0;
     let timerPeriod = 0;
     let resizeObserver = null;
@@ -367,6 +414,11 @@
 
     function start() {
       if (running || stopped || document.hidden) return;
+      if (pausedForBattery()) {
+        heldForBattery = true;
+        paint();
+        return;
+      }
       running = true;
       lastPaintAt = 0;
       paint();
@@ -390,8 +442,33 @@
         }
         return;
       }
-      const played = typeof video.play === "function" ? video.play() : null;
-      if (played && typeof played.catch === "function") played.catch(() => {});
+      if (pausedForBattery()) {
+        heldForBattery = true;
+        paint();
+        return;
+      }
+      playVideo(video);
+      start();
+    }
+
+    function syncBattery() {
+      if (stopped) return;
+      if (pausedForBattery()) {
+        if (heldForBattery) return;
+        heldForBattery = true;
+        stopPump();
+        try {
+          video.pause();
+        } catch {
+          /* a video that is already gone has nothing to pause */
+        }
+        if (!document.hidden) paint();
+        return;
+      }
+      if (!heldForBattery) return;
+      heldForBattery = false;
+      if (document.hidden) return;
+      playVideo(video);
       start();
     }
 
@@ -444,8 +521,8 @@
       }
     };
     video.setAttribute("src", entry.media);
-    const played = typeof video.play === "function" ? video.play() : null;
-    if (played && typeof played.catch === "function") played.catch(() => {});
+    syncPlayback = syncBattery;
+    if (!pausedForBattery()) playVideo(video);
     return [video, canvas];
   }
 
@@ -550,9 +627,10 @@
       if (liveKey !== shown) {
         shown = liveKey;
         showLive(entry);
-        return;
+      } else {
+        applyAppearance();
       }
-      applyAppearance();
+      syncLivePlayback();
       return;
     }
     const type = entry.type === "video" ? "video" : "image";
@@ -572,6 +650,7 @@
     // behind the settings page exactly while the user flips that switch.
     const { settings } = await readResult(SETTINGS_URL);
     const wallpaper = settings && settings.wallpaper ? settings.wallpaper : {};
+    pauseOnBattery = wallpaper.pauseOnBattery !== false;
     if (wallpaper.enabled === false) {
       clear();
       return;
@@ -585,6 +664,7 @@
       }
       const data = await readResult(WALLPAPER_URL);
       await showOwn(look, data);
+      syncPlayback?.();
       return;
     }
     // Wallpaper Engine is one opt-in for the whole source. Off, the window draws no engine wallpaper and does
@@ -595,6 +675,16 @@
     }
     const { mode, engine } = await readResult(WALLPAPER_URL);
     showEngine(look, mode === "engine" ? engine : null);
+    syncPlayback?.();
+  }
+
+  function setBattery(next) {
+    const value = next === true;
+    if (value === onBattery) return;
+    onBattery = value;
+    syncPlayback?.();
+    syncLivePlayback();
+    wakePoll?.();
   }
 
   function start() {
@@ -611,6 +701,12 @@
       });
     };
     let polling = false;
+    wakePoll = run;
+    try {
+      window.se?.power?.(setBattery);
+    } catch {
+      /* no battery bridge: the wallpaper keeps playing as it would on AC power */
+    }
     run();
     setInterval(run, POLL_MS);
     document.addEventListener("visibilitychange", () => {

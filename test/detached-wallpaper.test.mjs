@@ -54,12 +54,21 @@ function own(overrides = {}) {
  * Run the asset once against fake host answers. Every poll reads `/settings` first and only asks `/wallpaper`
  * when this plugin's document names one. `later` gives the snapshots answered by later polls; `engine` is the
  * entry `/wallpaper` resolves for Wallpaper Engine mode.
- * @param {{ own?: object, file?: object|null, engine?: object|null, search?: string, later?: ({ own?: object, file?: object|null, engine?: object|null })[], settingsFail?: boolean, caches?: object }} options
+ * @param {{ own?: object, file?: object|null, engine?: object|null, search?: string, later?: ({ own?: object, file?: object|null, engine?: object|null })[], settingsFail?: boolean, caches?: object, power?: (listener: (onBattery: boolean) => void) => void, canvas2d?: boolean }} options
  */
-async function boot({ own: settings = own(), file = PICTURE, engine = null, search = "", later = [], settingsFail = false, caches } = {}) {
+async function boot({ own: settings = own(), file = PICTURE, engine = null, search = "", later = [], settingsFail = false, caches, power = null, canvas2d = true } = {}) {
   const { document, window } = createDom();
   document.readyState = "complete";
   if (caches !== undefined) window.caches = caches;
+  if (power) window.se = { power };
+  if (!canvas2d) {
+    const create = document.createElement.bind(document);
+    document.createElement = (tag) => {
+      const element = create(tag);
+      if (element.tagName === "CANVAS") element.getContext = () => null;
+      return element;
+    };
+  }
   const asked = [];
   const timers = [];
   const intervals = [];
@@ -630,7 +639,7 @@ test("a live scene warms at full size behind its still preview until the matchin
   assert.equal(document.documentElement.getAttribute("data-se-wallpaper"), "scene");
   assert.deepEqual(layer.children, [poster, frame]);
 
-  const token = { frame: "first" };
+  const token = { frame: "first", postMessage() {} };
   frame.contentWindow = token;
   const ready = { source: LIVE_MESSAGE, status: "ready", id: "we-1" };
   const signal = (status, overrides = {}) => sendToWindow(window, token, { ...ready, status }, overrides);
@@ -677,7 +686,7 @@ test("a failed live renderer is not respawned by the same poll, while a newly se
   const layer = document.getElementById("se-wallpaper");
   const poster = layer.querySelector("img");
   const first = layer.querySelector("iframe");
-  const firstToken = { frame: "first" };
+  const firstToken = { frame: "first", postMessage() {} };
   first.contentWindow = firstToken;
   sendToWindow(window, firstToken, { source: LIVE_MESSAGE, status: "error", id: "we-1" });
   assert.equal(layer.querySelector("iframe"), null);
@@ -702,7 +711,7 @@ test("a failed live renderer is not respawned by the same poll, while a newly se
 
   sendToWindow(window, firstToken, { source: LIVE_MESSAGE, status: "ready", id: "we-2" });
   assert.equal(second.getAttribute("data-state"), "warming", "the removed renderer cannot reveal its replacement");
-  const secondToken = { frame: "second" };
+  const secondToken = { frame: "second", postMessage() {} };
   second.contentWindow = secondToken;
   sendToWindow(window, secondToken, { source: LIVE_MESSAGE, status: "ready", id: "we-1" });
   assert.equal(second.getAttribute("data-state"), "warming", "the new renderer cannot announce the old wallpaper");
@@ -729,4 +738,153 @@ test("?wallpaper=0 leaves the window plain", async () => {
   const { document, asked } = await boot({ search: "?wallpaper=0" });
   assert.deepEqual(asked, [], "nothing is even asked for");
   assert.equal(document.getElementById("se-wallpaper"), null);
+});
+
+test("a moving wallpaper pauses on battery, keeps its last frame, and resumes when power returns", async () => {
+  let notify;
+  const { document, timers, intervals } = await boot({ file: CLIP, power: (listener) => { notify = listener; } });
+  const layer = document.getElementById("se-wallpaper");
+  const video = layer.querySelector("video");
+  const canvas = layer.querySelector("canvas");
+  video.readyState = 2;
+  video.videoWidth = 1920;
+  video.videoHeight = 1080;
+  video.dispatchEvent({ type: "loadeddata" });
+  const frame = intervals.findIndex((ms) => ms > 45 && ms < 55);
+  assert.notEqual(frame, -1);
+  assert.equal(video.playing, true);
+  const paints = canvas.draws;
+  timers[frame]();
+  assert.equal(canvas.draws, paints + 1, "the clip paints while on AC power");
+
+  notify(true);
+  assert.equal(video.playing, false, "unplugging pauses the source");
+  const pausedDraws = canvas.draws;
+  assert.equal(pausedDraws, paints + 2, "the last decoded frame is copied once before stopping");
+  timers[frame]();
+  assert.equal(canvas.draws, pausedDraws, "no frame pump runs while paused");
+  await poll(timers);
+  assert.equal(document.getElementById("se-wallpaper").querySelector("video"), video, "a poll keeps the same paused clip");
+  assert.equal(document.getElementById("se-wallpaper").querySelector("canvas"), canvas);
+  assert.equal(video.playing, false);
+
+  notify(false);
+  assert.equal(video.playing, true, "plugging in resumes the source");
+  assert.equal(canvas.draws, pausedDraws + 1, "resuming paints the current frame");
+  timers[frame]();
+  assert.equal(canvas.draws, pausedDraws + 2, "and restarts the frame pump");
+});
+
+test("a video keeps playing on battery when the pause switch is off, and follows that switch while unplugged", async () => {
+  let notify;
+  const { document, timers, intervals } = await boot({
+    file: CLIP,
+    own: own({ pauseOnBattery: false }),
+    later: [{ own: own({ pauseOnBattery: true }) }, { own: own({ pauseOnBattery: false }) }],
+    power: (listener) => { notify = listener; },
+  });
+  const layer = document.getElementById("se-wallpaper");
+  const video = layer.querySelector("video");
+  const canvas = layer.querySelector("canvas");
+  video.readyState = 2;
+  video.videoWidth = 1920;
+  video.videoHeight = 1080;
+  video.dispatchEvent({ type: "loadeddata" });
+  const frame = intervals.findIndex((ms) => ms > 45 && ms < 55);
+  assert.notEqual(frame, -1);
+
+  notify(true);
+  assert.equal(video.playing, true, "the opt-out keeps the clip moving on battery");
+  let draws = canvas.draws;
+  timers[frame]();
+  assert.equal(canvas.draws, draws + 1);
+  await poll(timers);
+  assert.equal(video.playing, false, "turning the switch on while on battery pauses");
+  draws = canvas.draws;
+  timers[frame]();
+  assert.equal(canvas.draws, draws);
+  await poll(timers);
+  assert.equal(video.playing, true, "turning it off resumes without a power change");
+  draws = canvas.draws;
+  timers[frame]();
+  assert.equal(canvas.draws, draws + 1);
+});
+
+test("a clip without a 2D canvas still waits on battery and resumes when power returns", async () => {
+  let notify;
+  const { document } = await boot({
+    file: CLIP,
+    canvas2d: false,
+    power: (listener) => {
+      notify = listener;
+      listener(true);
+    },
+  });
+  const layer = document.getElementById("se-wallpaper");
+  const video = layer.querySelector("video");
+  assert.equal(layer.querySelector("canvas"), null);
+  assert.equal(video.className, "se-wallpaper-media", "the media element itself is the fallback picture");
+  assert.equal(video.autoplay, false, "opened on battery it does not start by itself");
+  assert.notEqual(video.playing, true);
+  notify(false);
+  assert.equal(video.playing, true);
+  notify(true);
+  assert.equal(video.playing, false);
+});
+
+test("a live wallpaper stays mounted on battery, pausing its renderer and resuming the same frame on AC power", async () => {
+  let notify;
+  const { document, timers } = await boot({ own: ENGINE_OWN, file: null, engine: ENGINE_LIVE, power: (listener) => { notify = listener; } });
+  const layer = document.getElementById("se-wallpaper");
+  const poster = layer.querySelector("img");
+  const frame = layer.querySelector("iframe");
+  assert.ok(frame, "the live frame starts on AC power");
+  const inbox = frame.contentWindow.postedMessages;
+  inbox.length = 0;
+
+  notify(true);
+  await poll(timers);
+  assert.equal(document.getElementById("se-wallpaper"), layer, "battery power leaves the live layer in place");
+  assert.equal(layer.querySelector("iframe"), frame, "the same live frame is paused, not released or rebuilt");
+  assert.equal(layer.querySelector("img"), poster, "the still preview stays underneath");
+  assert.equal(frame.getAttribute("src"), ENGINE_LIVE.live);
+  assert.equal(frame.getAttribute("data-state"), "warming");
+  assert.equal(document.documentElement.getAttribute("data-se-wallpaper"), "scene");
+  assert.deepEqual(inbox.at(-1), {
+    data: { source: "se-wallpaper-host", status: "pause", id: "we-1" },
+    target: ORIGIN,
+  });
+  const pausedMessages = inbox.length;
+  await poll(timers);
+  assert.equal(layer.querySelector("iframe"), frame, "a poll while paused does not recreate the renderer");
+  assert.equal(inbox.length, pausedMessages + 1);
+  assert.equal(inbox.at(-1).data.status, "pause", "the mounted renderer is told again to stay paused");
+
+  notify(false);
+  await poll(timers);
+  assert.equal(layer.querySelector("iframe"), frame, "plugging in resumes the very same live renderer");
+  assert.equal(layer.querySelectorAll("iframe").length, 1);
+  assert.equal(layer.querySelector("img"), poster);
+  assert.equal(document.documentElement.getAttribute("data-se-wallpaper"), "scene");
+  assert.deepEqual(inbox.at(-1), {
+    data: { source: "se-wallpaper-host", status: "resume", id: "we-1" },
+    target: ORIGIN,
+  });
+});
+
+test("a live wallpaper keeps playing on battery when the pause switch is off", async () => {
+  let notify;
+  const off = own({ ...ENGINE_OWN.wallpaper, pauseOnBattery: false });
+  const { document, timers } = await boot({ own: off, file: null, engine: ENGINE_LIVE, power: (listener) => { notify = listener; } });
+  const layer = document.getElementById("se-wallpaper");
+  const frame = layer.querySelector("iframe");
+  const inbox = frame.contentWindow.postedMessages;
+  inbox.length = 0;
+
+  notify(true);
+  await poll(timers);
+  assert.equal(layer.querySelector("iframe"), frame);
+  assert.equal(layer.querySelectorAll("iframe").length, 1);
+  assert.ok(inbox.every((entry) => entry.data.status !== "pause"), "the opt-out never pauses the live renderer");
+  assert.equal(inbox.at(-1).data.status, "resume");
 });

@@ -62,6 +62,8 @@
     "setWallpaperOnHint": "Apagado, la ventana ya no muestra fondo",
     "setWallpaperStartupEnhance": "Mejora del inicio",
     "setWallpaperStartupEnhanceHint": "Acelera la carga de los fondos: precarga el renderizador en segundo plano y lo mantiene cargado tras cerrar la ventana; consume algo de memoria RAM",
+    "setWallpaperPauseOnBattery": "Pausar con batería",
+    "setWallpaperPauseOnBatteryHint": "Detiene los fondos animados mientras el equipo funciona con batería y los reanuda al conectarlo a la corriente",
     "setWallpaperRuntime": "Entorno de ejecución WebWallGL",
     "setWallpaperRuntimeHint": "Pulsa Descargar; el interruptor de fondos de Wallpaper Engine solo se puede activar cuando el entorno esté listo",
     "setWallpaperRuntimeDownload": "Descargar",

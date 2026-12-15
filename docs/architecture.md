@@ -336,17 +336,17 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
 设置里「窗口缩放」那一行（`shell.modal.sizing`，fixed | percent）就是这个读法：切换只换读法、不换画面，
 面板用 `adaptRect` 把手里这块矩形换算成新单位再写回，所以切模式的那一刻卡片不动，下次打开也不会先大后小。
 预设尺寸已经删掉，`free` 为空时就是样式表自己那只 1100×720 的居中盒子
-（`min(1100px,94vw)` × `min(720px,90vh)`，再用 `--dsh-frame-overlay-top` 让开应用标题栏）。
+（`min(1100px,94vw)` × `min(720px,90vh)`）。整个窗口从 `--se-safe-top: var(--dsh-frame-top-clearance, max(24px, var(--dsh-frame-overlay-top, 24px)))` 以下开始：它优先取最大化起步的那条 chrome clearance，宿主没公布时退回 overlay 边缘（至少 24px）。CSS 的 `inset` 让出顶部，`max-height` 扣掉同一安全顶与底部 8px 留白，自动外边距只在剩余的工作区里居中。
 有矩形的时候 `data-placed="free"`，CSS 换成 `position:fixed` 的绝对落位
 （`--se-x` / `--se-y` / `--se-w` / `--se-h`，由 `rectPx` 按当前窗口算出来）——居中的盒子没有坐标可拖，
 两种落位因此不并存。双击标题栏或把手写回 `free: null`，卡片就回到那只默认盒子；旧文档里的
 `size` / `percent` 不再读，留在文件里也不生效。拉哪条边就只动那对边，对边钉着不动，所以往里
-拉到 560 是宽度停住、而不是整块跟着指针滑走。拖动过程只在 `pointermove` 里 clamp 到视口
-并重画，写盘放在 `pointerup`：一次手势一次 PUT，中途失败也不会留下半截状态。
+拉到 560 是宽度停住、而不是整块跟着指针滑走。拖动与拉边只在 `pointermove` 里 clamp 到安全顶以下、视口以内并重画
+（北边与高度都以安全顶为上限，可用高度再减 8px），写盘放在 `pointerup`：一次手势一次 PUT，中途失败也不会留下半截状态。JS 读不到 CSS 长度的数值，`viewportSize()` 用一个隐藏的零尺寸探针把同一个 clearance 优先的 padding-top 表达式解析成像素作为 `top`，`clampedFree` / `resizedFree` / `rectPx` 共用；没有布局环境时按 0。
 
-标题栏的「最大化」把卡片按 100% 的工作区画出来：左、右、下贴边，上沿让到
-`--dsh-frame-top-clearance`——应用 chrome 结束的那条边，旧 100% 预设用的就是它；`--dsh-frame-overlay-top`
-是它加 20px 呼吸区，只在宿主没公布 clearance 时兜底。所以 DSH 自己的窗口按钮还点得到。
+标题栏的「最大化」把卡片按 100% 的工作区画出来：左、右、下贴边，上沿让到同一个 `--se-safe-top`。
+它和居中、拖动、拉边共用一条上沿：`--dsh-frame-top-clearance` 是应用 chrome 结束的地方；`--dsh-frame-overlay-top`
+是它加 20px 呼吸区，只在宿主没公布 clearance 时兜底。所以 DSH 自己的窗口按钮还点得到，居中的盒子和拖出来的矩形也按最大化的落位避开上部区域。
 落位整个写在样式表里（`.se-shell[data-maximized="true"]`），窗口怎么变都由 CSS 跟着，客户端不写像素框，
 也不另存矩形；存着的那块原封不动，再点一次原样还回来，最大化期间也不给拉边（没有可拉的边）。
 标题栏的按钮顺序是 独立窗口 → 最大化 → 关闭，独立窗口自己里面不再给最大化。

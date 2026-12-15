@@ -381,3 +381,29 @@ test("启动增强 is on by default beside the wallpaper master switch and write
   });
   assert.equal(switchOf(off.tree).props["aria-pressed"], false, "a stored opt-out renders off even without a wallpaper");
 });
+
+test("电池模式下暂停播放 is on by default, disabled without a wallpaper, and writes only its own key", async () => {
+  const rowFor = (tree) => collect(wallpaperGroup(tree), byClass("se-set-row")).find((row) => textOf(row).includes("setWallpaperPauseOnBattery"));
+  const switchOf = (tree) => collect(rowFor(tree), byClass("se-set-switch"))[0];
+
+  const { tree, calls, driver, api, t } = await renderSettings({ component: "ready" });
+  assert.ok(rowFor(tree), "the battery switch belongs to the wallpaper group");
+  assert.equal(switchOf(tree).props["aria-pressed"], true, "on by default");
+  assert.equal(switchOf(tree).props.title, "setWallpaperPauseOnBattery");
+  assert.equal(switchOf(tree).props.disabled, false);
+
+  switchOf(tree).props.onClick();
+  await tick();
+  const write = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings")).pop();
+  assert.deepEqual(write.body, { wallpaper: { pauseOnBattery: false } }, "a partial patch: the other wallpaper keys stay as they were");
+
+  const after = await driver.settle(() => page(driver, api, t));
+  assert.equal(switchOf(after).props["aria-pressed"], false, "the saved document turns the switch off");
+
+  const off = await renderSettings({
+    component: "ready",
+    wallpaper: { enabled: false, engineEnabled: false, startupEnhance: true, pauseOnBattery: false, mode: "custom", custom: "" },
+  });
+  assert.equal(switchOf(off.tree).props.disabled, true, "beautify off grays the battery switch");
+  assert.equal(switchOf(off.tree).props["aria-pressed"], false, "while still showing its saved state");
+});

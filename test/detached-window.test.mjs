@@ -438,15 +438,17 @@ test("the caption buttons fill the titlebar, so they read as its buttons and not
   assert.match(button, /border-radius:\s*0/, "one square cell, the way a system caption is");
   assert.match(ruleOf(css, ".se-shell .titlebar {"), /padding-right:\s*138px/, "three 46 px cells, so the tabs stop exactly where they start");
   // The floating panel is fixed to the whole window, so its auto margins centre
-  // it in space the DSH chrome already owns. The app publishes where that chrome
-  // ends; the cap has to read it, or a 90vh default box lands on the window buttons.
+  // it in space the DSH chrome already owns. The safe top follows the clearance edge
+  // a maximized card starts at (overlay edge as fallback), so none of them cover the chrome.
   // .se-shell appears twice (theme tokens, then geometry); the fixed box is the one
   // whose height this is about.
   const shellAt = panel.search(/\.se-shell\{\s*position:\s*fixed/);
   assert.notEqual(shellAt, -1, "the floating shell is a fixed box");
   const shell = panel.slice(shellAt, panel.indexOf("}", shellAt));
-  assert.match(shell, /--dsh-frame-overlay-top/, "the cap follows the space DSH leaves, not the viewport");
-  assert.match(shell, /max-height:\s*calc\(100vh - 2 \* max\(/);
+  assert.match(shell, /--dsh-frame-top-clearance/, "the safe top follows the edge maximized cards use, not the viewport");
+  assert.match(shell, /--se-safe-top:\s*var\(--dsh-frame-top-clearance, max\(24px, var\(--dsh-frame-overlay-top, 24px\)\)\)/);
+  assert.match(shell, /inset:\s*var\(--se-safe-top\) 0 0/);
+  assert.match(shell, /max-height:\s*calc\(100vh - var\(--se-safe-top\) - 8px\)/);
 });
 
 test("each caption button drives the frame", async () => {

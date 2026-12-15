@@ -256,6 +256,8 @@ export function defaultSettings() {
       // Keep the detached window's renderer preloaded (and its warmed window around after closing) only while an
       // applied wallpaper exists. Off or without a picture, the helper starts on demand and exits on close.
       startupEnhance: true,
+      // Moving wallpapers pause while the machine runs on battery and resume when it is plugged in.
+      pauseOnBattery: true,
       // The uploaded file's name inside `<dataDir>/wallpaper/`, and the name it was uploaded under.
       custom: "",
       customName: "",
@@ -526,6 +528,7 @@ export function normalizeSettings(raw) {
   if (typeof wallpaper.enabled === "boolean") out.wallpaper.enabled = wallpaper.enabled;
   if (typeof wallpaper.engineEnabled === "boolean") out.wallpaper.engineEnabled = wallpaper.engineEnabled;
   if (typeof wallpaper.startupEnhance === "boolean") out.wallpaper.startupEnhance = wallpaper.startupEnhance;
+  if (typeof wallpaper.pauseOnBattery === "boolean") out.wallpaper.pauseOnBattery = wallpaper.pauseOnBattery;
   for (const key of ["blur", "frost", "dim"]) {
     if (Number.isFinite(wallpaper[key])) {
       out.wallpaper[key] = Math.min(MAX_WALLPAPER_PERCENT, Math.max(0, Math.round(wallpaper[key])));

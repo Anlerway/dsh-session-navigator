@@ -575,6 +575,18 @@ test("startup enhancement is a boolean preference, distinct from the wallpaper a
   assert.equal(partial.wallpaper.dim, 10);
 });
 
+test("pausing moving wallpapers on battery is a boolean preference that defaults on", () => {
+  assert.equal(defaultSettings().wallpaper.pauseOnBattery, true);
+  assert.equal(normalizeSettings({ wallpaper: { pauseOnBattery: false } }).wallpaper.pauseOnBattery, false);
+  for (const invalid of ["off", 0, null, {}, []]) {
+    assert.equal(normalizeSettings({ wallpaper: { pauseOnBattery: invalid } }).wallpaper.pauseOnBattery, true, `${String(invalid)} adopts the default`);
+  }
+  const current = normalizeSettings({ wallpaper: { pauseOnBattery: false, fps: 30 } });
+  const merged = mergeSettings(current, { wallpaper: { fps: 40 } });
+  assert.equal(merged.wallpaper.pauseOnBattery, false, "a partial save keeps the opt-out");
+  assert.equal(merged.wallpaper.fps, 40);
+});
+
 test("Wallpaper Engine has one boolean master switch; unknown ids and removed keys are ignored", () => {
   const a = "we-0123456789abcdef";
   const b = "we-fedcba9876543210";

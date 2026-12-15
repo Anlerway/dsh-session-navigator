@@ -62,6 +62,8 @@
     "setWallpaperOnHint": "Desligado, a janela deixa de mostrar papel de parede",
     "setWallpaperStartupEnhance": "Aprimoramento da inicialização",
     "setWallpaperStartupEnhanceHint": "Acelera o carregamento dos papéis de parede: pré-carrega o renderizador em segundo plano e o mantém carregado após fechar a janela, consumindo um pouco de memória",
+    "setWallpaperPauseOnBattery": "Pausar na bateria",
+    "setWallpaperPauseOnBatteryHint": "Interrompe os papéis de parede animados enquanto o computador está na bateria e os retoma ao ligar o carregador",
     "setWallpaperRuntime": "Ambiente de execução WebWallGL",
     "setWallpaperRuntimeHint": "Clique em Baixar; o interruptor de papéis de parede do Wallpaper Engine só pode ser ativado depois que o ambiente estiver pronto",
     "setWallpaperRuntimeDownload": "Baixar",

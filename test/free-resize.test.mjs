@@ -169,13 +169,62 @@ test("a card with nowhere to be is not drawn until it knows where", () => {
   assert.equal(placementReady({ docked: true, phase: "loading", rect: null }), true);
 });
 
-test("a maximised card starts where the chrome ends, and detach leads the window buttons", () => {
+test("dragging, resizing and the centred box stay below DSH's upper chrome", () => {
+  const previous = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = () => ({ paddingTop: "64px" });
+  try {
+    const { clampedFree, resizedFree, rectPx, adaptRect } = api();
+    assert.deepEqual(clampedFree({ left: -40, top: -30, width: 900, height: 600 }), {
+      left: 0,
+      top: 64,
+      width: 900,
+      height: 600,
+    });
+    // The top inset is taken out of the available height as well as the top position.
+    assert.deepEqual(clampedFree({ left: 0, top: 0, width: 2000, height: 1000 }), {
+      left: 0,
+      top: 64,
+      width: 1272,
+      height: 728,
+    });
+    assert.equal(clampedFree({ left: 100, top: 1000, width: 900, height: 600 }).top, 200, "the bottom edge still bounds a move");
+    assert.deepEqual(resizedFree(CARD, 0, -500, "n"), { left: 100, top: 64, width: 900, height: 636 });
+    assert.deepEqual(resizedFree(CARD, 0, 1000, "s"), { left: 100, top: 100, width: 900, height: 692 });
+    const view = { width: 700, height: 500, top: 64 };
+    assert.deepEqual(rectPx({ unit: "fixed", left: 0.5, top: 0.5, width: 900, height: 600 }, view), {
+      left: 8,
+      top: 72,
+      width: 692,
+      height: 428,
+    });
+    const percent = { unit: "percent", left: 0.5, top: 0, width: 0.5, height: 0.5 };
+    assert.deepEqual(rectPx(percent, { width: 1280, height: 800, top: 64 }), { left: 640, top: 64, width: 640, height: 400 });
+    const fixed = adaptRect(percent, "fixed", { width: 1280, height: 800, top: 64 });
+    assert.deepEqual(rectPx(fixed, { width: 1280, height: 800, top: 64 }), rectPx(percent, { width: 1280, height: 800, top: 64 }));
+  } finally {
+    if (previous === undefined) delete globalThis.getComputedStyle;
+    else globalThis.getComputedStyle = previous;
+  }
+});
+
+test("centred, dragged and maximized cards share the chrome clearance safe top", () => {
+  const css = readFileSync(new URL("../assets/panel.css", import.meta.url), "utf8");
+  const shell = [...css.matchAll(/\.se-shell\{([^}]*)\}/g)].map((match) => match[1]).find((body) => body.includes("--se-safe-top")) ?? "";
+  assert.match(shell, /--se-safe-top:\s*var\(--dsh-frame-top-clearance, max\(24px, var\(--dsh-frame-overlay-top, 24px\)\)\)/);
+  assert.match(shell, /inset:\s*var\(--se-safe-top\) 0 0/);
+  assert.match(shell, /max-height:\s*calc\(100vh - var\(--se-safe-top\) - 8px\)/);
+  const free = /\.se-shell\[data-placed="free"\]\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  assert.match(free, /max-height:\s*calc\(100vh - var\(--se-safe-top\) - 8px\)/);
+  const src = readFileSync(new URL("../src/client/18-panel-mount-and-sidebar.js", import.meta.url), "utf8");
+  assert.ok(src.includes("padding-top:var(--dsh-frame-top-clearance, max(24px, var(--dsh-frame-overlay-top, 24px)))"), "the probe measures the same safe top");
+});
+
+test("a maximised card starts at the shared safe top, and detach leads the window buttons", () => {
   const css = readFileSync(new URL("../assets/panel.css", import.meta.url), "utf8");
   const rule = /\.se-shell\[data-maximized="true"\]\{([^}]*)\}/.exec(css)?.[1] ?? "";
-  // The top edge is where the app's chrome ends, the clearance the 100% preset started at; the
-  // breathing-room variable (clearance plus 20px) would leave a band under the buttons, and a number
-  // read out of a computed style is only the calc() token stream, never a length.
-  assert.match(rule, /inset:\s*var\(--dsh-frame-top-clearance/);
+  // Maximized uses the same clearance edge as the centred and dragged cards; the overlay
+  // breathing room is only its fallback, and JS never reads a length out of computed style.
+  assert.match(rule, /inset:\s*var\(--se-safe-top\) 0 0/);
   assert.match(rule, /margin:\s*0/);
   // The 8px shadow gutter a dragged card keeps is what would hold it off the right and bottom edges;
   // a card against three edges has no corner left to round.

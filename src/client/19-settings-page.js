@@ -476,6 +476,7 @@
         {
           enabled: true,
           startupEnhance: true,
+          pauseOnBattery: true,
           blur: WALLPAPER_DEFAULT_BLUR,
           frost: WALLPAPER_DEFAULT_FROST,
           dim: WALLPAPER_DEFAULT_DIM,
@@ -726,6 +727,7 @@
 
       const enabled = wallpaper.enabled !== false;
       const startupEnhance = wallpaper.startupEnhance !== false;
+      const pauseOnBattery = wallpaper.pauseOnBattery !== false;
       const engineMode = wallpaper.mode === "engine";
       const pinnedId = engineMode ? wallpaper.engineId || "" : "";
       const following = engineMode && pinnedId === "";
@@ -862,6 +864,16 @@
             disabled: !enabled || saving,
             title: t("setWallpaperStartupEnhance"),
             onToggle: (next) => save({ wallpaper: { startupEnhance: next } }),
+          }),
+        ),
+        h(
+          SetRow,
+          { label: t("setWallpaperPauseOnBattery"), hint: t("setWallpaperPauseOnBatteryHint") },
+          h(SetSwitch, {
+            on: pauseOnBattery,
+            disabled: !enabled || saving,
+            title: t("setWallpaperPauseOnBattery"),
+            onToggle: (next) => save({ wallpaper: { pauseOnBattery: next } }),
           }),
         ),
         h(

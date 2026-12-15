@@ -69,22 +69,20 @@
    scrim stays under the shell and menus stay over both. */
 .se-shell{
   position: fixed;
-  inset: 0;
+  /* The upper edge a maximized card starts at: the chrome clearance DSH publishes,
+     or the overlay edge / 24px when the host does not publish it. */
+  --se-safe-top: var(--dsh-frame-top-clearance, max(24px, var(--dsh-frame-overlay-top, 24px)));
+  inset: var(--se-safe-top) 0 0;
   margin: auto;
   z-index: 900;
   display: flex;
   flex-direction: column;
   width: min(1100px, 94vw);
   height: min(720px, 90vh);
-  /* Centring in the viewport is only right when the whole viewport is ours.
-     On Windows DSH draws its own titlebar across the top, and the app
-     publishes where that chrome ends in --dsh-frame-overlay-top (clearance
-     plus 20 px). Capping the box against it keeps the panel's titlebar below
-     the app's window buttons instead of on top of them; the auto margins
-     around a fixed box then re-centre it in the smaller space. Percentage
-     presets read the window itself, so they replace this cap below: their box
-     starts at the chrome edge and runs to the bottom. */
-  max-height: calc(100vh - 2 * max(24px, var(--dsh-frame-overlay-top, 24px)));
+  /* The centred box starts at the same safe top as a maximized or dragged card.
+     Auto margins centre it in the remaining workspace, leaving an 8px bottom
+     gutter. A dragged card clamps to the same safe top in JS. */
+  max-height: calc(100vh - var(--se-safe-top) - 8px);
   border-radius: 8px;
   border: 1px solid var(--sm-border);
   box-shadow: var(--sm-shadow);
@@ -98,8 +96,9 @@
 /* 自由拖放. After the user drags the card, the rectangle in settings.shell.modal.free
    is the size *and* the position: absolute placement replaces the centred default
    box above, because a centred box has no coordinates to drag from. The cap is the
-   viewport, so a rectangle remembered on a wide screen still fits a narrow one —
-   the client clamps to the same edges while the pointer is still down. */
+   workspace below DSH's upper chrome, so a rectangle remembered on a wide screen
+   still fits a narrow one — the client clamps to the same edges while the pointer
+   is still down. */
 .se-shell[data-placed="free"]{
   inset: auto;
   margin: 0;
@@ -108,7 +107,7 @@
   width: var(--se-w);
   height: var(--se-h);
   max-width: calc(100vw - 8px);
-  max-height: calc(100vh - 8px);
+  max-height: calc(100vh - var(--se-safe-top) - 8px);
 }
 /* Resize handles. A window's frame is itself the handle; a floating card has no frame
    to spare, so the handles are four strips and four corner squares laid *over* its
@@ -172,13 +171,11 @@
 .se-shell.se-dock .wbtn.close{display:none}
 
 /* 最大化. The card is 100% of the workspace below the app's chrome: it starts
-   at --dsh-frame-top-clearance, where the chrome ends, the same edge the old
-   100% preset started at, and runs flush to the right, bottom and left edges.
-   The 8px shadow gutter a dragged card keeps and the rounded corners are
-   dropped; --dsh-frame-overlay-top (clearance plus breathing room) is only the
-   fallback for a host that does not publish the clearance itself. */
+   at the shared --se-safe-top, the same edge as the centred and dragged cards,
+   and runs flush to the right, bottom and left edges. The 8px shadow gutter a
+   dragged card keeps and the rounded corners are dropped. */
 .se-shell[data-maximized="true"]{
-  inset: var(--dsh-frame-top-clearance, max(24px, var(--dsh-frame-overlay-top, 24px))) 0 0;
+  inset: var(--se-safe-top) 0 0;
   margin: 0;
   width: auto;
   height: auto;

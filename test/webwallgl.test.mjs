@@ -381,14 +381,18 @@ async function liveWallpaperFrame({ projectFile = "scene.pkg", refuseLoad = fals
   const posted = [];
   const attributes = new Map();
   const events = {};
+  const listeners = {};
+  const parent = {
+    postMessage(message, target) {
+      posted.push({ source: message.source, status: message.status, id: message.id, target });
+    },
+  };
   const window = {
     location: { origin: "http://127.0.0.1", search },
-    parent: {
-      postMessage(message, target) {
-        posted.push({ source: message.source, status: message.status, id: message.id, target });
-      },
+    parent,
+    addEventListener(type, handler) {
+      (listeners[type] = listeners[type] ?? []).push(handler);
     },
-    addEventListener() {},
     get caches() {
       throw new Error("the live frame must not read Cache Storage");
     },
@@ -422,7 +426,6 @@ async function liveWallpaperFrame({ projectFile = "scene.pkg", refuseLoad = fals
       },
     },
   };
-  const listeners = {};
   const document = {
     readyState: "complete",
     visibilityState: "visible",
@@ -454,6 +457,9 @@ async function liveWallpaperFrame({ projectFile = "scene.pkg", refuseLoad = fals
     visibility(state) {
       document.visibilityState = state;
       for (const handler of listeners.visibilitychange ?? []) handler({ type: "visibilitychange" });
+    },
+    message(data, overrides = {}) {
+      for (const handler of listeners.message ?? []) handler({ type: "message", origin: "http://127.0.0.1", source: window.parent, data, ...overrides });
     },
     pausedCalls: () => pauseCalls,
     resumedCalls: () => resumeCalls,
@@ -591,6 +597,53 @@ test("a warmed live renderer rests paused behind a hidden window and resumes the
   assert.equal(frame.resumedCalls(), 2, "a failed instance is never resumed");
   assert.equal(frame.destroyed(), 1);
   assert.deepEqual(frame.posted.map((entry) => entry.status), ["ready", "error"]);
+});
+
+test("battery commands pause and resume the same live renderer without releasing or reloading it", async () => {
+  const frame = await liveWallpaperFrame();
+  assert.equal(Buffer.from(await frame.source.scenePkg()).toString("utf8"), "first scene bytes");
+  await frame.settle();
+  const command = (status, overrides = {}) => frame.message({ source: "se-wallpaper-host", status, id: "scn-cache" }, overrides);
+  command("pause", { origin: "http://evil.example" });
+  command("pause", { source: { stranger: true } });
+  frame.message({ source: "se-wallpaper-live", status: "pause", id: "scn-cache" });
+  frame.message({ source: "se-wallpaper-host", status: "pause", id: "another-wallpaper" });
+  frame.message({ source: "se-wallpaper-host", status: "other", id: "scn-cache" });
+  assert.equal(frame.pausedCalls(), 0, "only a same-origin pause from the parent for this wallpaper counts");
+  assert.equal(frame.destroyed(), 0);
+
+  command("pause");
+  assert.equal(frame.pausedCalls(), 0, "a battery pause received while warming waits for the first frame");
+  frame.config.onReady();
+  assert.equal(frame.attributes.get("data-state"), "ready");
+  assert.equal(frame.pausedCalls(), 1, "once ready it sleeps instead of drawing on battery power");
+  assert.equal(frame.resumedCalls(), 0);
+  command("pause");
+  assert.equal(frame.pausedCalls(), 1, "a repeated pause command does not pause twice");
+
+  frame.visibility("hidden");
+  frame.visibility("visible");
+  assert.equal(frame.resumedCalls(), 0, "a visible window stays paused while battery power remains");
+  assert.equal(frame.pausedCalls(), 1);
+
+  command("resume");
+  assert.equal(frame.resumedCalls(), 1, "plugging in resumes the warmed instance");
+  command("resume");
+  assert.equal(frame.resumedCalls(), 1, "a repeated resume command does not resume twice");
+
+  frame.visibility("hidden");
+  assert.equal(frame.pausedCalls(), 2, "hiding still pauses the renderer independently");
+  command("pause");
+  frame.visibility("visible");
+  assert.equal(frame.resumedCalls(), 1, "battery pause keeps it stopped when the window becomes visible");
+  command("resume");
+  assert.equal(frame.resumedCalls(), 2);
+  assert.equal(frame.pausedCalls(), 2);
+
+  assert.equal(frame.destroyed(), 0, "battery pause never destroys the renderer");
+  assert.equal(frame.createdCalls(), 1, "no replacement renderer is created");
+  assert.equal(frame.sceneFetches().length, 1, "the scene is not reloaded");
+  assert.deepEqual(frame.posted.map((entry) => entry.status), ["ready"], "pause and resume are not renderer failures");
 });
 
 test("a failed renderer stays behind the preview and announces ready then error once, releasing its host", async () => {

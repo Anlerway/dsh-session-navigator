@@ -62,6 +62,8 @@
     "setWallpaperOnHint": "Ausgeschaltet zeigt das Fenster kein Hintergrundbild",
     "setWallpaperStartupEnhance": "Startbeschleunigung",
     "setWallpaperStartupEnhanceHint": "Beschleunigt das Laden von Hintergrundbildern: Der Renderer wird im Hintergrund vorgeladen und bleibt nach dem Schließen des Fensters geladen; dabei wird etwas Arbeitsspeicher beansprucht",
+    "setWallpaperPauseOnBattery": "Bei Akkubetrieb pausieren",
+    "setWallpaperPauseOnBatteryHint": "Stoppt bewegte Hintergrundbilder im Akkubetrieb und setzt sie beim Anschließen an das Netzteil fort",
     "setWallpaperRuntime": "WebWallGL-Laufzeitumgebung",
     "setWallpaperRuntimeHint": "Klicke auf „Herunterladen“; der Schalter für Wallpaper-Engine-Hintergrundbilder lässt sich erst einschalten, wenn die Laufzeitumgebung bereit ist",
     "setWallpaperRuntimeDownload": "Herunterladen",

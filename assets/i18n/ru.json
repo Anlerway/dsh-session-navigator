@@ -62,6 +62,8 @@
     "setWallpaperOnHint": "Если выключить, окно больше не показывает обои",
     "setWallpaperStartupEnhance": "Ускорение запуска",
     "setWallpaperStartupEnhanceHint": "Ускоряет загрузку обоев: заранее загружает рендерер в фоне и оставляет его загруженным после закрытия окна, расходуя некоторый объём оперативной памяти",
+    "setWallpaperPauseOnBattery": "Пауза при работе от батареи",
+    "setWallpaperPauseOnBatteryHint": "Останавливает анимированные обои при питании от батареи и возобновляет их после подключения к сети",
     "setWallpaperRuntime": "Среда выполнения WebWallGL",
     "setWallpaperRuntimeHint": "Нажмите «Загрузить»; переключатель обоев Wallpaper Engine можно будет включить только тогда, когда среда выполнения будет готова",
     "setWallpaperRuntimeDownload": "Загрузить",

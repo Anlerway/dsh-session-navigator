@@ -212,6 +212,22 @@ export class Node {
     if (index >= 0) this.parentNode.childNodes.splice(index, 1);
     this.parentNode = null;
   }
+  /** An iframe window that records the messages the wallpaper parent sends to it. */
+  get contentWindow() {
+    if (this._contentWindow === undefined && this.tagName === "IFRAME") {
+      const postedMessages = [];
+      this._contentWindow = {
+        postedMessages,
+        postMessage(data, target) {
+          postedMessages.push({ data, target });
+        },
+      };
+    }
+    return this._contentWindow;
+  }
+  set contentWindow(value) {
+    this._contentWindow = value;
+  }
   get children() {
     return this.childNodes.filter((node) => node instanceof Node);
   }

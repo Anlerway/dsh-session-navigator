@@ -62,6 +62,8 @@
     "setWallpaperOnHint": "オフにするとウィンドウに壁紙を表示しません",
     "setWallpaperStartupEnhance": "起動の最適化",
     "setWallpaperStartupEnhanceHint": "壁紙の読み込みを速めます。壁紙レンダラーをバックグラウンドで事前読み込みし、ウィンドウを閉じた後も読み込んだ状態を保持します。メモリをある程度消費します",
+    "setWallpaperPauseOnBattery": "バッテリー時に再生を一時停止",
+    "setWallpaperPauseOnBatteryHint": "バッテリー使用中は動く壁紙の再生を止め、電源に接続すると再開します",
     "setWallpaperRuntime": "WebWallGL ランタイム",
     "setWallpaperRuntimeHint": "「ダウンロード」をクリックしてください。ランタイムの準備ができてから、Wallpaper Engine の壁紙スイッチをオンにできます",
     "setWallpaperRuntimeDownload": "ダウンロード",

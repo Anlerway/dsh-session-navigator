@@ -62,6 +62,8 @@
     "setWallpaperOnHint": "Turned off, the window shows no wallpaper",
     "setWallpaperStartupEnhance": "Startup enhancement",
     "setWallpaperStartupEnhanceHint": "Speeds up wallpaper loading by preloading the wallpaper renderer in the background; keeps it loaded after the window closes and uses some memory",
+    "setWallpaperPauseOnBattery": "Pause on battery",
+    "setWallpaperPauseOnBatteryHint": "Stops moving wallpapers while on battery power and resumes them when plugged in",
     "setWallpaperRuntime": "WebWallGL runtime",
     "setWallpaperRuntimeHint": "Click Download; the Wallpaper Engine wallpaper switch can be turned on only once the runtime is ready",
     "setWallpaperRuntimeDownload": "Download",

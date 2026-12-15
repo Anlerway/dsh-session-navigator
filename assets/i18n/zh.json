@@ -62,6 +62,8 @@
     "setWallpaperOnHint": "关闭后窗口不再显示壁纸",
     "setWallpaperStartupEnhance": "启动增强",
     "setWallpaperStartupEnhanceHint": "加快壁纸加载速度，后台预加载壁纸渲染器，关闭窗口后保留加载，会占用一定运行内存",
+    "setWallpaperPauseOnBattery": "电池模式下暂停播放",
+    "setWallpaperPauseOnBatteryHint": "使用电池时不播放动态壁纸，接通电源后自动继续",
     "setWallpaperRuntime": "WebWallGL 运行时",
     "setWallpaperRuntimeHint": "点击「下载」，只有运行时就绪后，才可开启 Wallpaper Engine 壁纸开关",
     "setWallpaperRuntimeDownload": "下载",

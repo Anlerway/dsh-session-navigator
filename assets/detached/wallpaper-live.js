@@ -14,6 +14,7 @@
   var failed = false;
   var ready = false;
   var paused = false;
+  var batteryPaused = false;
   var announced = { ready: false, error: false };
   document.documentElement.setAttribute("data-state", "warming");
 
@@ -54,19 +55,25 @@
     paused = false;
   });
 
-  // Preserve the warmed instance but stop advancing it while the detached window is hidden.
-  function pauseWhenHidden() {
-    if (failed || paused || !instance || !ready) return;
-    try {
-      instance.pause();
-      paused = true;
-    } catch (ignored) {
-      // Pausing is only a power-saving hint.
-    }
+  // Keep the warmed instance and stop advancing it while hidden or asked to pause for battery power.
+  // Both reasons have to clear before it resumes.
+  function shouldPause() {
+    return document.visibilityState === "hidden" || batteryPaused;
   }
 
-  function resumeWhenVisible() {
-    if (failed || !paused || !instance) return;
+  function syncPlayback() {
+    if (failed || !instance || !ready) return;
+    if (shouldPause()) {
+      if (paused) return;
+      try {
+        instance.pause();
+        paused = true;
+      } catch (ignored) {
+        // Pausing is only a power-saving hint.
+      }
+      return;
+    }
+    if (!paused) return;
     paused = false;
     try {
       instance.resume();
@@ -75,9 +82,15 @@
     }
   }
 
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "hidden") pauseWhenHidden();
-    else if (document.visibilityState === "visible") resumeWhenVisible();
+  document.addEventListener("visibilitychange", syncPlayback);
+  window.addEventListener("message", function (event) {
+    if (!event || event.origin !== window.location.origin || event.source !== window.parent) return;
+    var data = event.data;
+    if (!data || data.source !== "se-wallpaper-host" || data.id !== id) return;
+    if (data.status === "pause") batteryPaused = true;
+    else if (data.status === "resume") batteryPaused = false;
+    else return;
+    syncPlayback();
   });
 
   function encodePath(value) {
@@ -102,7 +115,7 @@
   function settleReady() {
     if (failed || !ready || !instance) return;
     instance.setVolume(0);
-    if (document.visibilityState === "hidden") pauseWhenHidden();
+    syncPlayback();
   }
 
   function onReady() {

@@ -4,7 +4,7 @@
  * loopback, the same module the in-app panel runs, and the token stays in the preload. Shipped as a CommonJS main.
  */
 
-const { app, BrowserWindow, ipcMain, screen, shell, session } = require("electron");
+const { app, BrowserWindow, ipcMain, powerMonitor, screen, shell, session } = require("electron");
 const { join } = require("node:path");
 const { existsSync, readFileSync, writeFileSync, mkdirSync } = require("node:fs");
 const { createConnection } = require("node:net");
@@ -431,6 +431,7 @@ function createWindow() {
   }, 2500);
   showTimer.unref?.();
   win.webContents.on("did-finish-load", () => {
+    sendPower();
     if (phase === "starting" && win && !win.isDestroyed()) presentWindow();
   });
   win.webContents.on("did-fail-load", (_event, code, description, url) => {
@@ -477,6 +478,12 @@ function createWindow() {
     console.error(`session-navigator detached: page failed to load: ${error?.message ?? error}`);
   });
   if (phase === "warming") armWarmFallback();
+}
+
+/** Tell the wallpaper layer whether the machine is running on battery, so it can pause moving wallpapers. */
+function sendPower() {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.send("se:power", powerMonitor.isOnBatteryPower() === true);
 }
 
 /** The window's own three controls, and nothing else: the page draws the buttons (shim.js `mountCaption`) so they look
@@ -542,6 +549,8 @@ app.whenReady().then(() => {
   });
   connectControl();
   createWindow();
+  powerMonitor.on("on-battery", sendPower);
+  powerMonitor.on("on-ac", sendPower);
   if (!DISABLE_GPU) {
     // `getGPUFeatureStatus()` reports what Chromium decided, not what it was asked for; a few seconds makes the answer
     // about this machine rather than about a process that has not started.

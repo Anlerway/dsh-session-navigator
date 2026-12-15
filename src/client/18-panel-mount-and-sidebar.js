@@ -769,11 +769,12 @@
      * shadow's; a viewport of zero (unit tests, SSR) clamps nothing, the same as the floating ball. */
     function clampedFree(rect) {
       const view = viewportSize();
+      const safeTop = view.top > 0 ? view.top : 0;
       const width = Math.round(clampAxis(rect.width, freeMin.width, Math.max(freeMin.width, view.width - 8)));
-      const height = Math.round(clampAxis(rect.height, freeMin.height, Math.max(freeMin.height, view.height - 8)));
+      const height = Math.round(clampAxis(rect.height, freeMin.height, Math.max(freeMin.height, view.height - safeTop - 8)));
       return {
         left: Math.round(clampAxis(rect.left, 0, Math.max(0, view.width - width))),
-        top: Math.round(clampAxis(rect.top, 0, Math.max(0, view.height - height))),
+        top: Math.round(clampAxis(rect.top, safeTop, Math.max(safeTop, view.height - height))),
         width,
         height,
       };
@@ -784,6 +785,7 @@
      * jump under a pointer that is still travelling left. */
     function resizedFree(from, dx, dy, dir) {
       const view = viewportSize();
+      const safeTop = view.top > 0 ? view.top : 0;
       const west = dir.includes("w");
       const east = dir.includes("e");
       const north = dir.includes("n");
@@ -794,7 +796,7 @@
       let bottom = from.top + from.height;
       if (west) left = clampAxis(left + dx, 0, Math.max(0, right - freeMin.width));
       if (east) right = clampAxis(right + dx, left + freeMin.width, Math.max(left + freeMin.width, view.width - 8));
-      if (north) top = clampAxis(top + dy, 0, Math.max(0, bottom - freeMin.height));
+      if (north) top = clampAxis(top + dy, safeTop, Math.max(safeTop, bottom - freeMin.height));
       if (south) bottom = clampAxis(bottom + dy, top + freeMin.height, Math.max(top + freeMin.height, view.height - 8));
       return {
         left: Math.round(left),
@@ -832,10 +834,11 @@
           : { left: 0, top: 0, width: Math.round(rawWidth), height: Math.round(rawHeight) };
       }
       const width = Math.round(clampAxis(rawWidth, freeMin.width, Math.max(freeMin.width, view.width - 8)));
-      const height = Math.round(clampAxis(rawHeight, freeMin.height, Math.max(freeMin.height, view.height - 8)));
+      const safeTop = view.top > 0 ? view.top : 0;
+      const height = Math.round(clampAxis(rawHeight, freeMin.height, Math.max(freeMin.height, view.height - safeTop - 8)));
       return {
         left: Math.round(clampAxis(rect.left * view.width, 0, Math.max(0, view.width - width))),
-        top: Math.round(clampAxis(rect.top * view.height, 0, Math.max(0, view.height - height))),
+        top: Math.round(clampAxis(rect.top * view.height, safeTop, Math.max(safeTop, view.height - height))),
         width,
         height,
       };
@@ -933,7 +936,23 @@
 
     function viewportSize() {
       if (typeof window === "undefined") return { width: 0, height: 0 };
-      return { width: window.innerWidth || 0, height: window.innerHeight || 0 };
+      return { width: window.innerWidth || 0, height: window.innerHeight || 0, top: frameTopInset() };
+    }
+
+    /** DSH's upper chrome is a CSS length, not a number JS can read from the custom property. A zero-size probe
+     * with the same safe-top padding as the centred and maximized cards resolves it to pixels; without a layout
+     * engine (tests, SSR) the inset is zero. */
+    let topProbe = null;
+    function frameTopInset() {
+      if (typeof getComputedStyle !== "function" || typeof document === "undefined" || !document.body) return 0;
+      if (!topProbe) {
+        topProbe = document.createElement("div");
+        topProbe.setAttribute("aria-hidden", "true");
+        topProbe.style.cssText = "position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding-top:var(--dsh-frame-top-clearance, max(24px, var(--dsh-frame-overlay-top, 24px)))";
+        document.body.appendChild(topProbe);
+      }
+      const inset = Number.parseFloat(getComputedStyle(topProbe).paddingTop);
+      return Number.isFinite(inset) && inset > 0 ? inset : 0;
     }
 
     // Keep the whole ball on screen. A viewport of zero means there is no layout to clamp against

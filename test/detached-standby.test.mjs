@@ -13,6 +13,7 @@ import { runInNewContext } from "node:vm";
 
 const require = createRequire(import.meta.url);
 const source = readFileSync(new URL("../src/detached/main.cjs", import.meta.url), "utf8");
+const preloadSource = readFileSync(new URL("../src/detached/preload.cjs", import.meta.url), "utf8");
 const realSetTimeout = globalThis.setTimeout;
 const sleep = (ms) => new Promise((resolve) => realSetTimeout(resolve, ms));
 
@@ -28,15 +29,21 @@ function boot(extraEnv = {}) {
   });
   const handlers = new Map();
   const listeners = new Map();
+  const powerMonitor = Object.assign(new EventEmitter(), {
+    battery: false,
+    isOnBatteryPower() { return this.battery; },
+  });
   /** @param {string} name @param {Function} fn */
   const ipcMain = { handle: (name, fn) => handlers.set(name, fn), on: (name, fn) => listeners.set(name, fn) };
   const windows = [];
   class WebContents extends EventEmitter {
     /** @type {boolean[]} */
     throttling = [];
+    sent = [];
     /** @param {boolean} allowed */
     setBackgroundThrottling(allowed) { this.throttling.push(allowed); }
     setWindowOpenHandler() {}
+    send(channel, ...args) { this.sent.push([channel, ...args]); }
   }
   class BrowserWindow extends EventEmitter {
     /** @param {any} options */
@@ -86,6 +93,7 @@ function boot(extraEnv = {}) {
     app,
     BrowserWindow,
     ipcMain,
+    powerMonitor,
     screen: { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }] },
     shell: { openExternal() {} },
     session: { defaultSession: { webRequest: { onBeforeRequest() {} } } },
@@ -97,7 +105,7 @@ function boot(extraEnv = {}) {
   const invoke = (action) => handlers.get("se:window")({}, action);
   /** @param {any} sender */
   const warm = (sender) => listeners.get("se:warm")({ sender });
-  return { app, windows, invoke, handlers, listeners, warm };
+  return { app, windows, invoke, handlers, listeners, warm, powerMonitor };
 }
 
 /** Boot the real helper with a loopback control server, so a test can send it the Host's retain/focus messages. */
@@ -419,4 +427,51 @@ test("retain(false) leaves a visible window alone and only its next user close e
   } finally {
     await h.close();
   }
+});
+
+test("the helper reports battery power on load and whenever the machine plugs in or unplugs", async () => {
+  const { windows, powerMonitor } = boot();
+  await sleep(0);
+  const win = windows[0];
+  powerMonitor.battery = true;
+  win.webContents.emit("did-finish-load");
+  assert.deepEqual(win.webContents.sent, [["se:power", true]]);
+  powerMonitor.battery = false;
+  powerMonitor.emit("on-ac");
+  assert.deepEqual(win.webContents.sent.at(-1), ["se:power", false]);
+  powerMonitor.battery = true;
+  powerMonitor.emit("on-battery");
+  assert.deepEqual(win.webContents.sent.at(-1), ["se:power", true]);
+  assert.equal(win.webContents.sent.length, 3);
+  win.destroyed = true;
+  powerMonitor.emit("on-ac");
+  assert.equal(win.webContents.sent.length, 3, "a gone window receives nothing");
+});
+
+test("the preload caches the power state and replays it to the wallpaper listener", () => {
+  let receive;
+  const exposed = {};
+  const ipcRenderer = {
+    on(name, handler) { if (name === "se:power") receive = handler; },
+    invoke: () => Promise.resolve(),
+    send() {},
+  };
+  const contextBridge = { exposeInMainWorld(name, value) { exposed[name] = value; } };
+  runInNewContext(preloadSource, { require: (id) => (id === "electron" ? { contextBridge, ipcRenderer } : require(id)) }, { filename: "preload.cjs" });
+  assert.equal(typeof receive, "function");
+  const seen = [];
+  exposed.se.power(null);
+  exposed.se.power((value) => seen.push(value));
+  assert.deepEqual(seen, [], "nothing is reported before the helper answers");
+  receive({}, true);
+  assert.deepEqual(seen, [true]);
+  const later = [];
+  exposed.se.power((value) => later.push(value));
+  assert.deepEqual(later, [true], "a listener attached later gets the cached state at once");
+  exposed.se.power("not a function");
+  receive({}, false);
+  assert.deepEqual(seen, [true], "a replaced listener is no longer called");
+  assert.deepEqual(later, [true, false]);
+  receive({}, "yes");
+  assert.deepEqual(later, [true, false, false], "only a real boolean true counts as battery power");
 });
