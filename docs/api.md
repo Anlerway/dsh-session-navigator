@@ -68,7 +68,7 @@ bad-request`：一个写错的头不该变成"最后写入者赢"。
 | `session/not-found` / `workspace/not-found` / `trash-not-found` | 404 | 目标不存在 |
 | `session-not-found` / `workspace-not-found` / `node-not-found` / `trash-not-found` | 404 | 同上，连字符拼写；树、注解、放置这些插件自己的路由用这一套 |
 | `component-not-installed` | 404 | Electron 组件未就绪 |
-| `wallpaper-not-found` | 404 | 媒体路由被要了一张还没上传过的自定义壁纸 |
+| `wallpaper-not-found` | 404 | 媒体路由被要了一张不在本机库里的 Wallpaper Engine 壁纸，或还没上传过的自定义壁纸 |
 | `target-exists` / `session-active` / `session-corrupt` | 409 | 目标已存在 / 会话在跑 / 日志损坏 |
 | `workspace/session-active` | 409 | workspace 里还有在跑的会话 |
 | `revision-conflict` | 409 | 乐观锁失败 |
@@ -636,16 +636,50 @@ Host 自己也留一份：收到 `session-status` 时把 `rows` 连同到达时�
 
 `POST /detached/open` 在组件未 `ready` 时返回 404 `component-not-installed`。
 
-### 4.9.1 自定义壁纸
+### 4.9.1 壁纸选择与跟随本机 Wallpaper Engine
 
-独立窗口底下的那张图（见设置页「独立窗口」组）。
+独立窗口底下的画面（见设置页「独立窗口」组）有两种来源：
+
+- `mode: "engine"`（默认）：跟随本机 **Wallpaper Engine 桌面软件**的壁纸库。`engineId` 为空时跟随软件当前的桌面壁纸，设成某个 `we-…` id 时固定用那一张。
+- `mode: "custom"`：用户在设置里上传本机图片或视频，由本插件托管并提供字节。
+
+宿主直接读 Wallpaper Engine 自己的安装目录和 Steam 工坊目录，**不经过任何 DSH 壁纸插件、不调用其它插件路由，也不向正在运行的 Wallpaper Engine 进程发指令**；它只读文件，不修改软件的资料库或配置。检测方式：查注册表 `HKCU\Software\WallpaperEngine` 的 `installPath` 与 `Steam App 431960` 的卸载项定位安装根，要求里面有 `config.json` 或 `projects/`；随后读安装根所在 Steam 库的 `steamapps/workshop/content/431960`、`steamapps/libraryfolders.vdf` 里列出的其它库，以及 `projects/myprojects`、`projects/defaultprojects`。每个工程读 `project.json`，只收带可用 `preview` 图片的条目；`type` 为 `video` 且 `file` 是 mp4 / m4v / webm / mov / ogv 时，实际画面是该视频。网页与场景工程默认只显示预览图（不运行其程序，GIF 预览仍会播放）；只有用户已手动下载并校验安装 WebWallGL 运行时，且引擎壁纸总开关已启用，宿主才按需提供只读工程文件并用 WebWallGL 实时渲染；视频工程始终直接播放原视频。运行时默认不安装、不自动下载，打开设置页，只切换总开关、选择壁纸或保存任何其它设置都不会触发下载，只有显式调用 `POST /wallpaper/runtime/install` 才下载、校验并发布；`DELETE /wallpaper/runtime` 可手动卸载。整个壁纸功能沿用原仓库结构：宿主 `src/host/wallpaper-engine.js`、`src/host/webwallgl.js`，路由 `src/routes/wallpaper.js`、`src/routes/wallpaper-live.js`，独立窗口脚本与页面 `assets/detached/wallpaper.js`、`assets/detached/wallpaper-live.js`、`assets/detached/wallpaper-live.html`，样式 `assets/detached/window.css`，设置面板与词典 `src/client/19-settings-page.js`、`src/client/i18n.js`；仓库根没有单独的 `wallpaper/` 目录（数据目录里的 `wallpaper/` 只存用户上传图和可选手动安装的运行时）。`preview` / `file` 只接受工程目录里的纯文件名，带目录部分就忽略。
+
+壁纸条目用工程目录绝对路径（Windows 下先小写）的 sha256 前 16 位加 `we-` 作不透明 id。软件当前选哪张来自安装根的 `config.json`：取 `selectedwallpapers` 中显示器名按数字序排第一的那台，其 `file` 所在目录映射到库条目。库列表扫描结果缓存 5 秒、安装位置缓存 30 秒，当前选择每次都重读，所以切换后独立窗口最迟下一次轮询就能看见。运行环境不是 Windows、找不到软件或没有可展示条目时 `available` 为 `false`。
 
 | 路由 | body / query | 返回 |
 |---|---|---|
-| `GET /wallpaper` | — | `{ file: { file, name, bytes, type, modified } \| null }` |
+| `GET /wallpaper` | — | `{ file: { file, name, bytes, type, modified } \| null, mode: "engine" \| "custom", engine: 条目 \| null }` |
+| `GET /wallpaper/engine` | — | `{ available, items: [条目…], activeId }`；设置页选择栏用 |
+| `GET /wallpaper/engine/thumb` | `?id=we-…&v=…`（`v` 只是换图用的版本戳） | 预览图本身；id 不在本机库里 404 `wallpaper-not-found` |
+| `GET /wallpaper/engine/media` | 同上；`Range` 可选 | 视频工程是视频文件、其余是预览图；id 不在本机库里 404 `wallpaper-not-found` |
 | `POST /wallpaper/custom` | **原始字节**，`?name=` 原始文件名 | `{ file, settings, revision }` |
-| `GET /wallpaper/media` | `Range`（可选） | 文件本身；没有壁纸时 404 `wallpaper-not-found` |
-| `DELETE /wallpaper/custom` | — | `{ file: null, settings, revision }` |
+| `GET /wallpaper/media` | `Range`（可选） | 上传文件本身；没有可用的自定义壁纸时 404 `wallpaper-not-found` |
+| `DELETE /wallpaper/custom` | — | `{ settings, revision }` |
+| `GET /wallpaper/runtime` | — | `{ version, installed, phase: "absent" \| "downloading" \| "verifying" \| "extracting" \| "installed" \| "failed" \| "unavailable", bytes?, received?, total?, megabytes?, error? }`；只读状态，不创建目录、不下载 |
+| `POST /wallpaper/runtime/install` | — | 立即下载、校验并发布固定版本的 WebWallGL，返回同样形状的状态；已安装时不重复下载，下载中再次调用共享同一次安装 |
+| `DELETE /wallpaper/runtime` | — | 卸载固定版本的 WebWallGL 并返回 `absent` 状态；不删用户上传壁纸或其它版本，卸载中重复调用也成功；正在下载时返回 `bad-request` |
+| `GET /ui/webwallgl.js` | — | 已安装时是固定版本运行时脚本；未安装时是一段注释占位，仍是 `text/javascript`。每次都答 200，`Cache-Control: no-store`，不带 ETag 或 Last-Modified，也不做条件校验 |
+| `GET /ui/wallpaper-live.html` | — | 独立窗口动态渲染用的透明承载页，加载 `/ui/webwallgl.js` 与同目录的 `wallpaper-live.js`；不运行工程本身 |
+| `GET /ui/wallpaper-live.js` | — | 承载页的脚本：创建 WebWallGL 并预热渲染器，只在首帧 `onReady` 后告诉父页显示画布；加载失败时释放渲染器，让父页保留静态预览。独立窗口关闭待机时，文档隐藏后暂停已预热的实例，重新显示时恢复同一实例。它不下载运行时，也不持久保存工程文件。查询参数 `fps` 是这张壁纸的帧率上限：缺失、空白或非数字按 20，有限数字四舍五入后夹到 5–60，再原样传给 WebWallGL 的 `createScene`；承载页每次加载只读取一次 |
+| `GET /wallpaper/live/:id/project.json` | — | 经扫描器解析的工程文档，`type` 来自磁盘而非请求，`file` 归一成工程内相对路径；未知 id 或不可动态渲染的壁纸 404 `wallpaper-not-found` |
+| `GET /wallpaper/live/:id/*` | `Range`（可选） | 工程内单个文件（页面入口、场景着色器、贴图或 `scene.pkg`）；拒绝绝对路径、`..`、盘符与越界符号链接。带 MIME，`Accept-Ranges: bytes`，每次都答 200 或 206；`Cache-Control: no-store`，不带 ETag 或 Last-Modified，也不做 304 校验，每次读取当前文件 |
+
+库条目形状：`{ id, title, type: "video" \| "image", kind, source: "workshop" \| "local" \| "builtin", poster: "<API 前缀>/wallpaper/engine/thumb?id=…&v=<海报 mtime>", media: "<API 前缀>/wallpaper/engine/media?id=…&v=<画面 mtime>" }`。`kind` 是 `project.json` 的 `type`（缺省按 `scene`），`title` 去掉了控制字符并截到 180 字符。两个媒体路由都经 `sendMedia` 回答：`Content-Type` 取自文件扩展名、`Accept-Ranges: bytes`、`Cache-Control: no-store`，支持 `Range` 三种写法并答 206 + `Content-Range`，所以视频能播放和拖动；`GET /wallpaper/engine/thumb` 同样带这些响应头。`GET /wallpaper` 的 `engine` 仅在 `wallpaper.engineEnabled === true` 且 `mode: "engine"` 时非空：跟随模式下取 `activeId` 对应条目，固定模式下只找 `engineId`，软件正在显示别的也不会替换它。`engine` 仍带只读 `live` 地址的前提是当前条目的 `kind` 为 `web` 或 `scene`、且固定版本运行时已校验安装；`live` 指向 `<API 前缀>/ui/wallpaper-live.html?id=…&kind=…&v=<运行时版本>-<媒体版本>&fps=<帧率上限>`，其中上限取归一化后的 `wallpaper.fps`（5–60 的整数，默认 20）；它随轮询变化，设置页保存新的帧率后下一次轮询会换成带新 `fps` 的地址并重建实时帧。视频条目不提供 `live`；网页与场景在运行时缺失时也不提供，窗口自动退回静态预览。`file` 仍是自定义文件的实时状态（文件被外部删掉就是 `null`），与模式无关，但引擎模式下窗口不画它。
+
+切换「跟随 / 固定某张 / 上传自定义」都写设置文档；引擎壁纸不再有逐张的渲染开关，只有一个默认关闭的总开关 `wallpaper.engineEnabled`。它只表示用户的引擎壁纸开关偏好，与运行时是否安装相互独立：可在运行时已安装时打开或关闭；运行时缺失（未安装、下载中、校验中、解包中、失败或不可用）时开关禁用并置灰，若之前存过 `engineEnabled: true` 就仍按灰置的开启态绘制。
+
+设置面板的客户端是 `src/client/19-settings-page.js` 里的 `WallpaperGroup`，不另设 `wallpaper/client/` 目录。它打开时只读 `GET /wallpaper/runtime`，运行时行是状态文字加按钮：未安装时初始只有「下载」，用户点击才调用 `POST /wallpaper/runtime/install`；进行中轮询同一 GET 画进度条与已收字节；失败时显示原因并给出「重试」，仍然只在点击时显式 POST；安装后显示已安装并提供手动「卸载」按钮调用 DELETE。安装、重试、卸载都不改 `wallpaper` 设置，也不会自动打开总开关；打开设置页、切换总开关、选择壁纸都不触发下载。这些选项都归壁纸开关 `wallpaper.enabled` 管：它关闭时，启动增强、运行时下载/重试/卸载、刷新、引擎壁纸总开关、三根外观滑杆与帧率滑杆、自定义壁纸的上传/替换/清除全部保留已保存的值或状态文字，但按钮与输入一律禁用并置灰，只有壁纸开关本身仍可操作；窗口的 GPU 加速开关不属于壁纸设置，保持可用。
+
+总开关是设置栏头部的 `SetSwitch`，不是卡片上的开关：仅在壁纸开关打开、运行时已校验安装且壁纸库可用、当前没有保存请求时允许切换；打开或关闭提交 `wallpaper.engineEnabled`，其余偏好不变。只有 `wallpaper.enabled` 为真、`engineEnabled === true`、运行时已安装且库可用四者同时成立，才画出引擎壁纸选择栏；壁纸开关关闭时选择栏整个不挂载（跟随、卡片、分页与滚轮翻页一起关闭），总开关本身和刷新仍留在行内但置灰。总开关关闭、运行时未安装或下载中/失败/不可用、壁纸库加载中/扫描失败/为空时也都不画选择栏，已保存的 `engineId` 保留。手动安装成功只解锁总开关，不会替用户把它打开；如果它本来就关闭，装完后仍保持关闭。壁纸开关打开时，上传自定义壁纸与引擎壁纸总开关互不影响，仍可单独选择、保存和显示。
+
+选择栏调 `GET /wallpaper/engine` 画卡片：缩略图走 `poster`，当前卡片高亮按跟随时的 `activeId` 或固定时的 `engineId`；卡片只显示海报、类型胶囊和标题，没有逐张开关，也没有 `liveIds`。点击某张卡片提交 `wallpaper.mode: "engine"` 与 `wallpaper.engineId: 该条目的 id`，点「跟随本机」提交同一个 mode 和空 `engineId`，保存成功后由下一次轮询把新画面送到窗口；固定模式不会因为软件当前正在显示的壁纸不匹配就回落到跟随。选择栏按四列三行分页，每页 12 张，客户端只渲染当前页的条目；库不超过 12 张时不画翻页箭头。上下两个按钮（`aria-label` 为 `setWallpaperPrevPage` / `setWallpaperNextPage`）或鼠标滚轮在卡片区上滚动都能整页翻动，滚轮在首页向上、末页向下时不拦截，交还给设置页自身滚动。每张海报右上角的文字胶囊标注工程类型：取条目的 `kind`，`web` 显示「网页」、`video` 显示「视频」、`scene` 显示「场景」，其余未知类型不臆造标签；即使同属 `image` 媒体类型的场景与网页也能一眼区分。
+
+独立窗口的 `assets/detached/wallpaper.js` 每四秒轮询，先读设置里的 `enabled`，再看 `mode` 与主机返回的 `engine` / `file` 决定画哪一层。`mode: "custom"` 画托管的上传文件，不依赖 `engineEnabled`；`mode: "engine"` 且 `engineEnabled !== true` 时直接清空壁纸层、恢复素面，也不请求 `GET /wallpaper`。只有 `engineEnabled` 为真且仍在引擎模式时才请求并绘制 `engine` 条目；软件退出、壁纸被删或库为空时条目为空，窗口清空恢复素面。条目带 `live` 时（只有网页 / 场景且运行时已安装才有），底层保留静态预览，上面放一层全尺寸的 `iframe.se-wallpaper-live` 预热 WebWallGL，由同源的 `wallpaper-live.html` 与 `wallpaper-live.js` 运行。iframe 在预热期用 `data-state="warming"` 保持透明（仍占全尺寸并实际加载，不能隐藏渲染器），只有当前 iframe 确认同源、同壁纸 id 且来源窗口一致的 `ready` 消息才切到 `data-state="ready"` 显示画布；`load()` 返回不代表首帧已好。渲染器报告错误时父页只移除该 iframe、继续显示底下的静态预览，不在下一次轮询为同一个失败地址重建；换成另一张壁纸会以新的 iframe 和 id 正常预热，迟到或伪造的 `ready` / `error` 消息都不生效。切到另一张、关闭壁纸开关或退出引擎模式时整个图层连 iframe 一起移除并释放渲染器。条目没有 `live` 时走静态路径：视频工程由宿主提供原视频并播放，网页与场景只显示预览图；因此运行时缺失、下载中或失败时即使偏好里存着 `engineEnabled: true`，宿主也不下发 `live`，窗口退回静态预览而不会运行工程文件。
+
+用户点独立窗口的关闭按钮后，helper 只隐藏窗口并保留同一个渲染进程，不触发上面的图层移除或重新加载。窗口隐藏时恢复 Chromium 的可见性报告，预热完成的动态壁纸实例随即暂停；再次打开时恢复常规后台计时并把同一窗口带到前台，文档回到可见后恢复渲染。保留没有固定时长：它跟随默认开启的「启动增强」生效条件——存在已应用的壁纸（自定义模式的上传文件可用，或引擎模式打开了引擎壁纸且当前条目有效），并且壁纸开关、启动增强与引擎壁纸总开关（引擎模式）都允许绘制。满足条件时宿主在插件启动时调用预热，此后每次设置或壁纸变化都会重新核对；条件不再成立时，只有隐藏的后台窗口会被要求退出，用户正在看的可见窗口不会被打断，但它下次关闭时按普通退出处理。卸载插件、退出 DSH、宿主主动关闭与 Windows 会话结束同样直接退出，不进入保留。保留只存于进程内存，不把工程文件、渲染结果或窗口快照写入磁盘。
+
+WebWallGL 自己负责纹理与烘焙缓存，本插件不为原始工程另存一份。`project.json`、网页入口及资源、场景的 `scene.pkg`、松散场景的清单与贴图都由 `wallpaper-live.js` 用 `fetch(..., { cache: "no-store" })` 每次向宿主重新读取；宿主对实时工程文件与运行时脚本同样答 `Cache-Control: no-store` 且不提供验证器或 304。运行时脚本每次重新加载，以保证预热的确实是当前安装的那份。松散场景仅在同一个 `sceneDir()` 返回值的内存里复用本次已经取到的清单与贴图，供 WebWallGL 的同一次加载读取；404 不缓存，每次调用返回新对象，不跨渲染器加载保存，也不写 Cache Storage、IndexedDB 或插件数据目录，渲染器销毁后这份临时字节随之释放。本插件的启动、轮询和渲染都不读写 Cache Storage，WebWallGL 自己的烘焙缓存不受影响。
 
 上传体**不是** JSON：一个 200 MB 的视频 base64 之后是 270 MB，而 `readJsonBody` 的上限是
 8 MB。所以这条路由登记在 `src/index.js` 的 `RAW_BODY_ROUTES` 里，分发器不为它读 body，
@@ -660,32 +694,40 @@ handler 自己 `createWriteStream` 落盘。**上传没有固定上限，边界�
 目录里其它扩展名的旧文件，所以目录里永远最多一个文件。设置里只存 `wallpaper.custom`
 （文件名）与 `wallpaper.customName`（给人看的名），`normalizeSettings` 只认
 `wallpaper.<两到五位小写扩展名>` 这一种形状，路径一律丢成空串——媒体路由读哪个文件由
-设置决定，不能让手改的文档指到别处。
+设置决定，不能让手改的文档指到别处。上传成功后 `mode` 置为 `custom`，删除自定义壁纸会把
+`mode` 切回 `engine`（即恢复跟随本机软件）。
 
 媒体路由支持 `Range`（`bytes=a-b` / `a-` / `-后缀` 三种写法，206 + `Content-Range`），
 否则视频壁纸拖不动进度。全部 `no-store`：换了壁纸，窗口四秒内的下一次轮询就该看见。
 
+设置里 `enabled` 为 `false` 时独立窗口不请求壁纸、不画任何壁纸层，恢复素面。否则 `mode: "custom"` 却没有可用上传文件（从未上传、文件已被移除或由设置指向的文件已不在）时恢复素面；`mode: "engine"` 时总开关 `engineEnabled` 不是 `true`、本机没有可用引擎壁纸（软件不可用、库为空、当前/固定条目已删除）也恢复素面。注意「运行时未安装」与「总开关未启用」是两件事：前者只让网页与场景退回静态预览，后者才让引擎壁纸图层完全不画；视频工程的播放不依赖运行时。
+
 视频壁纸不直接交给合成器：`assets/detached/wallpaper.js` 把 `<video>` 放在离屏小窗里当源，
 用 `drawImage` 画到 canvas。画布位图不超过窗口显示尺寸乘设备像素比（DPR 最多算 2），
 4K 素材因此不会按 3840×2160 逐帧拷贝。有 `requestVideoFrameCallback` 时只在解码器真的出了
-新帧才重绘，否则退回 30 fps 的 rAF 预算；窗口隐藏或视频暂停时停泵，回到前台再继续。
-60/120 fps 的素材因此不会要求整窗按原帧率重绘。只有模糊度或亮度 / 对比度 / 饱和度真的离开默认值时，
+新帧才重绘，否则退回 rAF 或 `setInterval`，也按同一帧预算限制；隐藏窗口或视频暂停时停泵，回到前台再继续。
+帧预算为 `1000 / wallpaper.fps` 毫秒：设置页与持久化只存 5–60 的整数、默认 20，旧文档没有这个键或值不是有限数字时，窗口按 20 fps 绘制；自定义上传的视频与引擎模式的原生视频共用这一上限。轮询读到新的 `fps` 后，定时器回退在下一次刻度换成新周期，rVFC / rAF 在下一帧按新预算取舍，视频、canvas 与图层都不重建。默认 20 fps 下，60/120 fps 的素材不会要求整窗按原帧率重绘。没有 2D canvas 的降级路径直接播放原生 `<video>`，不经过帧泵，因此不受此上限约束。只有模糊度真的离开默认值（0）时，
 才给壁纸层加 `filter`；默认值是 `none`，因为即使 `blur(0px)` 也会让 Chromium 多开一层离屏滤镜、
 在每一帧 canvas 更新后重新栅格化。
 
-设置里的 `wallpaper` 有五项，都由窗口脚本 `assets/detached/wallpaper.js` 在每轮轮询里读：
+设置里公开的 `wallpaper` 有十一项（其中 `custom` / `customName` 由宿主维护）；窗口脚本 `assets/detached/wallpaper.js` 每轮轮询只读绘制所需的键，启动增强的预热判定由宿主负责；
+`custom` 与 `customName` 由宿主在上传 / 删除时维护，窗口只读不写：
 
 | 键 | 范围 | 含义 |
 |---|---|---|
-| `enabled` | 布尔 | 关掉就连 `/wallpaper-engine` 都不问，窗口恢复素面 |
-| `sync` | 布尔 | 关掉只留自定义那张图，不跟 wallpaper-engine 联动 |
+| `enabled` | 布尔 | 关掉后不再请求 `/wallpaper`，窗口清除壁纸层，恢复素面 |
+| `startupEnhance` | 布尔 | 「启动增强」开关，默认 `true`；连同壁纸预加载与关闭后的预热进程保留一起开关。只有存在已应用的壁纸、`enabled` 为真且本键为真时才预热或保留；关掉时不再满足条件的后台预热进程直接退出；缺失时按 `true` 读入 |
+| `engineEnabled` | 布尔 | 引擎壁纸的单一总开关，默认 `false`；开启后宿主才会在引擎模式下给出当前壁纸条目并允许网页与场景使用 `live`。只保存偏好，不安装也不下载运行时；运行时缺失时设置页把开关禁用并置灰 |
+| `mode` | `"engine"` / `"custom"` | 画本机 Wallpaper Engine 的壁纸，还是画上传的文件；默认 `engine` |
+| `engineId` | `""` 或 `we-` 加 16 位十六进制 | 引擎模式下空串是跟随软件当前壁纸，非空是固定那一张；不合形状的值归一成空串 |
 | `blur` | 0–100 | 图片模糊度：图片本身有多糊，`blur()` 半径 = 数值 × 0.4 px |
 | `frost` | 0–100 | 面板磨砂度：面板留下多少 tint，0 是透明玻璃，100 与没有壁纸时一样 |
 | `dim` | 0–100 | 壁纸暗度：压在图片上那层黑，0 不动，100 全黑 |
+| `fps` | 5–60 的整数 | 动态壁纸帧率上限，默认 20；限制 canvas 重绘的视频和 WebWallGL 实时场景，缺失或非有限数字按 20，小数四舍五入，越界夹到 5 / 60 |
 
 三个百分比各管一层，互不代偿：`blur` 只动图片，`frost` 只动面板，`dim` 只动图片上那层黑蒙版。
-默认 `blur: 0`、`frost: 60`、`dim: 10`——图片是清晰的，面板留下六成身体，再压一层淡淡的黑：
-白字在亮图上才站得住，而画面还看得见。这三个数就是三根滑杆上「回退」写回去的值。
+默认 `blur: 0`、`frost: 40`、`dim: 0`——图片清晰、不额外压暗，面板只保留四成磨砂 tint。
+这三个数就是三根外观滑杆上「回退」写回去的值；已保存的有效值原样读取。设置页还有第四根滑杆控制 `fps`，范围 5–60、步长 1、默认 20，读数带 `fps` 单位；壁纸开关关闭时它与三根外观滑杆一样连同数字框和回退键置灰，仍显示已保存的值，重新打开壁纸开关后恢复可操作。
 
 窗口脚本把 `frost` 写进 `documentElement` 的 `--se-wallpaper-alpha`，`assets/detached/window.css`
 里 `[data-material="auto"]` 的 `--panel-alpha` 读它，底栏与右侧工具簇的 tint 也按它的三分之一
@@ -850,7 +892,7 @@ profile，删一半留下的是一份谁都用不了的目录，等下一次比�
 - `trash/` 里的**净内容**。回收站是 move 不是 copy（`src/host/trash.js`），里面的目录
   曾经就是 DSH 的会话目录，删掉它们等于把这些会话永久删掉——这就是它必须被 `DELETE` 拦住的原因；
 - `quarantine/`（解析不了的文档，是用户自己的字节）与 `.tmp/`（写了一半的原子写残留）；
-- `wallpaper/`：上传的自定义壁纸，返回里的 `wallpaper` 那一项就是它 emptied 的结果。
+- `wallpaper/`：上传的壁纸，返回里的 `wallpaper` 那一项就是它 emptied 的结果。
 - `cache/content-index.v1.json`：会话内容索引的缓存（§4.14）。派生文件，删了只是下次重建一次；
   返回里的 `contentIndex` 就是它那一项，`{ removed, bytes }` 与 `documents` 同形状。
 
@@ -1004,8 +1046,8 @@ profile，删一半留下的是一份谁都用不了的目录，等下一次比�
 ## 5. 客户端怎么用
 
 `lib/client.js` 里 `storeOf(path)` / `revisionOf(path)` 负责把响应塞进订阅式 store，
-写请求默认都带 `If-Match`。例外是自定义壁纸的上传与删除（`POST` / `DELETE /wallpaper/custom`）：
-路由只 merge `wallpaper.custom` 与 `wallpaper.customName` 两个字段，不碰其它设置，
+写请求默认都带 `If-Match`。例外是壁纸的上传与删除（`POST` / `DELETE /wallpaper/custom`）：
+路由只 merge `wallpaper.custom`、`wallpaper.customName` 与 `wallpaper.mode`，不碰其它设置，
 所以两端都不发修订号，避免另一个窗口写过设置后这里拿着陈旧 revision 一直 409；
 返回里的 revision 仍会刷新本地缓存。客户端不解析 `error` 文案，只按 `code` 分支；
 `revision-conflict` 的处理是重新 `GET /bootstrap?refresh=1` 再让用户重试，

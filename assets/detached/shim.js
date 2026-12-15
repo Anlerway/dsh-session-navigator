@@ -391,11 +391,15 @@
     watch(store);
   }
 
+  /** The store whose user-dismissal hid this document; kept so reopening can bring the panel back. */
+  let closeStore = null;
+
   /** Decide what a panel close means in a window: not an overlay but the surface the user put on screen, so it only goes
    * away when the user dismisses it; every other close is a step-aside (open in DSH, a new draft) that means nothing
    * here, so it is put back — a double-clicked session opens in DSH *and* leaves the window standing. @param {any} store */
   function watch(store) {
     if (!store || typeof store.subscribe !== "function" || typeof store.getSnapshot !== "function") return;
+    closeStore = store;
     store.subscribe((reason) => {
       let open = true;
       try {
@@ -419,6 +423,22 @@
   }
 
   let closing = false;
+
+  /** The helper keeps this document alive through standby; a new showing starts a new closable visit. */
+  function reviveWindow() {
+    if (document.visibilityState === "hidden") return;
+    closing = false;
+    const store = closeStore;
+    if (!store || typeof store.getSnapshot !== "function" || typeof store.set !== "function") return;
+    try {
+      if (!store.getSnapshot()) store.set(true);
+    } catch {
+      /* a failed store restore must not leave the caption permanently deaf */
+    }
+  }
+
+  if (typeof window.addEventListener === "function") window.addEventListener("focus", reviveWindow);
+  if (typeof document.addEventListener === "function") document.addEventListener("visibilitychange", reviveWindow);
 
   /** Ask the main process to close the frame; fall back to the DOM's own close. */
   function closeWindow() {

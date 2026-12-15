@@ -179,6 +179,18 @@ html[data-theme="light"] .se-caption-close:hover {
   height: 100%;
   object-fit: cover;
 }
+/* The optional WebWallGL frame lies over the still preview and warms up invisibly. Opacity keeps it
+   full-size and rendering; display/visibility could let Chromium postpone its first frame. WebWallGL's
+   onReady switches it to ready, while a failed document is removed so the preview stays underneath. */
+#se-wallpaper iframe.se-wallpaper-live {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: transparent;
+}
+#se-wallpaper iframe.se-wallpaper-live[data-state="warming"] {
+  opacity: 0;
+}
 
 /* The video is the source the canvas copies, not something to show. It stays
    off-screen at a small nominal size: a detached element still decodes, and the
@@ -215,23 +227,22 @@ html[data-theme="light"] .se-caption-close:hover {
    the same trade the panel's "strong" preset makes over DSH's own wallpaper.
    An explicit preset is the user's call and is left alone.
 
-   模糊度 is a percentage of tint (assets/detached/wallpaper.js): 0 is clear glass
+   磨砂度 is a percentage of tint (assets/detached/wallpaper.js): 0 is clear glass
    over the picture, 100 is the panel a plain window always had. The fallback
-   covers the moment before the first poll. */
+   covers the moment before the first poll and matches the 40% fresh default. */
 html[data-se-wallpaper] .se-shell[data-material="auto"] {
-  --panel-alpha: var(--se-wallpaper-alpha, 88%);
+  --panel-alpha: var(--se-wallpaper-alpha, 40%);
 }
 
 /* The layer only reaches as far as the surfaces let it. The shell is a percentage
    of tint, but the status line and the fixed toolbar cluster paint their own tint
    on top of it at 94–96%, and two stacked near-opaque layers are 99.5% opaque:
    measured over a picture, those two bars were the only black slabs left in the
-   window. A third of the shell's tint keeps the same density against an 88% panel
-   while leaving the picture visible, and it follows the percentage down to clear
+   window. A third of the shell's tint follows the frost percentage down to clear
    glass instead of staying a slab at 0. */
 html[data-se-wallpaper] .se-shell .status,
 html[data-se-wallpaper] .se-shell .cmdfixed {
-  background: color-mix(in oklab, var(--sm-tint) calc(var(--se-wallpaper-alpha, 88%) * 34 / 100), transparent);
+  background: color-mix(in oklab, var(--sm-tint) calc(var(--se-wallpaper-alpha, 40%) * 34 / 100), transparent);
 }
 
 /* Nothing may sit *under* the panel and still be painted: with a picture behind,

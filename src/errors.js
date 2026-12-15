@@ -412,6 +412,16 @@ export const ERROR_CODES = {
     zh: "缺少独立窗口需要的文件",
     en: "A file the separate window needs is missing",
   },
+  "webwallgl-download": {
+    status: 502,
+    zh: "WebWallGL 运行时下载失败，请检查网络后重试",
+    en: "The WebWallGL runtime could not be downloaded; check the connection and try again",
+  },
+  "webwallgl-invalid": {
+    status: 502,
+    zh: "下载的 WebWallGL 运行时未通过完整性校验",
+    en: "The downloaded WebWallGL runtime failed its integrity check",
+  },
 };
 
 /** The status a code has no row for. */

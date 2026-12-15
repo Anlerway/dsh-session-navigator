@@ -159,7 +159,7 @@ export function settingsDocument(mode, component, uiLang = "auto", wallpaper = n
   return {
     settings: {
 // The detached-window wallpaper: the panel at its default density unless a case says otherwise.
-      wallpaper: wallpaper ?? { enabled: true, blur: 0, frost: 60, dim: 10, sync: true, custom: "", customName: "" },
+      wallpaper: wallpaper ?? { enabled: true, blur: 0, frost: 60, dim: 10, sync: false, custom: "", customName: "" },
       shell: {
         open: { mode },
         modal: { dim: 0, closeOnBackdrop: true, free: null },
@@ -298,6 +298,13 @@ export async function renderSettings({
   dataDirInfo = null,
 // Detached-window wallpaper: what GET /settings answers for the wallpaper group.
   wallpaper = null,
+// Wallpaper Engine library: what GET /wallpaper/engine answers, so a case can render the picker.
+  engineLibrary = null,
+// Optional WebWallGL runtime: what GET /wallpaper/runtime answers, and what a manual install answers.
+  runtime = null,
+  runtimeInstall = null,
+// The custom wallpaper GET /wallpaper reports as applied, so a case can render the Replace/Clear controls.
+  wallpaperFile = null,
 // Modals: what GET /settings answers for shell.modal (the scrim opacity lives there).
   modal = null,
 // Entry location: what GET /settings answers for shell.entry, so a case can open
@@ -324,6 +331,7 @@ export async function renderSettings({
   let dataDir = dataDirInfo;
   let currentUiLang = uiLang;
   let currentWallpaper = settingsDocument(mode, component, currentUiLang, wallpaper).settings.wallpaper;
+  let currentRuntime = runtime ?? { phase: "absent", installed: false, version: "3.2.0", bytes: 0, received: 0, total: 0, error: "" };
   let currentEntry = entry;
   let currentEntryPhysics = entryPhysics;
   let currentEntryStyle = entryStyle;
@@ -386,6 +394,32 @@ export async function renderSettings({
       const answer = () => settingsWrite(call);
       if (putDelay > 0) return new Promise((resolve) => setTimeout(() => resolve(answer()), putDelay));
       return answer();
+    }
+    if (path === "/wallpaper" && call.method === "GET") {
+      return { ok: true, result: { file: wallpaperFile } };
+    }
+    if (path === "/wallpaper/engine" && call.method === "GET") {
+      return { ok: true, result: engineLibrary ?? { available: false, items: [], activeId: "" } };
+    }
+    if (path === "/wallpaper/runtime" && call.method === "GET") {
+      return { ok: true, result: currentRuntime };
+    }
+    if (path === "/wallpaper/runtime" && call.method === "DELETE") {
+      currentRuntime = {
+        phase: "absent",
+        installed: false,
+        version: currentRuntime.version || "3.2.0",
+        bytes: 0,
+        received: 0,
+        total: 0,
+        error: "",
+      };
+      return { ok: true, result: currentRuntime };
+    }
+    if (path === "/wallpaper/runtime/install" && call.method === "POST") {
+      const answer = runtimeInstall ?? { phase: "installed", installed: true, version: "3.2.0", bytes: 1132796, received: 1132796, total: 1132796, error: "" };
+      if (answer.ok !== false) currentRuntime = answer;
+      return answer.ok === false ? answer : { ok: true, result: answer };
     }
 // AI fields. The catalogue is what the model `<select>` and the effort one are drawn from.
     if (path === "/summarize/catalog") {

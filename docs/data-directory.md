@@ -38,6 +38,9 @@ C:\Users\<user>\.dsh-session-navigator   ← 本插件的
 │   ├── index.v1.json     回收站索引
 │   └── <trashId>/        被删会话的 payload（整个会话目录）
 ├── wallpaper/            自定义壁纸（图片或视频，目录里最多一个）
+│   └── runtime/          可选、只能手动安装的 WebWallGL；默认不存在
+│       └── webwallgl/3.2.0/webwallgl.global.min.js
+│                         校验通过的固定版本运行时，卸载只删这一个版本目录
 ├── component/            可选的 Electron 运行时（见 component.md）
 │   ├── state.v1.json     生命周期记录（phase、来源、借用路径）
 │   └── runtime-<stamp>/  解压后的那份 Electron，装一次不可变

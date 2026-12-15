@@ -32,11 +32,34 @@ export const MAX_DIM = 0.8;
  */
 export const MAX_WALLPAPER_PERCENT = 100;
 
+/** The frame-rate ceiling a user can choose for moving wallpapers: whole frames per second, from 5 through 60, 20 by default. */
+export const MIN_WALLPAPER_FPS = 5;
+export const MAX_WALLPAPER_FPS = 60;
+export const DEFAULT_WALLPAPER_FPS = 20;
+
+/** Clamp a chosen frame ceiling to whole frames in 5–60; missing or non-numeric values mean the default. */
+export function normalizeWallpaperFps(value) {
+  if (!Number.isFinite(value)) return DEFAULT_WALLPAPER_FPS;
+  return Math.min(MAX_WALLPAPER_FPS, Math.max(MIN_WALLPAPER_FPS, Math.round(value)));
+}
+
 /**
  * The one shape a stored custom-wallpaper name may take: the host always writes `wallpaper.<ext>`,
  * so this is a re-read check, and anything else is dropped rather than joined onto a path.
  */
 export const CUSTOM_FILE = /^wallpaper\.[a-z0-9]{2,5}$/;
+
+/**
+ * Where the detached window takes its wallpaper from: `engine` follows the Wallpaper Engine application installed
+ * on this machine (or one of its wallpapers picked in the selection bar), `custom` uses the picture uploaded here.
+ */
+const WALLPAPER_MODES = Object.freeze(["engine", "custom"]);
+
+/**
+ * An engine wallpaper is named by the host as `we-` plus sixteen hex digits of its project path; a stored id is
+ * re-read through this rule and anything else is dropped.
+ */
+const ENGINE_WALLPAPER_ID = /^we-[0-9a-f]{16}$/;
 
 /**
  * Where the explorer opens when it is launched from DSH's sidebar: `panel` the in-page overlay, no extra
@@ -212,15 +235,27 @@ export function defaultSettings() {
     // UI language — "auto" follows DSH (see UI_LANGS).
     ui: { lang: "auto" },
     dataDir: { current: null },
-    // Detached window wallpaper — the picture under the panel in the detached window. `sync` mirrors
-    // wallpaper-engine's choice; off, only the uploaded picture is shown.
+    // Detached window wallpaper — the picture under the panel in the detached window. By default it follows the
+    // Wallpaper Engine application on this machine; `engineId` pins one of its wallpapers, `custom` is an upload.
     wallpaper: {
       enabled: true,
-      // Sharp picture, a panel that keeps two-thirds of its body, a touch of shade: the three sliders.
+      // The three sliders: the image itself is sharp, the panel leaves a little frosted glass, and nothing darkens it.
       blur: 0,
-      frost: 60,
-      dim: 10,
-      sync: true,
+      frost: 40,
+      dim: 0,
+      // Moving wallpapers (video clips and live WebWallGL scenes) share this ceiling in frames per second.
+      fps: DEFAULT_WALLPAPER_FPS,
+      // "engine" follows Wallpaper Engine; "custom" shows the uploaded file below.
+      mode: "engine",
+      // Empty follows whatever Wallpaper Engine currently uses; otherwise one of its installed wallpapers.
+      engineId: "",
+      // One opt-in for the whole Wallpaper Engine source, off by default. On, it draws the engine wallpaper in
+      // the window (and renders web/scene projects live once WebWallGL is installed); off, the list is hidden
+      // and the window stays plain unless a custom upload is chosen. It never downloads the runtime by itself.
+      engineEnabled: false,
+      // Keep the detached window's renderer preloaded (and its warmed window around after closing) only while an
+      // applied wallpaper exists. Off or without a picture, the helper starts on demand and exits on close.
+      startupEnhance: true,
       // The uploaded file's name inside `<dataDir>/wallpaper/`, and the name it was uploaded under.
       custom: "",
       customName: "",
@@ -485,15 +520,19 @@ export function normalizeSettings(raw) {
     }
   }
 
-  // Detached window wallpaper — an absent group changes nothing: the defaults mirror the wallpaper as those
-  // builds did.
+  // Detached window wallpaper — an absent group changes nothing. `engineEnabled` opts in to Wallpaper Engine;
+  // the optional live runtime is installed separately and never implied by it.
   const wallpaper = raw.wallpaper && typeof raw.wallpaper === "object" ? raw.wallpaper : {};
   if (typeof wallpaper.enabled === "boolean") out.wallpaper.enabled = wallpaper.enabled;
-  if (typeof wallpaper.sync === "boolean") out.wallpaper.sync = wallpaper.sync;
+  if (typeof wallpaper.engineEnabled === "boolean") out.wallpaper.engineEnabled = wallpaper.engineEnabled;
+  if (typeof wallpaper.startupEnhance === "boolean") out.wallpaper.startupEnhance = wallpaper.startupEnhance;
   for (const key of ["blur", "frost", "dim"]) {
     if (Number.isFinite(wallpaper[key])) {
       out.wallpaper[key] = Math.min(MAX_WALLPAPER_PERCENT, Math.max(0, Math.round(wallpaper[key])));
     }
+  }
+  if (Number.isFinite(wallpaper.fps)) {
+    out.wallpaper.fps = normalizeWallpaperFps(wallpaper.fps);
   }
   // The name is written by the host, so the pair is taken or dropped together: a name with no file
   // would point the window at a 404.
@@ -503,6 +542,15 @@ export function normalizeSettings(raw) {
       typeof wallpaper.customName === "string" && wallpaper.customName !== ""
         ? wallpaper.customName.slice(0, 120)
         : wallpaper.custom;
+  }
+  // An uploaded file with no explicit mode is a custom choice; everything else follows Wallpaper Engine.
+  if (WALLPAPER_MODES.includes(wallpaper.mode)) {
+    out.wallpaper.mode = wallpaper.mode;
+  } else if (out.wallpaper.custom !== "") {
+    out.wallpaper.mode = "custom";
+  }
+  if (typeof wallpaper.engineId === "string" && ENGINE_WALLPAPER_ID.test(wallpaper.engineId)) {
+    out.wallpaper.engineId = wallpaper.engineId;
   }
 
   // UI language — a code this build cannot draw falls back to following DSH, not to a blank window.
@@ -572,5 +620,3 @@ export function normalizeFreeRect(value) {
   if (width < MODAL_FREE_MIN.width || height < MODAL_FREE_MIN.height) return null;
   return { unit: "fixed", left: toShare(left), top: toShare(top), width: Math.round(width), height: Math.round(height) };
 }
-
-

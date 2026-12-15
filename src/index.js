@@ -20,6 +20,7 @@ import { readNotesSeen } from "./host/notes-seen.js";
 import { createPendingDrafts } from "./host/pending-drafts.js";
 import { createSessionSync } from "./host/session-sync.js";
 import { createStatusBoard } from "./host/status-board.js";
+import { createStartupEnhance } from "./host/startup-enhance.js";
 import { createStorageWatch } from "./host/storage-watch.js";
 import { createSummarizer } from "./host/summarize.js";
 import { createThemeStore } from "./host/theme.js";
@@ -47,6 +48,7 @@ import { sessionsRoutes } from "./routes/sessions.js";
 import { toolsRoutes } from "./routes/tools.js";
 import { bridgeRoutes } from "./routes/bridge.js";
 import { wallpaperRoutes } from "./routes/wallpaper.js";
+import { wallpaperLiveRoutes } from "./routes/wallpaper-live.js";
 import { detachedRoutes } from "./routes/detached.js";
 
 export const name = "dsh-session-navigator";
@@ -164,11 +166,18 @@ export function apply(ctx) {
     migration: null,
     /** Point the plugin at another directory (used by the migration). */
     reopen: (dir) => {
+      const previous = detached;
+      detached = null;
+      try {
+        previous?.stop();
+      } catch {
+        /* teardown is best effort; the new data directory still has to open */
+      }
       openAt(dir);
       // The component lives inside the data directory and a migration moves it along, so the manager is rebuilt at the
       // new root.
       component = componentFor(dir);
-      detached = null;
+      void startupEnhance.sync();
     },
     /** Electron component state machine (install / remove / status). */
     get component() {
@@ -182,6 +191,10 @@ export function apply(ctx) {
      * socket on first read, so a plain boolean (cache cleanup asking whether Chromium holds the profile) asks here. */
     get detachedOpen() {
       return detached?.running === true;
+    },
+    /** A hidden prewarm is still starting or waiting for its crash retry, so it has no live child yet. */
+    get detachedPending() {
+      return detached?.pendingWarmup === true;
     },
     /** The panel ↔ window command bus. */
     bridge,
@@ -309,6 +322,13 @@ export function apply(ctx) {
   });
   ctx.effect?.(() => () => api.pendingDrafts.dispose(), "session-navigator: pending drafts");
 
+  // Startup enhancement is a Host policy over the one detached renderer: eligible at start → warm it hidden;
+  // a successful settings/wallpaper/component write → reconcile again. The coordinator is lazy and owns no process
+  // until both the switches and an actually applied wallpaper say it should.
+  const startupEnhance = createStartupEnhance(api, { log: (level, message) => log(ctx, level, message) });
+  api.startupEnhance = startupEnhance;
+  ctx.effect?.(() => () => startupEnhance.dispose(), "session-navigator: startup enhancement");
+
   // Repair for a crash between "index written" and "payload moved": promote when it arrived, drop it when it did not.
   // Best effort, and a failure must not affect serving.
   reconcileTrash(api).catch(() => {});
@@ -343,6 +363,9 @@ export function apply(ctx) {
   if (typeof dispose === "function") {
     ctx.effect?.(() => dispose, "session-navigator: api routes");
   }
+  // Read the existing settings at plugin start instead of waiting for the first save. Errors are logged by the
+  // coordinator and never stop the API routes from serving.
+  void startupEnhance.sync();
 
   // The helper is a child process: nobody else stops it when the plugin is disabled or reloaded, and the window would outlive
   // the code that owned it.
@@ -375,6 +398,7 @@ const ROUTES = {
   ...bridgeRoutes,
   ...detachedRoutes,
   ...wallpaperRoutes,
+  ...wallpaperLiveRoutes,
 
 
   /** The theme DSH is using right now, as CSS custom properties: a `file://` window cannot read the app's stylesheets and
@@ -413,6 +437,11 @@ const ROUTES = {
   "GET /ui/shim.js": async (api, req, res) => serveAsset(res, UI_ASSETS.shim, "text/javascript; charset=utf-8"),
 
   "GET /ui/wallpaper.js": async (api, req, res) => serveAsset(res, UI_ASSETS.wallpaper, "text/javascript; charset=utf-8"),
+
+  /** The optional live frame: only a page and its script; the runtime and project files come from wallpaper-live routes. */
+  "GET /ui/wallpaper-live.html": async (api, req, res) => serveAsset(res, UI_ASSETS.wallpaperLivePage, "text/html; charset=utf-8"),
+
+  "GET /ui/wallpaper-live.js": async (api, req, res) => serveAsset(res, UI_ASSETS.wallpaperLive, "text/javascript; charset=utf-8"),
 
   "GET /ui/client.js": async (api, req, res) => serveClientModule(res),
 
@@ -469,21 +498,24 @@ const ROUTES = {
   },
 };
 
-/** Compile a route pattern into a matcher: a `:name` segment is a parameter, everything else is literal.
+/** Compile a route pattern into a matcher: a `:name` segment is a parameter, a trailing `*` is the decoded remainder
+ * joined with `/` (at least one segment), everything else is literal.
  * @param {string} pattern e.g. `PATCH /folders/:id`
  * @returns {{ method: string, segments: string[], match: (path: string) => Record<string, string> | null }} */
 function compileRoute(pattern) {
   const [method, path] = pattern.split(" ");
   const segments = path.split("/").filter(Boolean);
+  const wildcard = segments.at(-1) === "*";
+  const fixed = wildcard ? segments.length - 1 : segments.length;
   return {
     method,
     segments,
     match(candidate) {
       const parts = candidate.split("/").filter(Boolean);
-      if (parts.length !== segments.length) return null;
+      if (wildcard ? parts.length <= fixed : parts.length !== fixed) return null;
       /** @type {Record<string, string>} */
       const params = {};
-      for (let index = 0; index < segments.length; index += 1) {
+      for (let index = 0; index < fixed; index += 1) {
         const expected = segments[index];
         const actual = parts[index];
         if (expected.startsWith(":")) {
@@ -497,6 +529,13 @@ function compileRoute(pattern) {
           continue;
         }
         if (expected !== actual) return null;
+      }
+      if (wildcard) {
+        try {
+          params["*"] = parts.slice(fixed).map((part) => decodeURIComponent(part)).join("/");
+        } catch {
+          return null;
+        }
       }
       return params;
     },
@@ -551,6 +590,7 @@ async function handle(api, req, res) {
     if (res.writableEnded || res.headersSent) return;
     ok(res, result);
     announceWrite(api, route.path, method);
+    if (method !== "GET" && method !== "HEAD") api.startupEnhance?.sync?.();
     // The panel just got what it asked for, and with "build while idle" on this is the moment for an index slice; the
     // switch is checked inside the builder, so no setting is read here.
     api.indexBuilder.nudge(api);

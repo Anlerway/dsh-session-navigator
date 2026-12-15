@@ -14,6 +14,14 @@ const PORT = Number(process.env.DSH_SE_HELPER_PORT ?? 0);
 const WEB_PORT = Number(process.env.DSH_SE_WEB_PORT ?? 0);
 const DATA_DIR = process.env.DSH_SE_DATA_DIR ?? "";
 const WINDOW_FILE = DATA_DIR ? join(DATA_DIR, "detached", "window.json") : "";
+/** Startup enhancement is decided by the Host: only an enabled wallpaper with the switch on launches us hidden, and
+ * only while those conditions hold does closing keep the warmed renderer. There is no timer and no on-disk copy. */
+const startHidden = process.env.DSH_SE_PREWARM === "1";
+let keepWarm = process.env.DSH_SE_RETAIN_WARM === "1";
+/** Rest a hidden warmup after 15 seconds even if its wallpaper never reports a first frame. */
+const WARM_FALLBACK_MS = 15_000;
+/** How often a requested presentation retries until Windows actually makes the window visible. */
+const PRESENT_RETRY_MS = 50;
 
 /** The languages this plugin draws in: a copy of src/lang.js LANGS rather than an import, because this file travels
  * into the Electron runtime where that directory is not there; test/lang-chain.test.mjs keeps the copies honest. */
@@ -92,6 +100,124 @@ let gpuReport = null;
 let gpuReported = false;
 /** A GPU process torn down on quit is not a driver failure. */
 let quitting = false;
+/** Where the one window is in its presentation lifecycle. "starting" is a normal cold start that has not painted yet:
+ * it is invisible only until ready-to-show, so it must never be mistaken for a hidden warmup. "warming" was created
+ * unseen for startup enhancement, "visible" has been presented, and "standby" is a closed enhanced window kept warm. */
+let phase = startHidden ? "warming" : "starting";
+/** @type {NodeJS.Timeout | null} */
+let warmFallbackTimer = null;
+/** @type {NodeJS.Timeout | null} */
+let presentRetryTimer = null;
+
+/** Hidden by policy: safe to release when startup enhancement goes away (unlike a cold start still waiting to show). */
+function hiddenForPolicy() {
+  return phase === "warming" || phase === "standby";
+}
+
+/** Cancel the bounded warmup safety net; it is never a retention timer. */
+function clearWarmFallback() {
+  if (warmFallbackTimer !== null) {
+    clearTimeout(warmFallbackTimer);
+    warmFallbackTimer = null;
+  }
+}
+
+function clearPresentRetry() {
+  if (presentRetryTimer !== null) {
+    clearTimeout(presentRetryTimer);
+    presentRetryTimer = null;
+  }
+}
+
+/** Stop doing work while hidden: called once the warmed wallpaper reports a rendered first frame (or the fallback
+ * expires). The BrowserWindow and its Chromium cache stay alive until the Host turns enhancement off or DSH exits. */
+function restWarm() {
+  clearWarmFallback();
+  if (phase !== "warming" || !win || win.isDestroyed() || win.isVisible()) return;
+  win.webContents.setBackgroundThrottling(true);
+}
+
+function armWarmFallback() {
+  clearWarmFallback();
+  if (phase !== "warming") return;
+  warmFallbackTimer = setTimeout(() => {
+    warmFallbackTimer = null;
+    restWarm();
+  }, WARM_FALLBACK_MS);
+  warmFallbackTimer.unref?.();
+}
+
+/** A window is only presented once it is actually visible: Windows can drop a show request made while the page is
+ * still loading or a hidden warmup is resuming. Presentation retries until that check succeeds, then raises and
+ * focuses the window once. An ignored request neither consumes the starting phase nor leaves the explorer hidden or
+ * behind the window that launched it. */
+function markPresented() {
+  if (!win || win.isDestroyed() || phase !== "starting" || !win.isVisible()) return false;
+  clearPresentRetry();
+  phase = "visible";
+  send("phase", { phase });
+  raiseWindow();
+  return true;
+}
+
+/** Windows can deny activation to a helper the user did not start directly, leaving it behind DSH. A momentary
+ * topmost toggle puts it above the foreground window; clearing the flag returns it to normal stacking without hiding it. */
+function raiseWindow() {
+  win.setAlwaysOnTop(true);
+  win.moveTop?.();
+  win.focus();
+  win.setAlwaysOnTop(false);
+}
+
+function presentWindow() {
+  clearPresentRetry();
+  if (!win || win.isDestroyed() || phase !== "starting") return;
+  const attempt = () => {
+    presentRetryTimer = null;
+    if (!win || win.isDestroyed() || phase !== "starting") return;
+    win.show();
+    if (markPresented()) return;
+    // A warmed window has already consumed ready-to-show and did-finish-load while hidden; only a repeated show
+    // request can present it when the first one lands before Windows accepts the window as visible.
+    presentRetryTimer = setTimeout(attempt, PRESENT_RETRY_MS);
+    presentRetryTimer.unref?.();
+  };
+  attempt();
+}
+
+/** Bring the one window to the front, reviving it from retained standby if the user already closed it. */
+function showWindow() {
+  if (!win || win.isDestroyed()) return;
+  clearWarmFallback();
+  // Back to normal unthrottled timers before it is seen. Chromium makes the document visible again here, which
+  // resumes the warmed WebWallGL frame; the first frame was already rendered before the hidden warmup was rested.
+  win.webContents.setBackgroundThrottling(false);
+  if (win.isMinimized()) win.restore();
+  // An explicit focus may arrive while warming or before the first paint. From here the window is requested by the
+  // user, so it is no longer hidden by policy and a dropped show is retried instead of leaving it invisible.
+  if (phase === "warming") phase = "starting";
+  if (phase === "starting") {
+    presentWindow();
+    return;
+  }
+  phase = "visible";
+  send("phase", { phase });
+  win.show();
+  raiseWindow();
+}
+
+/** The close button hides the window and keeps its rendered scene warm indefinitely while the Host still allows
+ * enhancement. Chromium only reports a hidden document (and lets the page pause its WebWallGL frame) when throttling
+ * is allowed, so the standby window restores that default; showing it clears the flag again. Nothing is snapshotted. */
+function enterStandby() {
+  if (!win || win.isDestroyed() || !keepWarm) return;
+  clearPresentRetry();
+  phase = "standby";
+  send("phase", { phase });
+  clearWarmFallback();
+  win.webContents.setBackgroundThrottling(true);
+  win.hide();
+}
 
 /** Remembered geometry, clamped to a visible display. @returns {{ width: number, height: number, x?: number, y?: number }} */
 function initialBounds() {
@@ -206,15 +332,24 @@ function connectControl() {
         continue;
       }
       if (message.type === "focus" && win) {
-        if (win.isMinimized()) win.restore();
-        win.show();
-        win.focus();
+        showWindow();
       } else if (message.type === "close") {
+        quitting = true;
         app.quit();
       } else if (message.type === "lang") {
         applyLang(message.lang);
+      } else if (message.type === "retain") {
+        keepWarm = message.enabled === true;
+        // Only a hidden warmup or a retained standby is released here. A normal cold start is still `starting` until
+        // its first paint and a presented window belongs to the user: neither is closed from under them. The next
+        // user close of a visible window exits normally because the retention condition is already false.
+        if (!keepWarm && hiddenForPolicy()) {
+          quitting = true;
+          app.quit();
+        }
       } else if (message.type === "hello-ok") {
         controlReady = true;
+        send("phase", { phase });
         if (gpuReport) {
           send("gpu", gpuReport);
           gpuReport = null;
@@ -222,14 +357,20 @@ function connectControl() {
       }
     }
   });
-  socket.on("error", () => {
-    control = null;
-    controlReady = false;
-  });
-  socket.on("close", () => {
-    control = null;
-    controlReady = false;
-  });
+  const lost = () => {
+    if (control === socket) {
+      control = null;
+      controlReady = false;
+    }
+    // A visible window remains usable on its own. A hidden warmup without its Host has no one to release it and
+    // would keep the Chromium profile and runtime locked forever, so it exits.
+    if (!quitting && hiddenForPolicy()) {
+      quitting = true;
+      app.quit();
+    }
+  };
+  socket.on("error", lost);
+  socket.on("close", lost);
 
   const heartbeat = setInterval(() => send("ping", {}), 20_000);
   heartbeat.unref?.();
@@ -282,13 +423,15 @@ function createWindow() {
 
   // A window that never paints would stay invisible forever: `ready-to-show` is the normal path, and the timer is the
   // fallback for a renderer that failed to paint at all (a page syntax error, no GPU, a Host that is not answering).
-  win.once("ready-to-show", () => win?.show());
+  win.once("ready-to-show", () => {
+    presentWindow();
+  });
   const showTimer = setTimeout(() => {
-    if (win && !win.isDestroyed() && !win.isVisible()) win.show();
+    if (phase === "starting" && win && !win.isDestroyed()) presentWindow();
   }, 2500);
   showTimer.unref?.();
   win.webContents.on("did-finish-load", () => {
-    if (win && !win.isDestroyed() && !win.isVisible()) win.show();
+    if (phase === "starting" && win && !win.isDestroyed()) presentWindow();
   });
   win.webContents.on("did-fail-load", (_event, code, description, url) => {
     console.error(`session-navigator detached: page failed to load (${code} ${description}) ${url}`);
@@ -297,30 +440,30 @@ function createWindow() {
   win.webContents.on("console-message", (_event, level, message, line, source) => {
     if (level >= 2) console.error(`session-navigator detached: ${source}:${line} ${message}`);
   });
-  // The Host owns the remembered geometry but can only learn it if this process reports it: `bounds` was wired into
-  // the launcher from the start and nothing ever sent it, so every reopen landed on the fallback size.
-  const reportBounds = throttle(() => {
-    if (win && !win.isDestroyed() && !win.isMinimized() && !win.isMaximized()) {
-      send("bounds", { bounds: win.getBounds() });
-    }
-  }, 500);
-  win.on("resize", reportBounds);
-  win.on("move", reportBounds);
-  win.on("close", () => {
+  const persistBoundsLater = throttle(persistBounds, 500);
+  win.on("resize", persistBoundsLater);
+  win.on("move", persistBoundsLater);
+  win.on("close", (event) => {
     persistBounds();
-    if (win && !win.isDestroyed() && !win.isMinimized() && !win.isMaximized()) {
-      send("bounds", { bounds: win.getBounds() });
-    }
+    // A user close is a request to put the monitor away, not to throw away the renderer it already warmed. Quit paths
+    // (the Host's close command, plugin shutdown, enhancement disabled) set `quitting` first and pass straight through.
+    if (quitting || !keepWarm) return;
+    event.preventDefault();
+    enterStandby();
   });
   win.on("closed", () => {
+    clearWarmFallback();
+    clearPresentRetry();
     win = null;
     send("closed", {});
     app.quit();
   });
-  // A renderer that crashed or was reloaded leaves a window that exists but cannot hear commands; a log line is the
-  // only signal the Host ever gets.
+  // A renderer that crashed leaves a window that cannot draw or answer commands. Quit it so the Host can cold-start a
+  // healthy one on the next Open, rather than retaining an unusable window in standby.
   win.webContents.on("render-process-gone", (_event, details) => {
     console.error(`session-navigator detached: renderer gone (${details?.reason ?? "unknown"})`);
+    quitting = true;
+    app.quit();
   });
 
   // The window is the explorer, not the DSH app: it loads the Host's page, which is the plugin's module on the
@@ -333,6 +476,7 @@ function createWindow() {
   win.loadURL(url).catch((error) => {
     console.error(`session-navigator detached: page failed to load: ${error?.message ?? error}`);
   });
+  if (phase === "warming") armWarmFallback();
 }
 
 /** The window's own three controls, and nothing else: the page draws the buttons (shim.js `mountCaption`) so they look
@@ -345,12 +489,15 @@ ipcMain.handle("se:window", (_event, action) => {
     if (win.isMaximized()) win.unmaximize();
     else win.maximize();
   } else if (action === "close") win.close();
-  else if (action === "focus") {
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
-  }
+  else if (action === "focus") showWindow();
   return { maximized: win.isMaximized() };
+});
+
+/** The wallpaper layer reports its first rendered frame here. Only the loaded page may signal, and a signal arriving
+ * after the user brought the window forward (or from an old document) cannot put it back to sleep. */
+ipcMain.on("se:warm", (event) => {
+  if (!win || win.isDestroyed() || event.sender !== win.webContents) return;
+  restWarm();
 });
 
 
@@ -364,6 +511,14 @@ app.commandLine.appendSwitch("disable-renderer-backgrounding");
 // from a page problem, and the `DSH_SE_DISABLE_GPU=1` fallback is documented in docs/component.md.
 app.on("before-quit", () => {
   quitting = true;
+  clearWarmFallback();
+  clearPresentRetry();
+});
+// Windows can end the session without a menu quit; never intercept that close as standby.
+app.on("session-end", () => {
+  quitting = true;
+  clearWarmFallback();
+  clearPresentRetry();
 });
 app.on("child-process-gone", (_event, details) => {
   if (details?.type === "GPU") {

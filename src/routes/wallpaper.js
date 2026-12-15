@@ -1,14 +1,21 @@
-// routes group wallpaper (4 routes): one image or one video, laid under the panel of the detached window. The file belongs to the plugin and is not in the cache - cleaning the cache will not take it away, and changing the data directory moves it along.
+// routes group wallpaper (7 routes): the detached window's wallpaper — the active picture, the Wallpaper Engine
+// library and its files, and the uploaded picture with its bytes and removal.
 // Uploads use the raw body instead of JSON: a 4K image or a ten-second video is 1.34 times bigger in base64 and does not fit the 8 MB JSON limit (see the RAW_BODY_ROUTES exception in the dispatch of src/index.js).
 import { createReadStream } from "node:fs";
 import { mkdir, open, rename, rm, stat, statfs } from "node:fs/promises";
 import { extname, join } from "node:path";
 
-import { CUSTOM_FILE, normalizeSettings } from "../domain/settings.js";
-import { expectedRevision } from "../routes/shared.js";
+import { API_PREFIX } from "../constants.js";
+import { CUSTOM_FILE, normalizeSettings, normalizeWallpaperFps } from "../domain/settings.js";
+import { createWallpaperEngine } from "../host/wallpaper-engine.js";
+import { WEBWALLGL_VERSION, defaultWebwallglRuntime } from "../host/webwallgl.js";
+import { expectedRevision } from "./shared.js";
 import { codedError } from "../store/sidecar.js";
 
 export const RESERVE_BYTES = 256 * 1024 * 1024;
+
+/** The machine-wide reader used when an api supplies no `wallpaperEngine` of its own. */
+export const defaultWallpaperEngine = createWallpaperEngine();
 
 /** There is no fixed upload limit, the disk itself is the boundary: at least this much has to remain after the write, otherwise 507 disk-full. */
 const CHECK_EVERY_BYTES = 32 * 1024 * 1024;
@@ -144,9 +151,10 @@ async function receive(req, path, dir) {
 
 /** The actual state of the current wallpaper, or null: trust the setting but stat once more, because a deleted file has to show up as no wallpaper.
  * @param {any} api
+ * @param {any} [settings] already-normalized settings when the caller has read them
  * @returns {Promise<{ file: string, name: string, bytes: number, type: string, modified: number, path: string } | null>} */
-async function currentFile(api) {
-  const settings = normalizeSettings(await api.documents.settings.read());
+export async function currentFile(api, settings) {
+  settings ??= normalizeSettings(await api.documents.settings.read());
   const file = settings.wallpaper.custom;
   if (!file || !CUSTOM_FILE.test(file)) return null;
   const dir = wallpaperDir(api);
@@ -214,11 +222,106 @@ function streamFile(path, res, range) {
   });
 }
 
+/**
+ * Stream one media file with Range support, without browser caching.
+ * @param {any} req
+ * @param {any} res
+ * @param {{ path: string, bytes: number, type: string }} info
+ */
+export async function sendMedia(req, res, info) {
+  const range = parseRange(req.headers?.range, info.bytes);
+  res.setHeader("Content-Type", info.type);
+  res.setHeader("Accept-Ranges", "bytes");
+  res.setHeader("Cache-Control", "no-store");
+  if (!range) {
+    res.statusCode = 200;
+    res.setHeader("Content-Length", String(info.bytes));
+    await streamFile(info.path, res);
+    return;
+  }
+  res.statusCode = 206;
+  res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${info.bytes}`);
+  res.setHeader("Content-Length", String(range.end - range.start + 1));
+  await streamFile(info.path, res, range);
+}
+
+/** The browser-facing view of one engine wallpaper: poster for the choice cards, media for the window. */
+function engineView(item) {
+  const base = API_PREFIX + "/wallpaper/engine";
+  const id = encodeURIComponent(item.id);
+  return {
+    id: item.id,
+    title: item.title,
+    type: item.type,
+    kind: item.kind,
+    source: item.source,
+    poster: `${base}/thumb?id=${id}&v=${item.posterModified}`,
+    media: `${base}/media?id=${id}&v=${item.modified}`,
+  };
+}
+
+/** Read the library and resolve the active engine wallpaper when both the master switch and engine mode are on. */
+export async function engineState(api, wallpaper) {
+  const snapshot = await (api.wallpaperEngine ?? defaultWallpaperEngine).snapshot();
+  if (!snapshot.available) return { available: false, items: [], activeId: "", current: null };
+  const items = snapshot.items.map(engineView);
+  let current = null;
+  // One master switch for the whole Wallpaper Engine source. Off, the host resolves no engine wallpaper for
+  // the window even if a stored `engineId` remains; custom uploads are a separate mode and keep working.
+  if (wallpaper.engineEnabled === true && wallpaper.mode === "engine") {
+    const wanted = wallpaper.engineId || snapshot.activeId;
+    current = items.find((item) => item.id === wanted) ?? null;
+  }
+  // With the master switch on, every web or scene wallpaper renders live once the verified runtime is on disk;
+  // video projects keep their native video path. Reading state never starts a download.
+  if (current && (current.kind === "web" || current.kind === "scene")) {
+    const runtime = await (api.wallpaperRuntime ?? defaultWebwallglRuntime).status(api.dataDir);
+    if (runtime.installed) {
+      const kind = current.kind === "web" ? "web" : "scene";
+      const fps = normalizeWallpaperFps(wallpaper.fps);
+      current = {
+        ...current,
+        live: `${API_PREFIX}/ui/wallpaper-live.html?id=${encodeURIComponent(current.id)}&kind=${kind}&v=${WEBWALLGL_VERSION}-${encodeURIComponent(current.media)}&fps=${fps}`,
+      };
+    }
+  }
+  return { available: true, items, activeId: snapshot.activeId, current };
+}
+
 export const wallpaperRoutes = {
-  /** What the wallpaper looks like now; the window asks every four seconds, which is more direct than the version number of `/settings`. */
+  /** What the window should draw now; the window asks every four seconds, which is more direct than the version number of `/settings`. */
   "GET /wallpaper": async (api) => {
-    const file = await currentFile(api);
-    return { file: file ? { file: file.file, name: file.name, bytes: file.bytes, type: file.type, modified: file.modified } : null };
+    const settings = normalizeSettings(await api.documents.settings.read());
+    const file = await currentFile(api, settings);
+    // The window polls this route: only resolve the library when an engine wallpaper is actually active.
+    const wallpaper = settings.wallpaper;
+    const engine = wallpaper.engineEnabled === true && wallpaper.mode === "engine" ? (await engineState(api, wallpaper)).current : null;
+    return {
+      file: file ? { file: file.file, name: file.name, bytes: file.bytes, type: file.type, modified: file.modified } : null,
+      mode: wallpaper.mode,
+      engine,
+    };
+  },
+
+  /** The installed Wallpaper Engine library for the settings page's choice bar; `activeId` is what the application is showing. */
+  "GET /wallpaper/engine": async (api) => {
+    const settings = normalizeSettings(await api.documents.settings.read());
+    const state = await engineState(api, settings.wallpaper);
+    return { available: state.available, items: state.items, activeId: state.activeId };
+  },
+
+  /** The preview picture of one engine wallpaper. */
+  "GET /wallpaper/engine/thumb": async (api, req, res, query) => {
+    const resolved = await (api.wallpaperEngine ?? defaultWallpaperEngine).resolve(query?.get?.("id"));
+    if (!resolved) throw codedError("wallpaper-not-found", "这个 Wallpaper Engine 壁纸已不在本机");
+    await sendMedia(req, res, resolved.poster);
+  },
+
+  /** The picture itself: the clip for a video project, the preview otherwise. Range supported so a clip can play and seek. */
+  "GET /wallpaper/engine/media": async (api, req, res, query) => {
+    const resolved = await (api.wallpaperEngine ?? defaultWallpaperEngine).resolve(query?.get?.("id"));
+    if (!resolved) throw codedError("wallpaper-not-found", "这个 Wallpaper Engine 壁纸已不在本机");
+    await sendMedia(req, res, resolved.media);
   },
 
   /** Upload one image or one video (raw bytes as the body). The query string `name` is the file name the user sees, and the extension comes from it or from the Content-Type; failure codes bad-request, disk-full (507). */
@@ -238,7 +341,7 @@ export const wallpaperRoutes = {
     await rename(temp, join(dir, file));
     const document = await api.documents.settings.mutate(
       (draft) => {
-        draft.wallpaper = { ...(draft.wallpaper && typeof draft.wallpaper === "object" ? draft.wallpaper : {}), custom: file, customName: name || file };
+        draft.wallpaper = { ...(draft.wallpaper && typeof draft.wallpaper === "object" ? draft.wallpaper : {}), custom: file, customName: name || file, mode: "custom" };
       },
       expectedRevision(req, api),
     );
@@ -253,28 +356,15 @@ export const wallpaperRoutes = {
   "GET /wallpaper/media": async (api, req, res) => {
     const info = await currentFile(api);
     if (!info) throw codedError("wallpaper-not-found", "还没有设置自定义壁纸");
-    const range = parseRange(req.headers?.range, info.bytes);
-    res.setHeader("Content-Type", info.type);
-    res.setHeader("Accept-Ranges", "bytes");
-    res.setHeader("Cache-Control", "no-store");
-    if (!range) {
-      res.statusCode = 200;
-      res.setHeader("Content-Length", String(info.bytes));
-      await streamFile(info.path, res);
-      return;
-    }
-    res.statusCode = 206;
-    res.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${info.bytes}`);
-    res.setHeader("Content-Length", String(range.end - range.start + 1));
-    await streamFile(info.path, res, range);
+    await sendMedia(req, res, info);
   },
 
-  /** Delete the custom wallpaper and let the window follow the wallpaper plugin again. */
+  /** Delete the custom wallpaper; the window returns to following Wallpaper Engine. */
   "DELETE /wallpaper/custom": async (api, req) => {
     await clearDir(wallpaperDir(api));
     const document = await api.documents.settings.mutate(
       (draft) => {
-        draft.wallpaper = { ...(draft.wallpaper && typeof draft.wallpaper === "object" ? draft.wallpaper : {}), custom: "", customName: "" };
+        draft.wallpaper = { ...(draft.wallpaper && typeof draft.wallpaper === "object" ? draft.wallpaper : {}), custom: "", customName: "", mode: "engine" };
       },
       expectedRevision(req, api),
     );

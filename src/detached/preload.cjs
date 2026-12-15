@@ -6,5 +6,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("se", {
   window: (action) => ipcRenderer.invoke("se:window", action),
+  // One-way hint from the wallpaper layer: its first frame is rendered, so a hidden startup warmup may rest.
+  warm: () => ipcRenderer.send("se:warm"),
   detached: true,
 });

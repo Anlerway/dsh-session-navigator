@@ -1,0 +1,37 @@
+<!doctype html>
+<html data-state="warming">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wallpaper live</title>
+    <style>
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: transparent;
+      }
+      #host {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #host canvas {
+        display: block;
+        width: 100% !important;
+        height: 100% !important;
+      }
+      html[data-state="error"] #host {
+        display: none;
+      }
+    </style>
+    <script src="/session-navigator/api/ui/webwallgl.js"></script>
+  </head>
+  <body>
+    <div id="host"></div>
+    <script src="./wallpaper-live.js"></script>
+  </body>
+</html>

@@ -201,7 +201,7 @@ Electron 的第一个参数是目录时按应用加载，所以借来的树一�
 （父进程已有的同名变量仍然优先，作为手动逃生口）。helper 开着时显式打开
 `enable-gpu-rasterization` 与 `ignore-gpu-blocklist`（虚拟机、远程桌面的虚拟 GPU 常被
 Chromium 黑名单按回软件渲染）。视频壁纸仍是 canvas 逐帧拷贝，GPU 合成并不等于视频硬解，
-但窗口的列表、阴影和壁纸层不再由软件光栅化。
+但窗口的列表、阴影和壁纸层不再由软件光栅化。GPU 合成提速的是绘制，不改变帧率上限：视频重绘和 WebWallGL 实时场景都受 `wallpaper.fps`（5–60，默认 20）约束，详见 `docs/api.md` 的壁纸章节。
 
 **不支持时自动关，并把结论记下来。** helper 启动 3 秒后读一次 `getGPUFeatureStatus()`；
 `gpu_compositing` 不以 `enabled` 开头，或 GPU 进程在退出前异常消失，就通过控制通道发一条
@@ -209,6 +209,12 @@ Chromium 黑名单按回软件渲染）。视频壁纸仍是 canvas 逐帧拷贝
 `shell.window.gpu` 写成 `false`，下次启动直接走软件渲染，不再每次重试；设置页仍可手动打开。
 GPU 进程异常退出会在 Host 日志留一行 `gpu process gone`；`DSH_SE_GPU_LOG=1` 另打一条
 `getGPUFeatureStatus()`，用于确认这台机器的驱动究竟给了什么。
+
+**启动增强：后台预热与关闭后保留。** Host 的 `src/host/startup-enhance.js` 在插件启动时和每次设置、壁纸成功写入后核对条件：有已应用的壁纸（自定义文件存在，或引擎模式下引擎总开关打开且当前条目有效），且壁纸开关与默认开启的 `wallpaper.startupEnhance` 都打开，组件又已就绪时，调用 `detached.prewarm()`。helper 以隐藏方式创建同一个 Electron 窗口并加载页面，让独立窗口的样式、脚本和动态壁纸预加载先跑起来；已预热的 WebWallGL 实例在首帧报告后由宿主记录。隐藏预热若 15 秒内没有首帧，helper 把渲染限制回后台档位，不退出进程。用户在预热期间点打开，会把这份窗口直接显示到前台，不再创建第二份。
+
+用户点关闭按钮后，`src/detached/main.cjs` 阻止这一次 close，把同一个窗口和已预热的渲染进程留在内存，不设保留期限。只要启动增强仍生效，下次打开直接复用；页面的壁纸涂层与动态实例不移除、不重载。条件变成不满足时，Host 调用 `detached.retain(false)`：只有当前隐藏的预热 / 待机窗口会被要求 `app.quit()`，走原有的 `closed` 通知让 Host 回收状态；此时若窗口尚可见就不打断用户，等其下次关闭时按普通退出。重新满足条件时 `prewarm()` 再次隐藏预热；宿主主动 `close`、`before-quit`、Windows `session-end` 与卸载都不会被拦成保留。
+
+普通后台监控需要不节流的刷新计时器，所以创建窗口时 `backgroundThrottling` 仍为 `false`；但 Chromium 在这种情况下连隐藏页面也报 `visible`，动态壁纸的渲染循环会继续跑。隐藏预热超过回退时限，或窗口关闭进入保留时，helper 临时把 `webContents` 的 `backgroundThrottling` 设回 `true` 并恢复可见性报告，让文档真正报 `hidden`，由 `assets/detached/wallpaper-live.js` 暂停已预热的 WebWallGL 实例；重新显示前恢复为 `false`，同一实例随文档可见而继续。启动增强仅保存内存里的预热状态，不保存窗口快照、工程文件或渲染结果，也不改 WebWallGL 自己的缓存规则。
 
 ## 7. 相关文件
 
@@ -223,6 +229,8 @@ GPU 进程异常退出会在 Host 日志留一行 `gpu process gone`；`DSH_SE_G
 | `src/detached/launcher.js` | spawn / 聚焦 / 关闭；spawn 前刷 `resources/app`（借来的刷 `helper-app`） |
 | `src/detached/main.cjs` | Electron 窗口 |
 | `src/detached/preload.cjs` | 预加载注入 |
+| `src/host/startup-enhance.js` | 按已应用的壁纸与开关决定是否预热、保留或释放后台独立窗口，并串行跟随设置变化 |
+| `src/routes/wallpaper.js`、`src/domain/settings.js` | `wallpaper.startupEnhance` 的默认值、归一化、当前壁纸可用性判定；新默认 `frost: 40`、`dim: 0` |
 ## 8. 借来的运行时
 
 机器上常常已经有 Electron 了：dsh-orb 之类的插件自己就装了一份。为同一个窗口再下 150 MB 说不过去，
@@ -258,4 +266,3 @@ GPU 进程异常退出会在 Host 日志留一行 `gpu process gone`；`DSH_SE_G
 **卸载 = 断开借用。** `remove()` 遇到 `state.borrowed` 只删自己的 `helper-app` 和那条记录，一个
 `rm` 都不会落到被借的树上；按钮文案也换成了"断开借用"。这也是借用与 `reuse` 的分界：`reuse` 复用的是
 **我们自己的**残留，可以删；借来的永远是别人的。
-

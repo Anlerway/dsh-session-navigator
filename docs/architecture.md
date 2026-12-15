@@ -148,6 +148,7 @@ src/
 │  ├─ datadir.js      367  数据目录检查与七步迁移
 │  ├─ bridge.js       170  命令环形缓冲 + 游标
 │  ├─ session-sync.js 256  跟 DSH 保持同步：订阅 session/* 与 agent/* 事件，合并成一次刷新；发的是三档代价（structural / content / cosmetic），只有 structural 才值得重扫文件系统
+│  ├─ startup-enhance.js 76  启动增强：有真实已应用的壁纸且相关开关打开时后台预热独立窗口，条件失效时释放隐藏预热；不做磁盘持久化
 │  ├─ storage-watch.js 224  盯两个签名：`storages/workspace.json` 的改动与 `sessions/` 下各会话目录的 mtime——DSH 侧栏删掉一条没在跑的会话时不会发 `session/disposed`，只能靠目录消失被看见
 │  ├─ status-board.js  70  会话状态的最后一格缓存：窗口每秒经 `GET /bridge/status` 读它，挂载与回到前台时用 `status-request` 问同一份（推送在后台文档里会被节流，只靠推会一直停在旧状态）
 │  ├─ pending-drafts.js 271 文件夹里新建会话的意图：DSH 的 `startSession` 只认工作区、会话 id 也由它给，所以草稿出现后由 host 补一条 placement（基线 + 3 秒容差，120 秒作废）

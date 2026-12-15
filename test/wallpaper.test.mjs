@@ -21,7 +21,13 @@ async function host() {
   const dir = await mkdtemp(join(tmpdir(), "se-wallpaper-"));
   ensureDataDir(dir);
   const paths = dataPaths(dir);
-  const api = { dataDir: dir, paths, documents: openDocuments(paths) };
+  // Wallpaper Engine is not part of these upload/serve tests, and the real one would make them
+  // depend on what is installed on the machine running them: an empty library keeps them hermetic.
+  const wallpaperEngine = {
+    snapshot: async () => ({ available: false, items: [], activeId: "" }),
+    resolve: async () => null,
+  };
+  const api = { dataDir: dir, paths, documents: openDocuments(paths), wallpaperEngine };
   return { api, dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }
 
@@ -72,7 +78,7 @@ test("nothing uploaded yet is an empty answer, not an error", async () => {
   const box = await host();
   try {
     const answer = await get(box.api, "GET /wallpaper");
-    assert.deepEqual(answer, { file: null }, "the window draws no layer for a null file");
+    assert.deepEqual(answer, { file: null, mode: "engine", engine: null }, "the window draws no layer for a null file");
     await assert.rejects(() => get(box.api, "GET /wallpaper/media"), (failure) => {
       assert.equal(failure.code, "wallpaper-not-found");
       return true;
@@ -186,7 +192,7 @@ test("removing the wallpaper empties the directory and clears the name", async (
     assert.equal(answer.settings.wallpaper.custom, "");
     assert.equal(answer.settings.wallpaper.customName, "");
     await assert.rejects(() => stat(join(box.dir, "wallpaper")), "the directory goes with it");
-    assert.deepEqual(await get(box.api, "GET /wallpaper"), { file: null });
+    assert.deepEqual(await get(box.api, "GET /wallpaper"), { file: null, mode: "engine", engine: null });
   } finally {
     await box.cleanup();
   }
@@ -198,7 +204,7 @@ test("a deleted file is reported as no wallpaper, not as a broken one", async ()
     const { req, query } = uploadRequest(PNG, { name: "a.png" });
     await wallpaperRoutes["POST /wallpaper/custom"](box.api, req, sink(), query);
     await rm(join(box.dir, "wallpaper", "wallpaper.png"), { force: true });
-    assert.deepEqual(await get(box.api, "GET /wallpaper"), { file: null }, "settings still name a file nobody has");
+    assert.deepEqual(await get(box.api, "GET /wallpaper"), { file: null, mode: "custom", engine: null }, "settings still name a file nobody has");
   } finally {
     await box.cleanup();
   }
@@ -226,6 +232,161 @@ test("the only ceiling is the disk, and it is checked before the first byte", as
       },
     );
     assert.deepEqual(readdirSync(join(box.dir, "wallpaper")), [], "no half file left behind");
+  } finally {
+    await box.cleanup();
+  }
+});
+
+/** A fake local library and a fake runtime status counter; nothing here touches the machine's own Wallpaper Engine. */
+function withEngine(api, { items, activeId = "", installed = false }) {
+  const calls = { snapshots: 0, status: 0 };
+  api.wallpaperEngine = {
+    snapshot: async () => {
+      calls.snapshots += 1;
+      return { available: true, items, activeId };
+    },
+    resolve: async (id) => items.find((item) => item.id === id) ?? null,
+  };
+  api.wallpaperRuntime = {
+    status: async () => {
+      calls.status += 1;
+      return { phase: installed ? "installed" : "absent", installed };
+    },
+  };
+  return calls;
+}
+
+const WEB = { id: "we-0123456789abcdef", title: "Web", type: "image", kind: "web", source: "workshop", posterModified: 11, modified: 22 };
+const SCENE = { id: "we-fedcba9876543210", title: "Scene", type: "image", kind: "scene", source: "workshop", posterModified: 33, modified: 44 };
+const VIDEO = { id: "we-aaaaaaaaaaaaaaaa", title: "Video", type: "video", kind: "video", source: "workshop", posterModified: 55, modified: 66 };
+const ENGINE_ITEMS = [WEB, SCENE, VIDEO];
+
+async function setWallpaper(box, patch) {
+  await box.api.documents.settings.mutate((draft) => {
+    draft.wallpaper = { ...(draft.wallpaper && typeof draft.wallpaper === "object" ? draft.wallpaper : {}), ...patch };
+  });
+}
+
+test("the master switch defaults off: the host resolves no engine wallpaper and never probes the runtime, but still lists the library", async () => {
+  const box = await host();
+  try {
+    const calls = withEngine(box.api, { items: ENGINE_ITEMS, activeId: WEB.id, installed: true });
+    let answer = await get(box.api, "GET /wallpaper");
+    assert.deepEqual(answer, { file: null, mode: "engine", engine: null }, "a fresh profile draws nothing from Wallpaper Engine");
+    await setWallpaper(box, { mode: "engine", engineId: SCENE.id });
+    answer = await get(box.api, "GET /wallpaper");
+    assert.equal(answer.engine, null, "even a pinned id is not drawn while the master switch is off");
+    assert.equal(calls.status, 0, "no runtime status is read for an off source");
+    const library = await get(box.api, "GET /wallpaper/engine");
+    assert.equal(library.available, true, "the settings page can still see the library and offer the master switch");
+    assert.equal(library.items.length, 3);
+    assert.equal(library.activeId, WEB.id);
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("with the master switch on but WebWallGL absent, every kind keeps its still or native media and video never probes the runtime", async () => {
+  const box = await host();
+  try {
+    const calls = withEngine(box.api, { items: ENGINE_ITEMS, installed: false });
+    await setWallpaper(box, { mode: "engine", engineEnabled: true, engineId: WEB.id });
+    let answer = await get(box.api, "GET /wallpaper");
+    assert.equal(answer.engine.id, WEB.id);
+    assert.equal(answer.engine.live, undefined, "a web wallpaper without the runtime is a still");
+    assert.match(answer.engine.media, /\/wallpaper\/engine\/media\?id=we-0123456789abcdef/, "the host-resolved still media is offered");
+    assert.equal(calls.status, 1);
+    await setWallpaper(box, { engineId: SCENE.id });
+    answer = await get(box.api, "GET /wallpaper");
+    assert.equal(answer.engine.kind, "scene");
+    assert.equal(answer.engine.live, undefined, "a scene without the runtime is a still");
+    assert.equal(calls.status, 2);
+    await setWallpaper(box, { engineId: VIDEO.id });
+    answer = await get(box.api, "GET /wallpaper");
+    assert.equal(answer.engine.kind, "video");
+    assert.equal(answer.engine.live, undefined);
+    assert.equal(calls.status, 2, "video plays natively and has no reason to read the WebWallGL runtime");
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("with the master switch on and the runtime installed, every web and scene wallpaper renders live with no per-wallpaper list", async () => {
+  const box = await host();
+  try {
+    const calls = withEngine(box.api, { items: ENGINE_ITEMS, installed: true });
+    await setWallpaper(box, { mode: "engine", engineEnabled: true, engineId: WEB.id, liveIds: [VIDEO.id] });
+    let answer = await get(box.api, "GET /wallpaper");
+    assert.equal(answer.engine.id, WEB.id);
+    assert.equal(
+      answer.engine.live,
+      `/session-navigator/api/ui/wallpaper-live.html?id=${WEB.id}&kind=web&v=3.2.0-${encodeURIComponent(answer.engine.media)}&fps=20`,
+      "a web wallpaper is live without being named in any per-item list",
+    );
+    await setWallpaper(box, { engineId: SCENE.id });
+    answer = await get(box.api, "GET /wallpaper");
+    assert.equal(answer.engine.id, SCENE.id);
+    assert.match(answer.engine.live, new RegExp(`id=${SCENE.id}&kind=scene&v=3\\.2\\.0-`), "a scene wallpaper is live too");
+    assert.match(answer.engine.live, /&fps=20$/, "both live kinds start at the default 20 fps ceiling");
+    await setWallpaper(box, { engineId: VIDEO.id });
+    answer = await get(box.api, "GET /wallpaper");
+    assert.equal(answer.engine.id, VIDEO.id);
+    assert.equal(answer.engine.live, undefined, "video is still played by the window itself, never through WebWallGL");
+    assert.equal(calls.status, 2, "only web and scene ask about the runtime");
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("the live page URL carries the stored frame ceiling, bounded to whole 5–60 fps values", async () => {
+  const box = await host();
+  try {
+    withEngine(box.api, { items: ENGINE_ITEMS, installed: true });
+    await setWallpaper(box, { mode: "engine", engineEnabled: true, engineId: WEB.id });
+    const liveUrl = async () => {
+      const answer = await get(box.api, "GET /wallpaper");
+      return answer.engine?.live ? new URL(answer.engine.live, "http://127.0.0.1") : null;
+    };
+    for (const [stored, expected] of [[30, "30"], [5, "5"], [60, "60"], [45, "45"], [31.6, "32"]]) {
+      await setWallpaper(box, { fps: stored });
+      const url = await liveUrl();
+      assert.equal(url.searchParams.get("fps"), expected, `a stored ceiling of ${stored} is sent as ${expected} fps`);
+      assert.equal(url.searchParams.get("id"), WEB.id, "changing fps does not lose the chosen wallpaper");
+      assert.equal(url.searchParams.get("kind"), "web");
+    }
+    await setWallpaper(box, { engineId: SCENE.id, fps: 27 });
+    let url = await liveUrl();
+    assert.equal(url.searchParams.get("kind"), "scene");
+    assert.equal(url.searchParams.get("fps"), "27", "live scenes use the same option");
+    for (const [stored, expected] of [[0, "5"], [-10, "5"], [4.9, "5"], [61, "60"], [999, "60"]]) {
+      await setWallpaper(box, { fps: stored });
+      url = await liveUrl();
+      assert.equal(url.searchParams.get("fps"), expected, `stored ${stored} is clamped to ${expected}`);
+    }
+    for (const stored of [undefined, null, "30", true, {}, NaN, Infinity]) {
+      await setWallpaper(box, { fps: stored });
+      url = await liveUrl();
+      assert.equal(url.searchParams.get("fps"), "20", `an unusable stored value (${String(stored)}) falls back to 20`);
+    }
+    await setWallpaper(box, { engineId: VIDEO.id, fps: 30 });
+    assert.equal(await liveUrl(), null, "native video has no live-page URL; the window applies the ceiling to its own frames");
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("a custom upload stays selectable and is drawn by itself even when the Wallpaper Engine master switch is on", async () => {
+  const box = await host();
+  try {
+    const calls = withEngine(box.api, { items: ENGINE_ITEMS, activeId: WEB.id, installed: true });
+    const { req, query } = uploadRequest(PNG, { name: "mine.png" });
+    await wallpaperRoutes["POST /wallpaper/custom"](box.api, req, sink(), query);
+    await setWallpaper(box, { engineEnabled: true });
+    const answer = await get(box.api, "GET /wallpaper");
+    assert.equal(answer.mode, "custom", "uploading selects the custom source");
+    assert.equal(answer.file.name, "mine.png");
+    assert.equal(answer.engine, null, "the engine gallery and custom upload never draw at the same time");
+    assert.equal(calls.status, 0, "no live engine media is resolved for a custom wallpaper");
   } finally {
     await box.cleanup();
   }

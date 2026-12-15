@@ -1658,3 +1658,40 @@ header:has(.se-recent-strip):has([class*="titleRow" i] nav) :is([class*="headerL
   border:0;background:transparent;border-radius:6px;font-size:14px;cursor:pointer;
   color:var(--dsw-alias-label-tertiary,#8a9099)}
 .se-recent-refresh:hover{background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,#f5f6f7)}
+
+/* Wallpaper Engine choice bar: a paged gallery, four posters across and three rows to a page.
+   The note line says what the detached window is doing right now; the accent outline marks the
+   wallpaper that would be shown, whether pinned to one card or following the application's
+   current selection. Up and down buttons (or the wheel over the gallery) turn whole pages, so a
+   large library never becomes one long sideways strip. */
+.se-we-bar{display:flex;flex-direction:column;gap:8px;min-width:0}
+.se-we-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.se-we-note{flex:1 1 180px;min-width:0;font-size:11.5px;line-height:1.45;color:var(--sm-text-3)}
+.se-we-body{display:flex;flex-direction:column;gap:6px;min-width:0}
+.se-we-strip{min-width:0;overflow:hidden}
+.se-we-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:stretch}
+.se-we-card{position:relative;display:flex;flex-direction:column;min-width:0;height:116px;padding:0;border:1px solid var(--sm-border);border-radius:6px;overflow:hidden;background:color-mix(in oklab, var(--sm-text) 2%, transparent);color:var(--sm-text-2);font:inherit;text-align:left}
+.se-we-card:hover{border-color:color-mix(in oklab, var(--sm-text) 32%, var(--sm-border));color:var(--sm-text)}
+.se-we-card.on{border-color:color-mix(in oklab, var(--sm-accent) 70%, transparent);box-shadow:0 0 0 1px color-mix(in oklab, var(--sm-accent) 55%, transparent);color:var(--sm-accent)}
+.se-we-pick{display:flex;flex:1 1 auto;flex-direction:column;min-width:0;min-height:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.se-we-pick:focus-visible{outline:2px solid var(--sm-accent);outline-offset:-2px}
+.se-we-pick:disabled{opacity:.45;cursor:default}
+.se-we-thumb{display:block;flex:1 1 auto;width:100%;min-height:0;height:auto;object-fit:cover;background:color-mix(in oklab, var(--sm-text) 6%, transparent)}
+.se-we-name{display:block;flex:none;padding:4px 7px;font-size:11px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se-we-badge{position:absolute;top:4px;right:4px;display:block;padding:2px 6px;border-radius:999px;background:rgba(0,0,0,.68);color:#fff;font-size:10px;font-weight:600;line-height:1.3;white-space:nowrap;pointer-events:none}
+.se-we-foot{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.se-we-page{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid var(--sm-border);border-radius:5px;background:transparent;color:var(--sm-text-2);font:inherit;font-size:13px;line-height:1;cursor:pointer}
+.se-we-page:hover:not(:disabled){background:color-mix(in oklab, var(--sm-text) 8%, transparent);color:var(--sm-text)}
+.se-we-page:focus-visible{outline:2px solid var(--sm-accent);outline-offset:2px}
+.se-we-page:disabled{opacity:.35;cursor:default}
+.se-we-count{min-width:38px;text-align:center;font-size:11px;color:var(--sm-text-3);font-variant-numeric:tabular-nums}
+
+/* WebWallGL runtime: a manual download row like the Electron component, not a preference switch. */
+.se-rt{display:flex;flex-direction:column;gap:7px;min-width:0;width:100%}
+.se-rt-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.se-rt-note{flex:1 1 180px;min-width:0;font-size:11.5px;line-height:1.45;color:var(--sm-text-3)}
+.se-rt-note.is-error{color:var(--sm-danger, var(--dsw-alias-state-error-primary, #f25a5a))}
+.se-rt-bar{position:relative;height:4px;border-radius:2px;overflow:hidden;background:color-mix(in oklab, var(--sm-text) 10%, transparent)}
+.se-rt-fill{position:absolute;inset:0 auto 0 0;border-radius:2px;background:var(--sm-accent);transition:width .2s}
+.se-rt-bar:not(.is-known) .se-rt-fill{animation:se-rt-slide 1.2s linear infinite}
+@keyframes se-rt-slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}

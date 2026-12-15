@@ -18,6 +18,9 @@ import {
   MENU_ACTION_KEYS,
   MAX_DIM,
   MAX_WALLPAPER_PERCENT,
+  MAX_WALLPAPER_FPS,
+  MIN_WALLPAPER_FPS,
+  DEFAULT_WALLPAPER_FPS,
   OPEN_MODES,
   SIDEBAR_ARCHIVE_FILTERS,
   SIDEBAR_LAYOUTS,
@@ -33,6 +36,7 @@ import {
   MODAL_FREE_MIN,
   normalizeBounds,
   normalizeFreeRect,
+  normalizeWallpaperFps,
   normalizeSettings,
 } from "../src/domain/settings.js";
 
@@ -521,15 +525,69 @@ test("the removed 会话内容索引缓存 switch is dropped, not honoured", () 
   assert.equal("indexCache" in kept.search, false);
 });
 
-test("独立窗口美化 is on, with a sharp picture and a panel you can still read over", () => {
+test("独立窗口美化 is on, with a sharp picture, lighter frosted panel, no shade, and startup enhancement by default", () => {
   const wallpaper = defaultSettings().wallpaper;
   assert.equal(wallpaper.enabled, true, "the window a user just opened shows the picture they already chose");
   assert.equal(wallpaper.blur, 0, "out of the box the picture is sharp");
-  assert.equal(wallpaper.frost, 60, "the panel keeps three fifths of its body, so text stays readable");
-  assert.equal(wallpaper.dim, 10, "and a touch of shade sits under the text");
-  assert.equal(wallpaper.sync, true);
+  assert.equal(wallpaper.frost, 40, "the panel starts with a lighter frost");
+  assert.equal(wallpaper.dim, 0, "the picture starts undimmed");
+  assert.equal(wallpaper.fps, 20, "moving wallpapers start with a gentle 20 fps ceiling");
+  assert.equal(wallpaper.startupEnhance, true, "preloading and retained warmup are opt-out");
+  assert.equal(wallpaper.engineEnabled, false, "Wallpaper Engine is off by default until the user turns it on");
+  assert.equal("liveIds" in wallpaper, false, "there are no per-wallpaper live switches to seed");
+  assert.equal("sync" in wallpaper, false, "the old foreign-plugin sync flag is gone");
   assert.equal(wallpaper.custom, "", "no file until one is uploaded");
   assert.equal(wallpaper.customName, "");
+});
+
+test("wallpaper frame-rate ceiling stays a whole number from 5 through 60, with 20 as the fallback", () => {
+  assert.equal(MIN_WALLPAPER_FPS, 5);
+  assert.equal(MAX_WALLPAPER_FPS, 60);
+  assert.equal(DEFAULT_WALLPAPER_FPS, 20);
+  for (const [input, expected] of [[5, 5], [20, 20], [45, 45], [60, 60], [5.4, 5], [12.6, 13], [27.5, 28], [4.9, 5], [-12, 5], [0, 5], [60.4, 60], [61, 60], [999, 60]]) {
+    assert.equal(normalizeWallpaperFps(input), expected, `${input} is bounded and rounded to a whole frame rate`);
+  }
+  for (const input of [undefined, null, "30", true, {}, [], NaN, Infinity, -Infinity]) {
+    assert.equal(normalizeWallpaperFps(input), 20, `${String(input)} falls back to the default instead of turning motion off`);
+  }
+  assert.equal(normalizeSettings({}).wallpaper.fps, 20, "a profile saved before this option existed gets the default");
+  assert.equal(normalizeSettings({ wallpaper: { fps: 30 } }).wallpaper.fps, 30);
+  assert.equal(normalizeSettings({ wallpaper: { fps: "30" } }).wallpaper.fps, 20, "a string is not silently treated as a number");
+  assert.equal(normalizeSettings({ wallpaper: { fps: 61 } }).wallpaper.fps, 60);
+  assert.equal(normalizeSettings({ wallpaper: { fps: 4 } }).wallpaper.fps, 5);
+  const current = normalizeSettings({ wallpaper: { enabled: true, blur: 25, frost: 70, dim: 10, mode: "custom", custom: "wallpaper.png", customName: "海边.png", fps: 35, startupEnhance: false } });
+  const merged = mergeSettings(current, { wallpaper: { fps: 45 } });
+  assert.equal(merged.wallpaper.fps, 45, "a partial save writes only the new frame ceiling");
+  assert.equal(merged.wallpaper.blur, 25);
+  assert.equal(merged.wallpaper.frost, 70);
+  assert.equal(merged.wallpaper.dim, 10);
+  assert.equal(merged.wallpaper.custom, "wallpaper.png");
+  assert.equal(merged.wallpaper.startupEnhance, false);
+});
+
+test("startup enhancement is a boolean preference, distinct from the wallpaper and engine switches", () => {
+  assert.equal(defaultSettings().wallpaper.startupEnhance, true);
+  assert.equal(normalizeSettings({ wallpaper: { startupEnhance: false } }).wallpaper.startupEnhance, false);
+  assert.equal(normalizeSettings({ wallpaper: { startupEnhance: "off" } }).wallpaper.startupEnhance, true);
+  const partial = normalizeSettings({ wallpaper: { frost: 60, dim: 10, enabled: true } });
+  assert.equal(partial.wallpaper.startupEnhance, true, "an absent switch adopts its default");
+  assert.equal(partial.wallpaper.frost, 60, "stored sliders are preserved");
+  assert.equal(partial.wallpaper.dim, 10);
+});
+
+test("Wallpaper Engine has one boolean master switch; unknown ids and removed keys are ignored", () => {
+  const a = "we-0123456789abcdef";
+  const b = "we-fedcba9876543210";
+  const stored = normalizeSettings({ wallpaper: { enabled: true, engineEnabled: true, liveIds: [a, b], sync: true, frost: 30 } });
+  assert.equal(stored.wallpaper.engineEnabled, true, "the master switch is kept");
+  assert.equal("liveIds" in stored.wallpaper, false, "per-wallpaper ids are not read");
+  assert.equal(stored.wallpaper.frost, 30);
+  assert.equal("sync" in stored.wallpaper, false, "sync is not a setting");
+  for (const invalid of ["true", 1, null, {}, []]) {
+    assert.equal(normalizeSettings({ wallpaper: { engineEnabled: invalid } }).wallpaper.engineEnabled, false, "only a boolean turns it on: " + JSON.stringify(invalid));
+  }
+  assert.equal(normalizeSettings({ wallpaper: { engineEnabled: true, liveIds: [a] } }).wallpaper.engineEnabled, true);
+  assert.equal(normalizeSettings({ wallpaper: { engineEnabled: false, liveIds: [a] } }).wallpaper.engineEnabled, false);
 });
 
 test("模糊度, 磨砂度 and 壁纸暗度 are percentages, clamped to the slider's own range", () => {

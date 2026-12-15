@@ -13,8 +13,11 @@ export const UI_ASSETS = Object.freeze({
   page: join(PLUGIN_ROOT, "..", "assets", "detached", "index.html"),
   stylesheet: join(PLUGIN_ROOT, "..", "assets", "detached", "window.css"),
   shim: join(PLUGIN_ROOT, "..", "assets", "detached", "shim.js"),
-  // Images the window borrows from the DSH wallpaper plugin.
+  // The image layer script of the detached window.
   wallpaper: join(PLUGIN_ROOT, "..", "assets", "detached", "wallpaper.js"),
+  // The optional live layer: its own frame loads WebWallGL, and its page script talks only to /wallpaper/live routes.
+  wallpaperLivePage: join(PLUGIN_ROOT, "..", "assets", "detached", "wallpaper-live.html"),
+  wallpaperLive: join(PLUGIN_ROOT, "..", "assets", "detached", "wallpaper-live.js"),
   // The only file under lib/: the bundle the build assembles from src/client.
   module: join(PLUGIN_ROOT, "..", "lib", "client.js"),
   react: join(PLUGIN_ROOT, "..", "assets", "vendor", "react.production.min.js"),

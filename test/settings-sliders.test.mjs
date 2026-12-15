@@ -17,7 +17,7 @@ const wallpaperGroup = (tree) => collect(tree, byClass("se-set-grp")).find((grou
 /** The modal group, where the scrim lives — the one slider whose number is a fraction. */
 const modalGroup = (tree) => collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupModal"));
 
-/** Blur, frost and wallpaper dim, in the order the group draws them. */
+/** Blur, frost, wallpaper dim and the moving-wallpaper frame ceiling, in the order the group draws them. */
 const wallpaperSliders = (tree) => collect(wallpaperGroup(tree), byClass("se-set-range"));
 
 const wallpaperSlider = (tree, index = 0) => wallpaperSliders(tree)[index];
@@ -29,32 +29,37 @@ const wallpaperValues = (tree) => wallpaperNumbers(tree).map((node) => node.prop
 
 const wallpaperValue = (tree, index = 0) => wallpaperValues(tree)[index];
 
-test("the three sliders are percentages, and the number on screen is the one the window gets", async () => {
+test("the three appearance sliders are percentages and the frame ceiling is 5–60 fps; the number on screen is the one the window gets", async () => {
   const { tree, calls, driver, api, t } = await renderSettings({
-    wallpaper: { enabled: true, blur: 35, frost: 60, dim: 20, sync: true, custom: "", customName: "" },
+    wallpaper: { enabled: true, blur: 35, frost: 60, dim: 20, fps: 45, sync: true, custom: "", customName: "" },
   });
   const sliders = wallpaperSliders(tree);
-  assert.equal(sliders.length, 3, "模糊度, 磨砂度 and 壁纸暗度 each get a slider");
-  const [blur, frost, dim] = sliders;
-  for (const slider of sliders) {
+  assert.equal(sliders.length, 4, "模糊度, 磨砂度, 壁纸暗度 and 帧率限制 each get a slider");
+  const [blur, frost, dim, fps] = sliders;
+  for (const slider of [blur, frost, dim]) {
     assert.equal(slider.props.min, 0);
     assert.equal(slider.props.max, 100, "a real percentage, not a pixel radius");
     assert.equal(slider.props.step, 1);
   }
-  assert.deepEqual(sliders.map((slider) => slider.props.value), [35, 60, 20], "each slider reads its own key");
+  assert.equal(fps.props.min, 5, "the frame ceiling never drops below five frames a second");
+  assert.equal(fps.props.max, 60, "and never goes beyond sixty");
+  assert.equal(fps.props.step, 1, "the ceiling is a whole number of frames");
+  assert.deepEqual(sliders.map((slider) => slider.props.value), [35, 60, 20, 45], "each slider reads its own key");
   assert.deepEqual(sliders.map((slider) => slider.props["aria-label"]), [
     "setWallpaperBlur",
     "setWallpaperFrost",
     "setWallpaperDim",
+    "setWallpaperFps",
   ]);
-  assert.deepEqual(wallpaperValues(tree), ["35", "60", "20"], "and every readout is the number itself");
+  assert.deepEqual(wallpaperValues(tree), ["35", "60", "20", "45"], "and every readout is the number itself");
   assert.deepEqual(
     collect(wallpaperGroup(tree), byClass("se-set-unit")).map(textOf),
-    [" %", " %", " %"],
+    [" %", " %", " %", " fps"],
     "with the unit outside the field, so what is typed is a bare number",
   );
   assert.equal(sliders[0].props.style["--se-fill"], "35%", "the accent segment says where the handle is");
   assert.equal(sliders[1].props.style["--se-fill"], "60%");
+  assert.equal(fps.props.style["--se-fill"], "72.7%", "the accent spans the 5–60 range, not an empty zero-based percentage");
 
   frost.props.onChange({ target: { value: "80" } });
   let after = await driver.settle(() => page(driver, api, t));
@@ -77,6 +82,16 @@ test("the three sliders are percentages, and the number on screen is the one the
   assert.deepEqual(wrote.body.wallpaper, { dim: 5 }, "壁纸暗度 writes its own key");
 
   assert.equal(wallpaperValue(after, 0), "35", "and 模糊度 is untouched by either");
+
+  wallpaperSlider(after, 3).props.onChange({ target: { value: "30" } });
+  after = await driver.settle(() => page(driver, api, t));
+  assert.equal(wallpaperValue(after, 3), "30", "dragging the frame ceiling moves its own readout");
+  wallpaperSlider(after, 3).props.onPointerUp();
+  await tick();
+  wrote = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings")).pop();
+  assert.deepEqual(wrote.body.wallpaper, { fps: 30 }, "leaving the handle writes only the chosen frame ceiling");
+  after = await driver.settle(() => page(driver, api, t));
+  assert.deepEqual(wallpaperValues(after), ["35", "80", "5", "30"], "the frame ceiling does not disturb blur, frost or dim");
 });
 
 test("a pause in the middle of a drag is not a release", async () => {
@@ -180,27 +195,75 @@ test("the number beside the slider is a field, because a hundred steps is not a 
 
 test("every slider carries the same way back to its default", async () => {
   const { tree, calls, driver, api, t } = await renderSettings({
-    wallpaper: { enabled: true, blur: 35, frost: 60, dim: 10, sync: true, custom: "", customName: "" },
+    wallpaper: { enabled: true, blur: 35, frost: 40, dim: 0, fps: 50, sync: true, custom: "", customName: "" },
   });
   // Revert is on every row, default or not: a chip that appears and disappears
   // changes the row's width under the hand, and the track beside it is the one
   // thing that must not move.
   let chips = collect(wallpaperGroup(tree), byClass("se-set-revert"));
-  assert.equal(chips.length, 3, "one for each slider");
-  assert.deepEqual(chips.map((chip) => chip.props.title), ["setRevertDefault", "setRevertDefault", "setRevertDefault"]);
+  assert.equal(chips.length, 4, "one for each slider");
+  assert.deepEqual(chips.map((chip) => chip.props.title), ["setRevertDefault", "setRevertDefault", "setRevertDefault", "setRevertDefault"]);
   assert.equal(chips[0].props.disabled, false, "35 is not 模糊度's default, so it can go back");
-  assert.equal(chips[1].props.disabled, true, "frost already is 60");
-  assert.equal(chips[2].props.disabled, true, "and 壁纸暗度 already is 10");
+  assert.equal(chips[1].props.disabled, true, "frost already is 40");
+  assert.equal(chips[2].props.disabled, true, "and 壁纸暗度 already is 0");
+  assert.equal(chips[3].props.disabled, false, "50 fps is not the default 20");
 
   chips[0].props.onClick();
   await tick();
-  const wrote = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings")).pop();
+  let wrote = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings")).pop();
   assert.deepEqual(wrote.body.wallpaper, { blur: 0 }, "the chip writes the default, not a decrement");
-  const after = await driver.settle(() => page(driver, api, t));
+  let after = await driver.settle(() => page(driver, api, t));
   assert.equal(wallpaperValue(after, 0), "0", "and the number lands on it");
   chips = collect(wallpaperGroup(after), byClass("se-set-revert"));
-  assert.equal(chips.length, 3, "the chip stays");
+  assert.equal(chips.length, 4, "every chip stays");
   assert.equal(chips[0].props.disabled, true, "it is just inert now");
+  assert.equal(chips[3].props.disabled, false, "resetting blur leaves the fps row alone");
+
+  chips[3].props.onClick();
+  await tick();
+  wrote = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings")).pop();
+  assert.deepEqual(wrote.body.wallpaper, { fps: 20 }, "the fps chip writes its own default");
+  after = await driver.settle(() => page(driver, api, t));
+  assert.equal(wallpaperValue(after, 3), "20", "and the frame ceiling lands on 20");
+  chips = collect(wallpaperGroup(after), byClass("se-set-revert"));
+  assert.equal(chips[3].props.disabled, true, "the fps chip is inert at its default");
+  assert.equal(wallpaperValue(after, 0), "0", "resetting fps leaves blur at the value just saved");
+});
+
+test("a profile without a stored frame ceiling shows 20 fps, and typing a number beyond 5–60 snaps to the boundary", async () => {
+  const { tree, calls, driver, api, t } = await renderSettings({
+    wallpaper: { enabled: true, blur: 0, frost: 40, dim: 0, sync: true, custom: "", customName: "" },
+  });
+  const wrote = () => calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings"));
+  assert.equal(wallpaperSlider(tree, 3).props.value, 20, "an absent stored value displays the default");
+  assert.equal(wallpaperValue(tree, 3), "20");
+  assert.equal(wallpaperSlider(tree, 3).props.style["--se-fill"], "27.3%");
+
+  wallpaperNumbers(tree)[3].props.onChange({ target: { value: "120" } });
+  let after = await driver.settle(() => page(driver, api, t));
+  wallpaperNumbers(after)[3].props.onKeyDown({ key: "Enter" });
+  await tick();
+  assert.deepEqual(wrote().pop().body.wallpaper, { fps: 60 }, "a number above the ceiling is saved as 60, not as typed");
+  after = await driver.settle(() => page(driver, api, t));
+  assert.equal(wallpaperValue(after, 3), "60");
+
+  wallpaperNumbers(after)[3].props.onChange({ target: { value: "2" } });
+  after = await driver.settle(() => page(driver, api, t));
+  wallpaperNumbers(after)[3].props.onKeyDown({ key: "Enter" });
+  await tick();
+  assert.deepEqual(wrote().pop().body.wallpaper, { fps: 5 }, "a number below the floor is saved as 5");
+  after = await driver.settle(() => page(driver, api, t));
+  assert.equal(wallpaperValue(after, 3), "5");
+});
+
+test("the frame-rate ceiling is inert while the wallpaper master switch is off", async () => {
+  const { tree } = await renderSettings({
+    wallpaper: { enabled: false, blur: 0, frost: 40, dim: 0, fps: 30, sync: true, custom: "", customName: "" },
+  });
+  assert.equal(wallpaperSlider(tree, 3).props.value, 30, "the saved choice is still shown");
+  assert.equal(wallpaperSlider(tree, 3).props.disabled, true, "but the slider cannot be moved");
+  assert.equal(wallpaperNumbers(tree)[3].props.disabled, true, "nor can a number be typed");
+  assert.equal(collect(wallpaperGroup(tree), byClass("se-set-revert"))[3].props.disabled, true, "nor can it be reset");
 });
 
 test("遮罩黑度 is the same control on a fraction, read as a percentage", async () => {
@@ -293,4 +356,28 @@ test("GPU 加速 is on by default, and the switch writes only its own key", asyn
 
   const off = await renderSettings({ component: "ready", gpu: false });
   assert.equal(switchOf(off.tree).props["aria-pressed"], false, "a document that already recorded the fallback renders off");
+});
+
+test("启动增强 is on by default beside the wallpaper master switch and writes only its own key", async () => {
+  const rowFor = (tree) => collect(wallpaperGroup(tree), byClass("se-set-row")).find((row) => textOf(row).includes("setWallpaperStartupEnhance"));
+  const switchOf = (tree) => collect(rowFor(tree), byClass("se-set-switch"))[0];
+
+  const { tree, calls, driver, api, t } = await renderSettings({ component: "ready" });
+  assert.ok(rowFor(tree), "startup enhancement belongs to the wallpaper group");
+  assert.equal(switchOf(tree).props["aria-pressed"], true, "on by default");
+  assert.equal(switchOf(tree).props.title, "setWallpaperStartupEnhance");
+
+  switchOf(tree).props.onClick();
+  await tick();
+  const write = calls.filter((call) => call.method === "PUT" && call.url.endsWith("/settings")).pop();
+  assert.deepEqual(write.body, { wallpaper: { startupEnhance: false } }, "a partial patch: wallpaper and engine switches stay as they were");
+
+  const after = await driver.settle(() => page(driver, api, t));
+  assert.equal(switchOf(after).props["aria-pressed"], false, "the saved document turns the switch off");
+
+  const off = await renderSettings({
+    component: "ready",
+    wallpaper: { enabled: true, engineEnabled: false, startupEnhance: false, mode: "custom", custom: "" },
+  });
+  assert.equal(switchOf(off.tree).props["aria-pressed"], false, "a stored opt-out renders off even without a wallpaper");
 });

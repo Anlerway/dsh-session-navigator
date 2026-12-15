@@ -78,14 +78,25 @@ function harness(options = {}) {
     ["root", root],
     ["boot-sub", bootSub],
   ]);
+  const windowEvents = new Map();
+  const documentEvents = new Map();
+  const listen = (events) => (type, handler) => {
+    if (!events.has(type)) events.set(type, []);
+    events.get(type).push(handler);
+  };
+  const emit = (events, type) => {
+    for (const handler of events.get(type) ?? []) handler({ type });
+  };
   const body = element("body");
   const document = {
     body,
+    visibilityState: "visible",
     documentElement: { style: { setProperty() {} }, setAttribute() {} },
     getElementById: (id) => byId.get(id) ?? null,
     querySelector: (selector) => (selector === ".boot-title" ? bootTitle : null),
     createElement: (tag) => element(tag),
     createElementNS: (_namespace, tag) => element(tag),
+    addEventListener: listen(documentEvents),
   };
 
   // Children live in props, as they do in React — the shim renders one Fragment
@@ -106,7 +117,7 @@ function harness(options = {}) {
 
   // \`lang\` is how the Host tells the page which language to draw in (the window
   // cannot see DSH's switch), so a harness without it is a Chinese window.
-  const window = { React, ReactDOM, fetch: fakeFetch };
+  const window = { React, ReactDOM, fetch: fakeFetch, addEventListener: listen(windowEvents) };
   if (options.lang) {
     window.location = { href: "http://127.0.0.1:1234/session-navigator/api/ui?lang=" + options.lang };
   }
@@ -121,7 +132,19 @@ function harness(options = {}) {
   const run = new Function("window", "document", "setTimeout", "console", SHIM);
   run(window, document, setTimeout, { log() {}, warn() {}, error() {} });
 
-  return { window, document, root, calls, rendered, bootTitle, bootSub, React, ReactDOM };
+  return {
+    window,
+    document,
+    root,
+    calls,
+    rendered,
+    bootTitle,
+    bootSub,
+    React,
+    ReactDOM,
+    emitWindow: (type) => emit(windowEvents, type),
+    emitDocument: (type) => emit(documentEvents, type),
+  };
 }
 
 /** A module shaped like lib/client.js: an `apply` that registers the footer slot and a panel store that starts closed. */
@@ -442,6 +465,54 @@ test("each caption button drives the frame", async () => {
   buttons[2].click();
   await tick();
   assert.equal(actions().filter((name) => name === "close").length, 1, "asked once, not twice");
+});
+
+test("the caption close works again after the warmed window returns", async () => {
+  const ctx = harness();
+  load(fakeModule(), ctx);
+  const close = caption(ctx).children[2];
+  const closes = () => ctx.calls.filter((call) => call.method === "close").length;
+
+  close.click();
+  await tick();
+  assert.equal(closes(), 1);
+
+  ctx.document.visibilityState = "hidden";
+  ctx.emitDocument("visibilitychange");
+  ctx.document.visibilityState = "visible";
+  ctx.emitDocument("visibilitychange");
+  close.click();
+  await tick();
+  assert.equal(closes(), 2, "visibility returning re-arms the caption");
+
+  ctx.document.visibilityState = "hidden";
+  ctx.emitDocument("visibilitychange");
+  ctx.document.visibilityState = "visible";
+  ctx.emitWindow("focus");
+  close.click();
+  await tick();
+  assert.equal(closes(), 3, "focus on the shown window re-arms it too");
+});
+
+test("a panel dismissed by the user reopens for another close after standby", async () => {
+  const ctx = harness();
+  const module = load(fakeModule(), ctx);
+  const closes = () => ctx.calls.filter((call) => call.method === "close").length;
+
+  module.store.set(false, "user");
+  await tick();
+  assert.equal(closes(), 1);
+  assert.equal(module.store.getSnapshot(), false);
+
+  ctx.document.visibilityState = "hidden";
+  ctx.emitDocument("visibilitychange");
+  ctx.document.visibilityState = "visible";
+  ctx.emitDocument("visibilitychange");
+  assert.equal(module.store.getSnapshot(), true, "the restored window shows its panel again");
+
+  caption(ctx).children[2].click();
+  await tick();
+  assert.equal(closes(), 2, "and its caption can dismiss the window again");
 });
 
 test("booting asks the frame whether it is maximised", async () => {
