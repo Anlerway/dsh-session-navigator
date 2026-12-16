@@ -6,7 +6,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 包名 | `dsh-session-navigator`（npm） |
-| 版本 | 1.3.0 |
+| 版本 | 1.4.0 |
 | 仓库 | https://github.com/Anlerway/dsh-session-navigator |
 | 发行包 | [Releases 最新版](https://github.com/Anlerway/dsh-session-navigator/releases/latest) |
 | 许可 | MIT |
@@ -29,6 +29,11 @@
 ## 界面
 
 <p align="center">
+  <img src="https://raw.githubusercontent.com/Anlerway/dsh-session-navigator/main/assets/screenshots/tabs-sidebar.png" width="900" alt="会话标签页与第三方侧边栏">
+</p>
+<p align="center"><em>会话标签页与第三方侧边栏：在会话上方切换标签，左侧边栏换成会话树</em></p>
+
+<p align="center">
   <img src="https://raw.githubusercontent.com/Anlerway/dsh-session-navigator/main/assets/screenshots/float.png" width="880" alt="浮窗模式">
 </p>
 <p align="center"><em>浮窗模式：面板浮在聊天之上，随时打开，随时收起</em></p>
@@ -38,18 +43,14 @@
 </p>
 <p align="center"><em>独立窗口：真正像资源管理器，树、列表、详情一起铺开</em></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Anlerway/dsh-session-navigator/main/assets/screenshots/split.png" width="900" alt="DSH 聊天在左，会话资源管理器停靠在右，两边各自独立">
-</p>
-<p align="center"><em>分屏：聊天在左，资源管理器停靠在右，两边各自独立</em></p>
+## 本版更新（1.4.0）
 
-## 本版更新（1.3.0）
-
-- 新增第三种打开方式「右侧边栏」：面板停靠成 DSH 右侧栏里的一个标签页，跟着会话切换；右侧栏用不了时自动回落为浮窗并说明原因
-- 新增插件自绘侧边栏：DSH 侧边栏可以整个换成会话树，文件夹树状展开，随时切回原生侧边栏，分组与归档筛选沿用宿主自己的菜单
-- 首次使用新增六步引导：欢迎、打开方式、入口位置、侧边栏、如何切换；中途关掉已选不丢
-- 详情栏新增「卡片」形态，可拖动可缩放，位置大小记进布局
-- 兼容 0.3.0-rc.1，同时依旧支持 0.2.2；并修掉重命名会话 400、移动会话回滚失败、回收站丢名字、独立窗口打不开、编号文件夹全角括号
+- 新增「会话标签页」（默认关闭）：会话上方出现一条标签栏，按最近会话或本窗口打开过的会话展示，并显示运行中、等待批准、已完成状态；首次使用引导也新增「会话标签页」步骤
+- 浮窗面板可拖动边框与四角缩放、拖动标题栏移动，支持标题栏按钮最大化与双击还原；旧的固定尺寸预设改为自由矩形
+- 侧边栏搜索支持文件夹、工作区与快捷方式，会话命中时保留上级目录；文件夹和工作区行显示其下最新会话的时间
+- 壁纸新增 Wallpaper Engine 本地壁纸源（视频、场景、网页），不再依赖额外插件；壁纸开关默认关闭，首次使用引导会询问是否启用；独立窗口支持启动增强、FPS 上限、电池模式自动暂停与可选 WebWallGL 运行时
+- 「占用空间」新增按类型着色的分段条和图例；独立窗口开着时也能结束 Electron 进程清理缓存，数据目录迁移与回滚更稳
+- 修复打开浮窗时的位置大小校正闪动、迁移因 Chromium 占用 Cookies 等文件报 EBUSY，以及迁移失败残留半份副本
 
 ## 安装
 
@@ -76,12 +77,17 @@ Session Navigator manages DSH sessions the way Windows Explorer manages files: a
 per workspace, tags, notes, favourites and a recycle bin on top of the native session store.
 The "All sessions" view is cut into one band per workspace, each caption foldable.
 Session files never move — all state lives in `~/.dsh-session-navigator/`, a sibling of `~/.dsh`,
-so uninstalling means deleting one folder. Version 1.3.0 adds a third way to open it: as a tab docked in
-DSH's right column, following the conversation you switch to, and falling back to the floating window with a
-reason when the right column is unavailable. DSH's own sidebar can now become a session tree, keeping the host's
-grouping and archive menu, and the detail pane gains a card mode you can drag and resize. A six-step first-run
-tour asks how you want the panel to open. Renaming a session, moving one between workspaces and recovering one
-from the bin are fixed. It runs on 0.3.0-rc.1 hosts that enforce their inject list, and still on 0.2.2.
+so uninstalling means deleting one folder. Version 1.4.0 puts a Sessions strip above the conversation,
+off by default, showing recent sessions or the ones opened in this window with running, waiting and
+finished indicators. The Overlay panel can be resized from any edge or corner, moved by its titlebar
+and maximized with one click, and the old fixed-size presets are gone. Sidebar search now finds
+folders, Workspaces and shortcuts, and folder and Workspace rows show the time of their newest
+session. Wallpapers gain a built-in Wallpaper Engine source for video, scene and web wallpapers,
+and the wallpaper switch now starts off until you enable it in the first-run tour. The detached
+window also gets Startup enhancement, a frame-rate limit, pause-on-battery and an optional WebWallGL
+runtime. Size on disk gains a color-coded category bar and legend, cache cleanup can stop Electron
+while the detached window is open, and data migration and rollback are more reliable. Opening the
+panel no longer flickers, and EBUSY migration rollbacks and half-copied rollback leftovers are fixed.
 Zero runtime dependencies, no build step, MIT.
 
 ```bash

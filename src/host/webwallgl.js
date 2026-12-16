@@ -197,12 +197,17 @@ export function createWebwallglRuntime({ fetchImpl = globalThis.fetch, timeoutMs
     inFlight = (async () => {
       const target = webwallglScript(dir);
       const temp = `${target}.download-${process.pid.toString(36)}.tmp`;
+      let timer;
       try {
         await mkdir(webwallglDir(dir), { recursive: true });
+        // AbortSignal.timeout()'s timer is unref'd on Node 22, so a stalled download can let an otherwise idle
+        // event loop exit instead of timing out. Keep a referenced timer so the abort always fires.
+        const controller = new AbortController();
+        timer = setTimeout(() => controller.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError")), timeoutMs);
         const response = await fetchImpl(WEBWALLGL_TARBALL_URL, {
           redirect: "follow",
           headers: { accept: "application/octet-stream" },
-          signal: AbortSignal.timeout(timeoutMs),
+          signal: controller.signal,
         });
         if (!response.ok) throw codedError("webwallgl-download", `WebWallGL 下载失败：HTTP ${response.status}`);
         const declared = Number(response.headers.get("content-length") ?? 0);
@@ -238,6 +243,7 @@ export function createWebwallglRuntime({ fetchImpl = globalThis.fetch, timeoutMs
         memory = { phase: "failed", received: memory.received, total: memory.total, error: message };
         throw codedError(failure?.code === "webwallgl-invalid" ? "webwallgl-invalid" : "webwallgl-download", message);
       } finally {
+        clearTimeout(timer);
         inFlight = null;
       }
     })();
