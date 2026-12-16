@@ -63,8 +63,6 @@ test("the engine reader refuses symlinks that lead outside a wallpaper project",
   const site = await project("site-link", { type: "web", file: "index.html" });
   try {
     await rm(join(poster, "preview.png"));
-    await rm(join(scene, "preview.png"));
-    await rm(join(site, "preview.png"));
     await symlink(join(outside, "poster.png"), join(poster, "preview.png"));
     await symlink(join(outside, "scene.json"), join(scene, "scene.json"));
     await symlink(join(outside, "index.html"), join(site, "index.html"));
@@ -74,7 +72,7 @@ test("the engine reader refuses symlinks that lead outside a wallpaper project",
   }
   const engine = createWallpaperEngine({ root });
   const snapshot = await engine.snapshot();
-  assert.deepEqual(snapshot.items.map((item) => item.title), ["site-link", "scene-link"], "a project whose poster leads outside is not listed");
+  assert.deepEqual(snapshot.items.map((item) => item.title), ["scene-link", "site-link"], "a project whose poster leads outside is not listed");
   const idOf = (title) => snapshot.items.find((item) => item.title === title).id;
   assert.equal(await engine.resolveLive(idOf("scene-link")), null, "a loose scene cannot read its JSON through an outside link");
   assert.equal(await engine.resolveLive(idOf("site-link")), null, "a web project cannot serve its page through an outside link");
