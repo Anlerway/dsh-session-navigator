@@ -25,27 +25,27 @@
           const sessions = idsToActOn();
           const nodes = nodeIdsToActOn();
           if (sessions.length === 0 && nodes.length === 0) {
-            setHint(T("先选择要操作的会话或目录"));
+            setHint(T("clipboard.selectSessionFolderFirst"));
             return;
           }
           const blocked = sessions.find((id) => sessionsById.get(id)?.trashed);
           if (blocked) {
-            setHint(T("回收站里的会话不能移动；先还原它"));
+            setHint(T("common.sessionsTrashCannotMovedRestoreThemFirst"));
             return;
           }
           // A delegation is cut and copied like any session (its log is a session directory), and moving the parent takes the children along on the host side. A container is only ever moved: duplicating a folder would duplicate its children, and the registry has no notion of a copied workspace. The rule lives here — the menu and the command bar disable copy to say it before the click, and paste refuses a stale copy again below.
           if (mode === "copy" && nodes.length > 0) {
-            setHint(T("目录只能剪切，不能复制：只勾选会话才能复制"));
+            setHint(T("common.foldersCutCopiedTickSessionsCopyThem"));
             return;
           }
           // A container is not pasted into a workspace: it moves to another *folder*. The clipboard carries both kinds so one cut/copy button works on whichever row is selected.
           setClipboard({ mode, ids: sessions, nodes });
           const total = sessions.length + nodes.length;
-          const noun = nodes.length > 0 && sessions.length === 0 ? T("目录") : T("会话");
+          const noun = nodes.length > 0 && sessions.length === 0 ? T("common.folders") : T("common.sessions");
           setHint(
             mode === "cut"
-              ? T("已剪切 {0} 个{1}，转到目标位置后粘贴", [total, noun])
-              : T("已复制 {0} 个{1}，转到目标位置后粘贴", [total, noun]),
+              ? T("clipboard.cutGoTargetPaste", [total, noun])
+              : T("clipboard.copiedGoTargetPaste", [total, noun]),
           );
         },
         [idsToActOn, nodeIdsToActOn, sessionsById],
@@ -77,7 +77,7 @@
       const placeSessions = useCallback(
         async (ids, parentId) => {
           if (!ids?.length || !parentId) return false;
-          const name = nodeLabel(tree?.nodes?.[parentId], tree) || T("未分组");
+          const name = nodeLabel(tree?.nodes?.[parentId], tree) || T("common.ungrouped");
           // The workspace each session is filed in *now*, so undo can put a payload that had to be re-homed back where it came from.
           const before = new Map();
           for (const id of ids) before.set(id, sessionsById.get(id)?.workspaceId ?? null);
@@ -107,16 +107,16 @@
             setErrorText("");
             setHint(
               moved.length > 0
-                ? T("已移动 {0} 个会话到「{1}」", [ids.length, name])
-                : T("已把 {0} 个会话放到「{1}」", [ids.length, name]),
+                ? T("clipboard.movedSessions", [ids.length, name])
+                : T("clipboard.putSessions", [ids.length, name]),
             );
           }
           setClipboard({ mode: null, ids: [], nodes: [] });
           undoStack.current.push({
             label:
               moved.length > 0
-                ? T("已把 {0} 个会话移回原来的工作区", [ids.length])
-                : T("已把 {0} 个会话放回原来的位置", [ids.length]),
+                ? T("clipboard.movedSessionsBackWorkspace", [ids.length])
+                : T("clipboard.restored", [ids.length]),
             run: async () => {
               await apiSend("POST", "/sessions/placement", { ids, parent: "" });
               if (moved.length === 0) return;
@@ -142,22 +142,22 @@
 
       const pasteClipboard = useCallback(async () => {
         if (clipboard.ids.length === 0 && (clipboard.nodes?.length ?? 0) === 0) {
-          setHint(T("剪贴板是空的：先剪切或复制"));
+          setHint(T("common.clipboardEmptyCutCopyFirst"));
           return;
         }
         // Favorites and todos are pages of references, not destinations: a session paste would have to invent a workspace and a folder paste a container, and quietly turning either into "add a shortcut" would make the page's own verbs (the star, the favorites count, the shortcut paste on a container row) ambiguous.
         if (scope === FIXED.favorites || scope === FIXED.todos) {
-          setHint(T("收藏和待办页不能粘贴：用星标把会话加进来"));
+          setHint(T("common.favoritesToDoPagesTakePasteUseStar"));
           return;
         }
         // Containers first: they are the operation the user can see in the tree, and a session paste below still needs its own workspace target.
         if ((clipboard.nodes?.length ?? 0) > 0) {
           if (!nodePasteTarget) {
-            setHint(T("当前位置不能放目录，先进入一个文件夹或根目录再粘贴"));
+            setHint(T("clipboard.foldersCannotPlacedEnterFolderRootBefore"));
             return;
           }
           if (clipboard.mode === "copy") {
-            setHint(T("目录不支持复制粘贴；请用拖拽移动"));
+            setHint(T("clipboard.foldersCannotCopiedPastedDragThemInstead"));
             return;
           }
           const moving = clipboard.nodes;
@@ -166,10 +166,10 @@
               if (nodeId === nodePasteTarget.nodeId) continue;
               await apiSend("POST", `/nodes/${encodeURIComponent(nodeId)}/move`, { parent: nodePasteTarget.nodeId });
             }
-          }, T("已移动 {0} 个目录到「{1}」", [moving.length, nodePasteTarget.name]));
+          }, T("common.movedFolders", [moving.length, nodePasteTarget.name]));
           if (!ok) return;
           setClipboard({ mode: null, ids: [], nodes: [] });
-          setHint(T("已移动 {0} 个目录到「{1}」", [moving.length, nodePasteTarget.name]));
+          setHint(T("common.movedFolders", [moving.length, nodePasteTarget.name]));
           return;
         }
         // Standing inside a folder makes that folder the destination: a cut is a real move into the folder's workspace plus a placement inside the folder, a copy duplicates the payload and then files the *new* ids. Without this branch the paste landed in the workspace root, one level above the folder the user had just opened.
@@ -185,7 +185,7 @@
             return;
           }
           if (!pasteTarget) {
-            setHint(T("当前位置不属于任何工作区，先进入一个工作区再粘贴"));
+            setHint(T("common.locationInsideWorkspaceEnterOneBeforePasting"));
             return;
           }
           try {
@@ -207,7 +207,7 @@
               return;
             }
             setErrorText("");
-            setHint(T("已复制 {0} 个会话到「{1}」", [fresh.length, nodeLabel(folderHere, tree)]));
+            setHint(T("clipboard.copiedSessions", [fresh.length, nodeLabel(folderHere, tree)]));
           } catch (error) {
             setErrorText(describeError(error));
             setHint("");
@@ -216,7 +216,7 @@
           return;
         }
         if (!pasteTarget) {
-          setHint(T("当前位置不属于任何工作区，先进入一个工作区再粘贴"));
+          setHint(T("common.locationInsideWorkspaceEnterOneBeforePasting"));
           return;
         }
         const ids = clipboard.ids;
@@ -224,7 +224,7 @@
         const previous = ids.map((id) => sessionsById.get(id)).filter(Boolean);
         const ok = await mutate(
           () => apiSend("POST", "/move", { ids, target: { workspaceId: pasteTarget.workspaceId }, copy }),
-          copy ? T("已复制 {0} 个会话到「{1}」", [ids.length, pasteTarget.name]) : T("已移动 {0} 个会话到「{1}」", [ids.length, pasteTarget.name]),
+          copy ? T("clipboard.copiedSessions", [ids.length, pasteTarget.name]) : T("clipboard.movedSessions", [ids.length, pasteTarget.name]),
           (payload) => moveFailureHint(payload, copy),
         );
         if (!ok) return;
@@ -242,7 +242,7 @@
           }
           if (groups.size > 0) {
             undoStack.current.push({
-              label: T("已把 {0} 个会话移回原来的工作区", [ids.length]),
+              label: T("clipboard.movedSessionsBackWorkspace", [ids.length]),
               run: async () => {
                 for (const [workspaceId, movedIds] of groups) {
                   await apiSend("POST", "/move", { ids: movedIds, target: { workspaceId } });
@@ -285,7 +285,7 @@
           if (settled.length > 0) {
             await mutate(
               () => apiSend("POST", "/sessions/placement", { ids: settled, parent: "" }),
-              T("已把 {0} 个会话放回「{1}」", [settled.length, name]),
+              T("clipboard.restoredInto", [settled.length, name]),
             );
           }
           // A delegation shown inside a folder because its parent is there has no placement row of its own, so clearing one would be a no-op and it would stay in the folder; filing it at the workspace node is the explicit row that pulls it out (its own row wins over what it would inherit — see src/domain/tree.js).
@@ -298,14 +298,14 @@
           if (inherited.length > 0 && target?.id) {
             await mutate(
               () => apiSend("POST", "/sessions/placement", { ids: inherited, parent: target.id }),
-              T("已把 {0} 个会话放回「{1}」", [inherited.length, name]),
+              T("clipboard.restoredInto", [inherited.length, name]),
             );
           }
           const moving = ids.filter((id) => !settled.includes(id) && !inherited.includes(id));
           if (moving.length === 0) return true;
           const ok = await mutate(
             () => apiSend("POST", "/move", { ids: moving, target: { workspaceId }, copy }),
-            copy ? T("已复制 {0} 个会话到「{1}」", [moving.length, name]) : T("已移动 {0} 个会话到「{1}」", [moving.length, name]),
+            copy ? T("clipboard.copiedSessions", [moving.length, name]) : T("clipboard.movedSessions", [moving.length, name]),
             (payload) => moveFailureHint(payload, copy),
           );
           if (ok) await requestDshRefresh();
@@ -321,7 +321,7 @@
             }
             if (groups.size > 0) {
               undoStack.current.push({
-                label: T("已把 {0} 个会话移回原来的工作区", [ids.length]),
+                label: T("clipboard.movedSessionsBackWorkspace", [ids.length]),
                 run: async () => {
                   for (const [fromId, movedIds] of groups) {
                     await apiSend("POST", "/move", { ids: movedIds, target: { workspaceId: fromId } });

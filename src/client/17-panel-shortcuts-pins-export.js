@@ -2,7 +2,7 @@
       const addShortcutTo = useCallback(
         (parent, kind, targetId) => {
           if (!parent || !targetId) return;
-          mutate(() => apiSend("POST", "/shortcuts", { parent, kind, targetId }), T("已添加快捷方式（原位置不变）"));
+          mutate(() => apiSend("POST", "/shortcuts", { parent, kind, targetId }), T("export.shortcutAddedStays"));
         },
         [mutate],
       );
@@ -14,7 +14,7 @@
           if (!parent || ids.length === 0) return;
           mutate(async () => {
             for (const id of ids) await apiSend("POST", "/shortcuts", { parent, kind, targetId: id });
-          }, T("已添加 {0} 个快捷方式（原位置不变）", [ids.length]));
+          }, T("export.addedShortcutsStay", [ids.length]));
         },
         [mutate],
       );
@@ -26,7 +26,7 @@
           const node = tree?.nodes?.[nodeId] ?? null;
           if (!parent || !node) return;
           if (node.kind === "shortcut") {
-            setHint(T("快捷方式不能再放进收藏 / 待办"));
+            setHint(T("export.shortcutCannotGoFavoritesToDo"));
             return;
           }
           const kind = node.type === "workspace" ? "workspace" : "folder";
@@ -51,7 +51,7 @@
         (kind, id) => {
           if (!id) return;
           if (!shortcutParent) {
-            setHint(T("当前位置不能放快捷方式：先进入一个文件夹或工作区"));
+            setHint(T("export.shortcutNeedsContainerEnterFolderWorkspaceFirst"));
             return;
           }
           if (kind === "session") {
@@ -82,7 +82,7 @@
               // Favorites / todos hold *references*: a session dropped here becomes a shortcut and never moves.
               addShortcutMany(targetId, "session", ids);
             } else {
-              setHint(T("会话只能放进 未分组 或某个工作区；要放进 收藏 / 待办，拖到对应入口或用头部的星标"));
+              setHint(T("export.sessionsGoUngroupedWorkspaceFavoritesToDoDrag"));
             }
             return;
           }
@@ -119,7 +119,7 @@
           const ids = clipboard.ids ?? [];
           const nodes = clipboard.nodes ?? [];
           if (ids.length === 0 && nodes.length === 0) {
-            setHint(T("剪贴板是空的：先复制一个会话或目录"));
+            setHint(T("export.clipboardEmptyCopySessionFolderFirst"));
             return;
           }
           const ok = await mutate(async () => {
@@ -131,7 +131,7 @@
               const targetId = kind === "workspace" ? node.workspaceId ?? nodeId : nodeId;
               await apiSend("POST", "/shortcuts", { parent, kind, targetId });
             }
-          }, T("已添加 {0} 个快捷方式", [ids.length + nodes.length]));
+          }, T("export.addedShortcuts", [ids.length + nodes.length]));
           if (ok) setClipboard({ mode: null, ids: [], nodes: [] });
         },
         [clipboard, mutate, tree],
@@ -145,7 +145,7 @@
           if (shortcut.shortcutKind === "session") {
             const session = sessionsById.get(shortcut.targetId);
             if (!session) {
-              setHint(T("快捷方式指向的会话已经不存在"));
+              setHint(T("export.sessionShortcutPointsGone"));
               return;
             }
             // A reference has to land on what it names. The session lives in its own workspace, and that page is
@@ -157,7 +157,7 @@
           }
           const nodeId = shortcut.shortcutKind === "workspace" ? "w-" + shortcut.targetId : shortcut.targetId;
           if (!tree?.nodes?.[nodeId]) {
-            setHint(T("快捷方式指向的目录已经不存在"));
+            setHint(T("export.folderShortcutPointsGone"));
             return;
           }
           navigate(nodeId);
@@ -172,11 +172,11 @@
         (id) => {
           const session = sessionsById.get(id);
           if (!session) {
-            setHint(T("这个会话已经不存在"));
+            setHint(T("export.sessionLongerExists"));
             return;
           }
           if (!session.home) {
-            setHint(T("这个会话没有可定位的原位置"));
+            setHint(T("export.sessionHasOriginalLocationGo"));
             return;
           }
           if (scope !== session.home) navigate(session.home);
@@ -192,16 +192,16 @@
           const node = tree?.nodes?.["w-" + workspaceId] ?? null;
           dialogs
             .confirm({
-              title: T("删除工作区"),
-              message: T("删除「{0}」的工作区登记？文件夹和会话都会保留，里面的会话会回到 未分组。", [node?.name ?? workspaceId]),
-              confirmLabel: T("删除"),
+              title: T("common.deleteWorkspace"),
+              message: T("export.removeWorkspaceRegistrationFolderSessionsStayReturn", [node?.name ?? workspaceId]),
+              confirmLabel: T("common.delete"),
               danger: true,
             })
             .then((confirmed) => {
               if (!confirmed) return;
               mutate(
                 () => apiSend("POST", `/workspaces/${encodeURIComponent(workspaceId)}/delete`, {}),
-                T("工作区已删除，会话已归入 未分组"),
+                T("export.workspaceRemovedSessionsUngrouped"),
               );
             });
         },
@@ -217,7 +217,7 @@
       const togglePinNode = useCallback(
         (nodeId, pinned) => {
           if (!nodeId) return;
-          mutate(() => apiSend("POST", `/nodes/${encodeURIComponent(nodeId)}/pin`, { pinned }), pinned ? T("已置顶") : T("已取消置顶"));
+          mutate(() => apiSend("POST", `/nodes/${encodeURIComponent(nodeId)}/pin`, { pinned }), pinned ? T("common.pinned") : T("common.unpinned"));
         },
         [mutate],
       );
@@ -230,7 +230,7 @@
           if (!nodeId) return;
           mutate(
             () => apiSend("POST", `/nodes/${encodeURIComponent(nodeId)}/quick-access`, { quickAccess: on }),
-            on ? T("已放到快速访问") : T("已移出快速访问"),
+            on ? T("export.movedQuickAccess") : T("export.removedQuickAccess"),
           );
         },
         [mutate],
@@ -251,7 +251,7 @@
           const refused = [];
           for (const id of list) (isBookmarkableNode(nodesById[id]) ? legal : refused).push(id);
           if (legal.length === 0) {
-            setHint(T("快速访问只能放文件夹或工作区"));
+            setHint(T("common.quickAccessHoldsFoldersWorkspaces"));
             return;
           }
           // A multi-drag parks every container it carries; the ones already in the strip are skipped, so dropping
@@ -261,13 +261,13 @@
           if (added.length === 0) {
             // A bookmark that is already parked used to be dropped without a word, which reads as a broken
             // gesture rather than as a no-op.
-            setHint(T("已经在快速访问里了"));
+            setHint(T("export.alreadyQuickAccess"));
             return;
           }
           const hint =
             refused.length > 0
-              ? T("已加入 {0} 个；{1} 项放不进快速访问（只收文件夹和工作区）", [added.length, refused.length])
-              : T("已放到快速访问");
+              ? T("export.addedCannotBookmarkedFoldersWorkspaces", [added.length, refused.length])
+              : T("export.movedQuickAccess");
           mutate(
             () => apiSend("POST", "/quick-access", { ids: [...current, ...added] }),
             hint,
@@ -276,7 +276,7 @@
             (result) => {
               const skipped = Array.isArray(result?.skipped) ? result.skipped : [];
               return skipped.length > 0
-                ? T("{0} 项没能加入快速访问（只收文件夹和工作区）", [skipped.length])
+                ? T("export.bookmarkedFoldersWorkspaces", [skipped.length])
                 : null;
             },
           );
@@ -288,7 +288,7 @@
        * togglePinOrNode, applied row by row, and in one direction read from the row under the pointer. */
       const pinMany = useCallback(() => {
         if (targets.length === 0) {
-          setHint(T("先选择要操作的项"));
+          setHint(T("common.selectSomethingActFirst"));
           return;
         }
         // Same rule as flagMany: unpin only when everything is pinned already.
@@ -304,7 +304,7 @@
             }
             await apiSend("POST", "/nodes/" + encodeURIComponent(target.targetId) + "/pin", { pinned: !pinned });
           }
-        }, pinned ? T("已取消置顶") : T("已置顶"));
+        }, pinned ? T("common.unpinned") : T("common.pinned"));
       }, [blockedByBinding, bulkTargetOf, isPinned, mutate, targets]);
 
       /** Quick access of one row: the container it points at is parked in the strip. */
@@ -322,7 +322,7 @@
        * anything else rather than inventing a home for it. One direction, read once, exactly like pinMany. */
       const quickMany = useCallback(() => {
         if (targets.length === 0) {
-          setHint(T("先选择要操作的项"));
+          setHint(T("common.selectSomethingActFirst"));
           return;
         }
         const parked = targets.every((id) => isParked(id));
@@ -333,7 +333,7 @@
             if (!target || target.sessionId) continue;
             await apiSend("POST", "/nodes/" + encodeURIComponent(target.targetId) + "/quick-access", { quickAccess: !parked });
           }
-        }, parked ? T("已移出快速访问") : T("已放到快速访问"));
+        }, parked ? T("export.removedQuickAccess") : T("export.movedQuickAccess"));
       }, [blockedByBinding, bulkTargetOf, isParked, mutate, targets]);
       /** Pin whatever is selected: a session uses DSH's pin, a container uses the plugin's own. One button, one
        * visual band, two stores. */
@@ -363,7 +363,7 @@
               link.click();
               link.remove();
             }
-            setHint(T("已导出 {0}", [kind === "jsonl" ? "JSONL" : "Markdown"]));
+            setHint(T("export.exported", [kind === "jsonl" ? "JSONL" : "Markdown"]));
           } catch (error) {
             setHint(String(error?.message ?? error));
           }
@@ -383,13 +383,13 @@
           // panel looks exactly like one that never opened, so "opened" alone would be a lie half the time.
           try {
             const result = await apiSend("POST", `/workspaces/${encodeURIComponent(id)}/reveal`, {});
-            const path = result?.path ?? T("工作区目录");
+            const path = result?.path ?? T("export.workspaceFolder");
             const detail = result?.detail ?? "";
-            if (detail === "behind") setHint(T("已打开 {0}，但窗口没有到前台", [path]));
-            else if (detail === "activated") setHint(T("已打开 {0}（未能确认是否在前台）", [path]));
-            else setHint(T("已在文件管理器中打开 {0}", [path]));
+            if (detail === "behind") setHint(T("export.openedWindowComeFront", [path]));
+            else if (detail === "activated") setHint(T("export.openedConfirmCameFront", [path]));
+            else setHint(T("export.openedFileManager", [path]));
           } catch (error) {
-            setHint(T("打开失败：{0}", [error?.message ?? error]));
+            setHint(T("export.open", [error?.message ?? error]));
           }
         },
         [],
@@ -404,11 +404,11 @@
           try {
             const result = await apiSend("POST", `/sessions/${encodeURIComponent(id)}/log-path`, {});
             const path = typeof result?.path === "string" ? result.path : "";
-            if (!path) throw new Error(T("宿主没有返回路径"));
+            if (!path) throw new Error(T("export.hostReturnedPath"));
             const copied = await copyText(path);
-            setHint(copied ? T("已复制文件路径：{0}", [result?.name ?? path]) : T("复制失败，请手动复制：{0}", [path]));
+            setHint(copied ? T("export.filePathCopied", [result?.name ?? path]) : T("export.copyFailedCopyHand", [path]));
           } catch (error) {
-            setHint(T("获取路径失败：{0}", [error?.message ?? error]));
+            setHint(T("export.getPath", [error?.message ?? error]));
           }
         },
         [],
@@ -423,11 +423,11 @@
           try {
             const result = await apiSend("POST", `/workspaces/${encodeURIComponent(id)}/path`, {});
             const path = typeof result?.path === "string" ? result.path : "";
-            if (!path) throw new Error(T("宿主没有返回路径"));
+            if (!path) throw new Error(T("export.hostReturnedPath"));
             const copied = await copyText(path);
-            setHint(copied ? T("已复制文件夹地址：{0}", [path]) : T("复制失败，请手动复制：{0}", [path]));
+            setHint(copied ? T("export.folderPathCopied", [path]) : T("export.copyFailedCopyHand", [path]));
           } catch (error) {
-            setHint(T("获取路径失败：{0}", [error?.message ?? error]));
+            setHint(T("export.getPath", [error?.message ?? error]));
           }
         },
         [],
@@ -442,9 +442,9 @@
           try {
             const result = await apiSend("POST", `/sessions/${encodeURIComponent(id)}/reveal-dir`, {});
             await load(true);
-            setHint(T("已在文件管理器中打开 {0}", [result?.path ?? T("会话目录")]));
+            setHint(T("export.openedFileManager", [result?.path ?? T("export.sessionFolder")]));
           } catch (error) {
-            setHint(T("打开失败：{0}", [error?.message ?? error]));
+            setHint(T("export.open", [error?.message ?? error]));
             await load(true);
           }
         },
@@ -453,16 +453,16 @@
 
       const body = () => {
         if (boot.phase === "loading") {
-          return h("div", { className: "se-searching" }, h("div", { className: "empty" }, h("div", { className: "t" }, T("正在读取会话…"))));
+          return h("div", { className: "se-searching" }, h("div", { className: "empty" }, h("div", { className: "t" }, T("export.readingSession"))));
         }
         if (boot.phase === "error") {
           return h(
             "div",
             { className: "empty", style: { flex: 1 } },
             h("div", { className: "big" }, h(Icon, { name: "x", size: 30 })),
-            h("div", { className: "t" }, T("加载失败")),
+            h("div", { className: "t" }, T("export.failedLoad")),
             h("div", { className: "s" }, boot.error ?? ""),
-            h("button", { className: "act", onClick: () => load(true) }, T("重试")),
+            h("button", { className: "act", onClick: () => load(true) }, T("common.retry")),
           );
         }
         return h(
@@ -498,7 +498,7 @@
             onDropOnQuick: dropOnQuickAccess,
             sessionsById,
           }),
-          h("div", { className: "rsz", title: T("拖动调整左侧宽度（双击归位）"), onMouseDown: (event) => resizePane(event, "tree"), onDoubleClick: () => resetPane("tree") }),
+          h("div", { className: "rsz", title: T("export.dragResizeLeftPaneDoubleClickReset"), onMouseDown: (event) => resizePane(event, "tree"), onDoubleClick: () => resetPane("tree") }),
           h(ListPane, {
             sessions: filteredInScope,
             sessionsById,
@@ -554,7 +554,7 @@
             onHint: setHint,
           }),
           detailMode === "dock"
-            ? h("div", { className: "rsz rsz-detail", title: T("拖动调整详情宽度（双击归位）"), onMouseDown: (event) => resizePane(event, "detail"), onDoubleClick: () => resetPane("detail") })
+            ? h("div", { className: "rsz rsz-detail", title: T("export.dragResizeDetailsPaneDoubleClickReset"), onMouseDown: (event) => resizePane(event, "detail"), onDoubleClick: () => resetPane("detail") })
             : null,
           h(DetailPane, {
             // Column or card: the same pane, laid out as the third column or as a card over the body. Only the
@@ -634,12 +634,12 @@
         })),
         { sep: true },
         {
-          label: T("递增"),
+          label: T("export.increase"),
           icon: sortDir === "asc" ? "check" : "minus",
           run: () => setSortDir("asc"),
         },
         {
-          label: T("递减"),
+          label: T("export.decrease"),
           icon: sortDir === "desc" ? "check" : "minus",
           run: () => setSortDir("desc"),
         },
@@ -653,9 +653,9 @@
 
       const createItems = [
         ...(canStartDraft(scope, tree)
-          ? [{ label: T("新建会话"), icon: "plus", key: "Ctrl+N", run: () => newSession() }]
+          ? [{ label: T("common.newSession"), icon: "plus", key: "Ctrl+N", run: () => newSession() }]
           : []),
-        { label: T("新建文件夹"), icon: "folderplus", run: () => newFolder() },
+        { label: T("common.newFolder"), icon: "folderplus", run: () => newFolder() },
       ];
 
       // "More" is a short list of things that have nowhere else to live. A command that already has a control on
@@ -665,30 +665,30 @@
       const moreItems = [
         // Undo belongs here as well as on Ctrl+Z: a mouse-only user has no
         // other way to reach it (S6).
-        { label: T("撤回"), icon: "refresh", key: "Ctrl+Z", run: () => undo() },
+        { label: T("export.undo"), icon: "refresh", key: "Ctrl+Z", run: () => undo() },
         // Refresh means both halves: this list, and DSH's own sidebar. A window can only ask for the second one
         // through the Host.
-        { label: T("刷新"), icon: "refresh", key: "F5", run: () => { load(true); void requestDshRefresh(); } },
+        { label: T("common.refresh"), icon: "refresh", key: "F5", run: () => { load(true); void requestDshRefresh(); } },
         { sep: true },
         {
-          label: listSettings.autoCollapse ? T("自动折叠：开") : T("自动折叠：关"),
+          label: listSettings.autoCollapse ? T("export.autoCollapseOn") : T("export.autoCollapseOff"),
           icon: listSettings.autoCollapse ? "check" : "minus",
           run: () => saveListSettings({ autoCollapse: !listSettings.autoCollapse }),
         },
         {
-          label: listSettings.showArchived ? T("显示已归档的会话") : T("隐藏已归档的会话"),
+          label: listSettings.showArchived ? T("export.showArchivedSessions") : T("export.hideArchivedSessions"),
           icon: listSettings.showArchived ? "check" : "minus",
           run: () => saveListSettings({ showArchived: !listSettings.showArchived }),
         },
         {
           // "Filter empty sessions" — a shortcut to the settings switch, not a second copy of the preference:
           // both write the same `list.hideBlank`.
-          label: listSettings.hideBlank ? T("过滤空会话：开") : T("过滤空会话：关"),
+          label: listSettings.hideBlank ? T("export.hideEmptySessionsOn") : T("export.hideEmptySessionsOff"),
           icon: listSettings.hideBlank ? "check" : "minus",
           run: () => saveListSettings({ hideBlank: !listSettings.hideBlank }),
         },
         { sep: true },
-        { label: T("更多设置…"), icon: "settings", run: () => openSettingsPage() },
+        { label: T("export.settings"), icon: "settings", run: () => openSettingsPage() },
       ];
 
       // The row context menu (target resolution, item list, and the one-render delay before it opens) lives in

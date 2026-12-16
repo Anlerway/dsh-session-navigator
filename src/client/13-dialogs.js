@@ -46,15 +46,15 @@
       return new Promise((resolve) => {
         dialogStore.open({
           kind: "confirm",
-          title: options?.title ?? T("确认"),
+          title: options?.title ?? T("dialogs.confirm"),
           message: options?.message ?? "",
-          confirmLabel: options?.confirmLabel ?? T("确定"),
-          cancelLabel: options?.cancelLabel ?? T("取消"),
+          confirmLabel: options?.confirmLabel ?? T("dialogs.ok"),
+          cancelLabel: options?.cancelLabel ?? T("common.cancel"),
           danger: options?.danger === true,
           // `acknowledge` turns a destructive confirm into DSH's RiskConfirmation shape, which
           // requires ticking a box first.
           acknowledge:
-            options?.acknowledge === true ? options.acknowledgeLabel ?? T("我明白此操作不可撤销") : null,
+            options?.acknowledge === true ? options.acknowledgeLabel ?? T("common.understandCannotUndone") : null,
           resolve,
         });
       });
@@ -74,12 +74,12 @@
           new Promise((resolve) => {
             dialogStore.open({
               kind: "prompt",
-              title: options?.title ?? T("输入"),
+              title: options?.title ?? T("common.input"),
               message: options?.message ?? "",
               placeholder: options?.placeholder ?? "",
               value: options?.value ?? "",
-              confirmLabel: options?.confirmLabel ?? T("确定"),
-              cancelLabel: options?.cancelLabel ?? T("取消"),
+              confirmLabel: options?.confirmLabel ?? T("dialogs.ok"),
+              cancelLabel: options?.cancelLabel ?? T("common.cancel"),
               maxLength: Number.isFinite(options?.maxLength) ? options.maxLength : 64,
               validate: typeof options?.validate === "function" ? options.validate : null,
               resolve,
@@ -129,7 +129,7 @@
             open: true,
             onClose,
             title,
-            closeLabel: T("关闭"),
+            closeLabel: T("common.close"),
             description,
             footer: footer == null ? undefined : scope(footer),
             className: "se-dsh-dialog" + (wide ? " wide" : ""),
@@ -161,7 +161,7 @@
             icon ? h("span", { className: "fic" }, h(Icon, { name: icon, size: 13 })) : null,
             h("span", { className: "ftitle" }, title),
             h("span", { className: "spacer" }),
-            h("button", { type: "button", className: "wbtn", title: T("关闭"), onClick: onClose }, h(Icon, { name: "x", size: 13 })),
+            h("button", { type: "button", className: "wbtn", title: T("common.close"), onClick: onClose }, h(Icon, { name: "x", size: 13 })),
           ),
           h(
             "div",
@@ -201,7 +201,7 @@
           if (dialog.validate) {
             const verdict = dialog.validate(text);
             if (verdict !== true) {
-              setError(typeof verdict === "string" ? verdict : T("输入不合法"));
+              setError(typeof verdict === "string" ? verdict : T("dialogs.invalidInput"));
               return;
             }
           }
@@ -223,7 +223,7 @@
           description: dialog.message,
           acknowledgeLabel: dialog.acknowledge,
           cancelLabel: dialog.cancelLabel,
-          closeLabel: T("关闭"),
+          closeLabel: T("common.close"),
           confirmLabel: dialog.confirmLabel,
           acknowledged,
           onAcknowledgedChange: setAcknowledged,
@@ -278,7 +278,7 @@
 
       const footer =
         dialog.kind === "panel"
-          ? h("button", { type: "button", className: "act", onClick: close }, dialog.closeLabel ?? T("关闭"))
+          ? h("button", { type: "button", className: "act", onClick: close }, dialog.closeLabel ?? T("common.close"))
           : [
               h("button", { key: "cancel", type: "button", className: "act", onClick: close }, dialog.cancelLabel),
               h(

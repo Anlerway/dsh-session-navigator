@@ -1,4 +1,4 @@
-Notes de version : V1.3.1
+Notes de version : V1.4.0
 
 Principaux changements
 

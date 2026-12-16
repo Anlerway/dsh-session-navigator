@@ -181,14 +181,14 @@
           : h("span", { className: "lbl" }, label),
         // The pinned mark: the row stays where it lives and only sorts first, so this glyph is the whole
         // visible difference (see the .tpin rule).
-        pinned ? h("span", { className: "tpin", title: T("已置顶") }, h(Icon, { name: "pin", size: 10 })) : null,
+        pinned ? h("span", { className: "tpin", title: T("common.pinned") }, h(Icon, { name: "pin", size: 10 })) : null,
         // A shortcut is a reference and says so in words: the row keeps the target's glyph, the label marks it
         // as a pointer, and the hint carries the lifecycle rule — deleting it is refused, unlinking is the way out.
         tone === "shortcut"
           ? h(
               "span",
-              { className: "sctag", title: T("快捷方式 · 删除只移除标注，原文件保留") },
-              T("快捷方式"),
+              { className: "sctag", title: T("tree.shortcutDeletingRemovesMarkFileStays") },
+              T("common.shortcut"),
             )
           : null,
         // Same affordance as a list row: the pencil appears on hover/selection only.
@@ -197,7 +197,7 @@
               "span",
               {
                 className: "nm-editbtn",
-                title: T("重命名"),
+                title: T("common.rename"),
                 onClick: (event) => {
                   event.stopPropagation();
                   onBeginRename();
@@ -301,11 +301,11 @@
             if (sources.length === 0) return;
             const legal = sources.filter((source) => canDropInTree(source, id, nodes, children));
             if (legal.length === 0) {
-              onHint?.(T("这里放不下：工作区不能放进工作区，含工作区的文件夹也不能再放一个工作区"));
+              onHint?.(T("common.fitWorkspaceCannotGoInsideWorkspaceFolder"));
               return;
             }
             if (legal.length < sources.length) {
-              onHint?.(T("这里放不下：工作区不能放进工作区，含工作区的文件夹也不能再放一个工作区"));
+              onHint?.(T("common.fitWorkspaceCannotGoInsideWorkspaceFolder"));
             }
             onMove?.(legal, id);
           },
@@ -325,7 +325,7 @@
                     onPlaceSessions?.(ids, id);
                   } else if (node.accepts?.shortcut && onDropShortcut) {
                     onDropShortcut(id, ids);
-                    onHint?.(T("已创建快捷方式（原位置不变）"));
+                    onHint?.(T("tree.shortcutCreatedStays"));
                   }
                 }
               : undefined,
@@ -343,12 +343,12 @@
       const pinnedMap = pins ?? {};
       const trashCount = counts[FIXED.trash] ?? 0;
       const fixedEntries = [
-        { id: FIXED.root, icon: "folder", get label() { return T("根目录"); }, count: counts[FIXED.root] ?? 0 },
-        { id: FIXED.all, icon: "details", get label() { return T("所有会话"); }, count: counts[FIXED.all] ?? 0 },
-        { id: FIXED.ungrouped, icon: "chat", get label() { return T("未分组"); }, count: counts[FIXED.ungrouped] ?? 0 },
-        { id: FIXED.trash, icon: "trash", get label() { return T("回收站"); }, count: trashCount },
-        { id: FIXED.todos, icon: "todo", get label() { return T("待办"); }, count: counts[FIXED.todos] ?? 0 },
-        { id: FIXED.favorites, icon: "star", get label() { return T("收藏"); }, count: counts[FIXED.favorites] ?? 0 },
+        { id: FIXED.root, icon: "folder", get label() { return T("common.root"); }, count: counts[FIXED.root] ?? 0 },
+        { id: FIXED.all, icon: "details", get label() { return T("common.allSessions"); }, count: counts[FIXED.all] ?? 0 },
+        { id: FIXED.ungrouped, icon: "chat", get label() { return T("common.ungrouped"); }, count: counts[FIXED.ungrouped] ?? 0 },
+        { id: FIXED.trash, icon: "trash", get label() { return T("common.trash"); }, count: trashCount },
+        { id: FIXED.todos, icon: "todo", get label() { return T("common.toDo"); }, count: counts[FIXED.todos] ?? 0 },
+        { id: FIXED.favorites, icon: "star", get label() { return T("common.favorites"); }, count: counts[FIXED.favorites] ?? 0 },
       ];
 
       // Root, ungrouped, todos and favorites accept drops (a shortcut, a folder, a session into ungrouped); the
@@ -417,7 +417,7 @@
                 const types = Array.from(event.dataTransfer?.types ?? []);
                 // A session cannot become a bookmark, so the band says where the file *can* go.
                 if (types.includes(SESSION_DRAG_TYPE)) {
-                  quickSay(T("会话不能放进快速访问：拖到里面某个文件夹那一行上"));
+                  quickSay(T("tree.sessionCannotBookmarkedDropOneFolderRows"));
                   return;
                 }
                 const sources = quickSources();
@@ -435,7 +435,7 @@
                 // instead of promising it was parked for an id the host would only skip.
                 const bookmarkable = sources.filter((id) => isBookmarkableNode(nodes[id]));
                 if (bookmarkable.length === 0) {
-                  quickSay(T("快速访问只能放文件夹或工作区"));
+                  quickSay(T("common.quickAccessHoldsFoldersWorkspaces"));
                   event.dataTransfer.dropEffect = "none";
                   return;
                 }
@@ -477,14 +477,14 @@
           {
             key: "cap-quick",
             className: "tcap",
-            title: T("把文件夹或工作区拖到这里加入快速访问；拖到下面的行上则放进那个文件夹"),
+            title: T("tree.dragFolderWorkspaceAddBookmarkDropRow"),
           },
-          T("快速访问"),
+          T("tree.quickAccess"),
         ),
       );
       if (quickRows.length === 0) {
         // An empty band still says what it is for: this line is the reminder, the band around it the target.
-        quickBand.push(h("div", { key: "quick-empty", className: "tghost" }, T("把文件夹或工作区拖到这里")));
+        quickBand.push(h("div", { key: "quick-empty", className: "tghost" }, T("tree.dragFolderWorkspace")));
       }
       for (const id of quickRows) {
           const node = nodes[id];
@@ -533,7 +533,7 @@
       );
 
       rows.push(h("div", { key: "sep-dir", className: "tsep" }));
-      rows.push(h("div", { key: "cap-dir", className: "tcap" }, T("目录")));
+      rows.push(h("div", { key: "cap-dir", className: "tcap" }, T("common.folders")));
 
       // A function declaration rather than a const arrow: it recurses into itself and the tree walk below calls
       // it, so a `const` would still be in its temporal dead zone there.

@@ -23,15 +23,15 @@
         const raw = String(error?.message ?? error ?? "").trim();
         // The chip clamps this; the copy button hands over the whole line.
         lastErrorLog = errorLogOf(error);
-        if (code === "session-active") return T("这个会话正在生成回复，暂时不能移动或删除；等这次运行结束（或先停止它）再试");
-        if (code === "subagent-unsupported") return T("子智能体跟随父会话，不能单独操作：请选择父会话");
-        if (code === "target-exists") return T("目标位置已有同名会话，未覆盖");
-        if (code === "workspace-not-found") return T("目标工作区不存在，或它的目录已经失效");
-        if (code === "session-not-found") return T("这个会话不存在，或已经被永久删除");
-        if (code === "node-not-found") return T("这个位置已经不存在了，刷新后再试");
-        if (code === "revision-conflict") return T("数据已被其他窗口修改，已重新载入，请再试一次");
-        if (code === "workspace-path-mismatch") return T("目标工作区的路径和磁盘上的真实路径对不上，DSH 认不出这个目录；删掉这个工作区再重新添加一次即可");
-        if (!raw) return T("操作失败，请重试");
+        if (code === "session-active") return T("mutations.sessionStillGeneratingReplyCannotMovedDeleted");
+        if (code === "subagent-unsupported") return T("mutations.pickParentSession");
+        if (code === "target-exists") return T("mutations.sessionNameAlreadyNothingOverwritten");
+        if (code === "workspace-not-found") return T("mutations.workspaceGoneFolderLongerExists");
+        if (code === "session-not-found") return T("mutations.sessionExistPurged");
+        if (code === "node-not-found") return T("mutations.placeGoneRefreshTry");
+        if (code === "revision-conflict") return T("mutations.anotherWindowChangedDataReloadedPleaseTry");
+        if (code === "workspace-path-mismatch") return T("mutations.workspaceStoredPathLongerMatchesFolderDisk");
+        if (!raw) return T("mutations.actionFailedPleaseTry");
         return raw;
       }, []);
 
@@ -46,7 +46,7 @@
           const detail = String(lastErrorLog || shown || "").trim();
           if (!detail) return;
           const copied = await copyText(detail);
-          setHint(copied ? T("错误日志已复制") : T("复制失败，请重试"));
+          setHint(copied ? T("mutations.errorLogCopied") : T("mutations.copyTry"));
         },
         [setHint],
       );
@@ -90,14 +90,14 @@
           const results = Array.isArray(payload?.results) ? payload.results : [];
           const failed = results.filter((entry) => entry && entry.ok === false);
           if (failed.length === 0) return null;
-          const verb = copy ? T("复制") : T("移动");
+          const verb = copy ? T("common.copy") : T("mutations.move");
           const reason = describeError(failed[0]);
-          if (failed.length === results.length) return T("{0} 个会话都没能{1}：{2}", [failed.length, verb, reason]);
+          if (failed.length === results.length) return T("mutations.failedAllSessions", [failed.length, verb, reason]);
           const names = failed
             .slice(0, 3)
             .map((entry) => sessionsById.get(entry.sessionId)?.displayTitle ?? entry.sessionId);
-          const label = names.join(T("、")) + (failed.length > names.length ? T(" 等") : "");
-          return T("已{0} {1} 个会话；{2} 个没成功（{3}）：{4}", [
+          const label = names.join(T("common.item")) + (failed.length > names.length ? T("mutations.andMore") : "");
+          return T("mutations.doneSessionSSucceededFailed", [
             verb,
             results.length - failed.length,
             failed.length,
@@ -118,7 +118,7 @@
         (verb, payload) => {
           const errors = Array.isArray(payload?.errors) ? payload.errors.filter((entry) => entry?.sessionId) : [];
           if (errors.length === 0) return null;
-          return T("{0} 个会话没能{1}：{2}", [errors.length, verb, describeError(errors[0])]);
+          return T("mutations.failedSessionS", [errors.length, verb, describeError(errors[0])]);
         },
         [describeError],
       );
@@ -130,13 +130,13 @@
         // window.prompt is disabled in Electron and returns null, so the name comes
         // from a dialog.
         const name = await dialogs.ask({
-          title: T("新建文件夹"),
-          message: T("文件夹建在当前所在的目录里，取消则不创建。"),
-          placeholder: T("新建文件夹"),
-          value: T("新建文件夹"),
-          confirmLabel: T("创建"),
+          title: T("common.newFolder"),
+          message: T("mutations.folderCreatedFolderCancelCreatesNothing"),
+          placeholder: T("common.newFolder"),
+          value: T("common.newFolder"),
+          confirmLabel: T("common.created"),
           maxLength: 64,
-          validate: (text) => (text ? true : T("文件夹名称不能为空")),
+          validate: (text) => (text ? true : T("mutations.folderNeedsName")),
         });
         if (name === null) return;
         const trimmed = name.trim();
@@ -160,7 +160,7 @@
           if (result?.id) setSelected(result.id);
           // The host numbers a duplicate name (workspace → workspace (1)), so quote the stored one.
           const stored = result?.folder?.name ?? trimmed;
-          setHint(T("已新建文件夹「{0}」", [stored]));
+          setHint(T("mutations.createdFolder", [stored]));
         } catch (error) {
           setHint(String(error?.message ?? error));
           if (error?.code === "revision-conflict") await load(true);
@@ -173,17 +173,17 @@
           const id = typeof targetId === "string" && targetId ? targetId : scope;
           const node = tree?.nodes?.[id];
           if (!node || node.type !== "folder" || node.fixed) {
-            setHint(T("只有自建文件夹可以删除"));
+            setHint(T("mutations.foldersCreatedDeleted"));
             return;
           }
           const confirmed = await dialogs.confirm({
-            title: T("删除文件夹"),
-            message: T("删除「{0}」？其中的内容会移动到上一级，不会丢失。", [node.name]),
-            confirmLabel: T("删除"),
+            title: T("common.deleteFolder"),
+            message: T("mutations.deleteContentsMoveOneLevelNothingLost", [node.name]),
+            confirmLabel: T("common.delete"),
             danger: true,
           });
           if (!confirmed) return;
-          mutate(() => apiSend("DELETE", `/folders/${encodeURIComponent(id)}?lift=1`), T("已删除文件夹"));
+          mutate(() => apiSend("DELETE", `/folders/${encodeURIComponent(id)}?lift=1`), T("mutations.folderDeleted"));
         },
         [dialogs, mutate, scope, tree],
       );
@@ -223,8 +223,8 @@
           if (bound.length === 0) return false;
           setHint(
             bound.length === 1
-              ? T("子智能体跟随父会话，不能单独操作：请选择父会话")
-              : T("{0} 个子智能体跟随父会话，不能单独操作：请选择父会话", [bound.length]),
+              ? T("mutations.pickParentSession")
+              : T("mutations.pickParentSessionCount", [bound.length]),
           );
           return true;
         },
@@ -331,23 +331,23 @@
       // pointers, so the sessions keep their files, workspaces and bin.
       const emptyContainer = useCallback(
         async (container) => {
-          const what = container === FIXED.favorites ? T("收藏") : T("待办");
+          const what = container === FIXED.favorites ? T("common.favorites") : T("common.toDo");
           const pointers = Object.entries(tree?.nodes ?? {})
             .filter(([, node]) => node?.kind === "shortcut" && node.parent === container)
             .map(([id]) => id);
           if (pointers.length === 0) {
-            setHint(T("「{0}」里没有内容", [what]));
+            setHint(T("mutations.alreadyEmpty", [what]));
             return;
           }
           const confirmed = await dialogs.confirm({
-            title: T("清空{0}", [what]),
-            message: T("清空{0}？{1} 个快捷方式会被移出，原会话不会删除。", [what, pointers.length]),
-            confirmLabel: T("清空"),
+            title: T("common.empty", [what]),
+            message: T("mutations.emptyShortcutsRemovedSessionDeleted", [what, pointers.length]),
+            confirmLabel: T("mutations.empty"),
           });
           if (!confirmed) return;
           await mutate(async () => {
             for (const id of pointers) await apiSend("DELETE", `/shortcuts/${encodeURIComponent(id)}`);
-          }, T("已清空{0}（{1} 个）", [what, pointers.length]));
+          }, T("mutations.emptiedItems", [what, pointers.length]));
           setChecked(new Set());
         },
         [dialogs, mutate, setChecked, setHint, tree],
@@ -378,18 +378,18 @@
             })
             .filter((entry) => entry.shortcutId);
           if (removing.length === 0) return;
-          const what = container === FIXED.favorites ? T("收藏") : T("待办");
+          const what = container === FIXED.favorites ? T("common.favorites") : T("common.toDo");
           const confirmed = await dialogs.confirm({
-            title: T("移出{0}", [what]),
-            message: T("是否移出{0}？原文件不会删除，只是不再出现在「{0}」里。", [what]),
-            confirmLabel: T("移出"),
+            title: T("common.remove", [what]),
+            message: T("mutations.removeNothingDeletedStopsAppearing", [what]),
+            confirmLabel: T("mutations.remove"),
           });
           if (!confirmed) return;
           await mutate(async () => {
             for (const entry of removing) {
               await apiSend("DELETE", `/shortcuts/${encodeURIComponent(entry.shortcutId)}`);
             }
-          }, T("已移出{0}（{1} 个）", [what, removing.length]));
+          }, T("mutations.removedFromCount", [what, removing.length]));
           setChecked(new Set());
           return;
         }
@@ -401,7 +401,7 @@
           // A row menu names its own row: when that holds nothing deletable, say so rather
           // than falling back to a folder the user never pointed at.
           if (named) {
-            setHint(T("这一项没有可删除的内容"));
+            setHint(T("mutations.nothingDeleted"));
             return;
           }
           // Nothing checked and no session selected: delete applies to the folder the user
@@ -412,12 +412,12 @@
         if (scope === FIXED.trash) {
           // Purging is the one write with no undo, so it asks for a typed acknowledgement.
           const confirmed = await dialogs.confirm({
-            title: T("永久删除"),
-            message: T("永久删除 {0} 个会话？日志和全部历史都会从磁盘移除。", [ids.length]),
-            confirmLabel: T("永久删除"),
+            title: T("common.deletePermanently"),
+            message: T("mutations.permanentlyDeleteSessionsLogsFullHistoryLeave", [ids.length]),
+            confirmLabel: T("common.deletePermanently"),
             danger: true,
             acknowledge: true,
-            acknowledgeLabel: T("我明白此操作不可撤销"),
+            acknowledgeLabel: T("common.understandCannotUndone"),
           });
           if (!confirmed) return;
           mutate(
@@ -429,29 +429,29 @@
               await requestDshRefresh({ removed: ids });
               return result;
             },
-            T("已永久删除 {0} 个会话", [ids.length]),
-            (payload) => binFailureHint(T("永久删除"), payload),
+            T("mutations.permanentlyDeletedSessions", [ids.length]),
+            (payload) => binFailureHint(T("common.deletePermanently"), payload),
           );
           return;
         }
         const parts = [];
-        if (workspaces.length > 0) parts.push(T("{0} 个工作区（删除登记，会话移到「未分组」）", [workspaces.length]));
-        if (folders.length > 0) parts.push(T("{0} 个文件夹（其中内容会移到上一级）", [folders.length]));
-        if (ids.length > 0) parts.push(T("{0} 个会话（移入回收站）", [ids.length]));
-        if (shortcuts.length > 0) parts.push(T("{0} 个快捷方式（原文件保留）", [shortcuts.length]));
+        if (workspaces.length > 0) parts.push(T("mutations.workspacesRegistrationDeletedSessionsGoUngrouped", [workspaces.length]));
+        if (folders.length > 0) parts.push(T("mutations.foldersContentsMoveOneLevel", [folders.length]));
+        if (ids.length > 0) parts.push(T("mutations.sessionsMovedTrash", [ids.length]));
+        if (shortcuts.length > 0) parts.push(T("mutations.shortcutsFileStays", [shortcuts.length]));
         const doneParts = [];
-        if (workspaces.length > 0) doneParts.push(T("已删除 {0} 个工作区", [workspaces.length]));
-        if (folders.length > 0) doneParts.push(T("已删除 {0} 个文件夹", [folders.length]));
-        if (ids.length > 0) doneParts.push(T("已移入回收站 {0} 个会话", [ids.length]));
-        if (shortcuts.length > 0) doneParts.push(T("已移除 {0} 个快捷方式", [shortcuts.length]));
+        if (workspaces.length > 0) doneParts.push(T("mutations.deletedWorkspaces", [workspaces.length]));
+        if (folders.length > 0) doneParts.push(T("mutations.deletedFolders", [folders.length]));
+        if (ids.length > 0) doneParts.push(T("mutations.movedSessionsBin", [ids.length]));
+        if (shortcuts.length > 0) doneParts.push(T("mutations.removedShortcuts", [shortcuts.length]));
         // A running session is stopped before its payload moves, so the question mentions
         // it; counting the same rows the delete acts on keeps the number honest.
         const running = ids.filter((id) => sessionsById.get(id)?.running === true).length;
-        const warning = running > 0 ? " " + T("其中 {0} 个正在运行，会先中断它们。", [running]) : "";
+        const warning = running > 0 ? " " + T("mutations.themRunningDeletingInterruptsThemFirst", [running]) : "";
         const confirmed = await dialogs.confirm({
-          title: T("删除"),
-          message: T("删除 {0}？", [parts.join(T("，以及 "))]) + warning,
-          confirmLabel: T("删除"),
+          title: T("common.delete"),
+          message: T("mutations.delete", [parts.join(T("mutations.and"))]) + warning,
+          confirmLabel: T("common.delete"),
           danger: true,
         });
         if (!confirmed) return;
@@ -477,13 +477,13 @@
           if (ids.length > 0) {
             trashed = await binWrite("POST", "/trash", { ids });
             undoStack.current.push({
-              label: T("已还原 {0} 个会话", [ids.length]),
+              label: T("mutations.restoredSessions", [ids.length]),
               run: () => binWrite("POST", "/restore", { ids }),
             });
           }
           setChecked(new Set());
           return trashed;
-        }, doneParts.join(T("，")), (payload) => binFailureHint(T("删除"), payload));
+        }, doneParts.join(T("mutations.item")), (payload) => binFailureHint(T("common.delete"), payload));
       }, [
         binFailureHint,
         describeError,
@@ -507,7 +507,7 @@
         const named = explicit.length > 0;
         const ids = idsToActOn(explicit);
         if (ids.length === 0) {
-          setHint(named ? T("这一项没有可还原的会话") : T("先选择要还原的会话"));
+          setHint(named ? T("mutations.nothingRestored") : T("mutations.selectSessionRestore"));
           return;
         }
         mutate(async () => {
@@ -516,36 +516,36 @@
           // skipped one would delete something else.
           if (Array.isArray(restored?.restored) && restored.restored.length > 0) {
             undoStack.current.push({
-              label: T("已重新删除 {0} 个会话", [restored.restored.length]),
+              label: T("mutations.deletedSessions", [restored.restored.length]),
               run: () => binWrite("POST", "/trash", { ids: restored.restored }),
             });
           }
           return restored;
-        }, T("已还原 {0} 个会话", [ids.length]), (payload) => binFailureHint(T("还原"), payload));
+        }, T("mutations.restoredSessions", [ids.length]), (payload) => binFailureHint(T("common.restore"), payload));
       }, [binFailureHint, idsToActOn, mutate]);
 
       const emptyTrashNow = useCallback(async () => {
         const count = allSessions.filter((session) => session.trashed).length;
         if (count === 0) {
-          setHint(T("回收站已经是空的"));
+          setHint(T("mutations.trashAlreadyEmpty"));
           return;
         }
         const confirmed = await dialogs.confirm({
-          title: T("清空回收站"),
-          message: T("清空回收站？{0} 个会话会被永久删除，日志和历史都不会保留。", [count]),
-          confirmLabel: T("清空"),
+          title: T("common.emptyTrash"),
+          message: T("mutations.emptyTrashSessionsDeletedGoodLogsHistory", [count]),
+          confirmLabel: T("mutations.empty"),
           danger: true,
           acknowledge: true,
-          acknowledgeLabel: T("我明白此操作不可撤销"),
+          acknowledgeLabel: T("common.understandCannotUndone"),
         });
         if (!confirmed) return;
-        mutate(() => binWrite("POST", "/trash/empty", {}), T("已清空回收站"));
+        mutate(() => binWrite("POST", "/trash/empty", {}), T("mutations.trashEmptied"));
       }, [allSessions, dialogs, mutate]);
 
       const toggleFlag = useCallback(
         (flag) => {
           if (targets.length === 0) {
-            setHint(T("先选择要操作的会话"));
+            setHint(T("common.selectSessionFirst"));
             return;
           }
           // A delegation is part of its parent's run, so the flag belongs on the parent.
@@ -555,7 +555,7 @@
           const container = flag === "favorite" ? FIXED.favorites : FIXED.todos;
           const currentValue = sessionsById.get(targets[0])?.[flag] === true;
           const next = !currentValue;
-          const what = flag === "favorite" ? T("收藏") : T("待办");
+          const what = flag === "favorite" ? T("common.favorites") : T("common.toDo");
           mutate(async () => {
             for (const id of targets) {
               const existing = shortcutFor(container, id);
@@ -565,7 +565,7 @@
                 await apiSend("DELETE", `/shortcuts/${encodeURIComponent(existing)}`);
               }
             }
-          }, next ? T("已加入{0}", [what]) : T("已移出{0}", [what]));
+          }, next ? T("mutations.added", [what]) : T("mutations.removedFrom", [what]));
         },
         [blockedByBinding, mutate, sessionsById, shortcutFor, targets],
       );
@@ -640,11 +640,11 @@
       const flagMany = useCallback(
         (flag) => {
           if (targets.length === 0) {
-            setHint(T("先选择要操作的项"));
+            setHint(T("common.selectSomethingActFirst"));
             return;
           }
           const container = flag === "favorite" ? FIXED.favorites : FIXED.todos;
-          const what = flag === "favorite" ? T("收藏") : T("待办");
+          const what = flag === "favorite" ? T("common.favorites") : T("common.toDo");
           // Remove only when every row is already in; otherwise add what is missing.
           const already = targets.every((id) => Boolean(flagMemberIn(container, id)));
           if (blockedByBinding(targets)) return;
@@ -664,7 +664,7 @@
                 await apiSend("DELETE", `/shortcuts/${encodeURIComponent(membership)}`);
               }
             }
-          }, already ? T("已移出{0}", [what]) : T("已加入{0}", [what]));
+          }, already ? T("mutations.removedFrom", [what]) : T("mutations.added", [what]));
         },
         [blockedByBinding, bulkTargetOf, flagMemberIn, mutate, targets],
       );
@@ -708,7 +708,7 @@
             if (!tags.includes(tag)) {
               await apiSend("PATCH", `/annotations/${encodeURIComponent(id)}`, { tags: [...tags, tag] });
             }
-          }, T("已把「{0}」加入标签库", [tag]));
+          }, T("mutations.addedLibrary", [tag]));
         },
         [mutate, sessionsById],
       );
@@ -716,7 +716,7 @@
       const dropTag = useCallback(
         (tag) => {
           if (!tag) return;
-          mutate(() => apiSend("DELETE", `/tags/${encodeURIComponent(tag)}`), T("已从标签库移除「{0}」", [tag]));
+          mutate(() => apiSend("DELETE", `/tags/${encodeURIComponent(tag)}`), T("mutations.removedLibrary", [tag]));
         },
         [mutate],
       );

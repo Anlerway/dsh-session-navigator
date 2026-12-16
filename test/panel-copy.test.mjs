@@ -1,7 +1,7 @@
-
 /**
- * The panel's English copy: every Chinese label the panel draws has a line in
- * `panelDict`. A label that skipped `T()` shows Chinese in an English window.
+ * The panel's English copy: every panel key the render tree draws has a line in
+ * `panelDict`. Keys are semantic English ids, so a missed lookup shows a key or
+ * an unwrapped Chinese literal in an English window.
  * @module test/panel-copy
  */
 import test from "node:test";
@@ -13,7 +13,7 @@ const here = (path) => new URL("../" + path, import.meta.url);
 const read = (path) => readFileSync(here(path), "utf8");
 
 const CLIENT = read("lib/client.js");
-const { test: internals } = loadClientBundle({ expose: ["panelDict", "T", "FIXED_META"] });
+const { test: internals } = loadClientBundle({ expose: ["panelDict", "T", "FIXED_META", "DICTS"] });
 
 /** @returns {Map<string, string>} */
 const dictionary = () => internals.panelDict();
@@ -66,7 +66,7 @@ function literals(code) {
 }
 
 /**
- * The ranges the dictionaries occupy: their keys are Chinese on purpose.
+ * The ranges the dictionaries occupy: their values may be Chinese by design.
  * @param {string} code
  * @returns {{ start: number, end: number }[]}
  */
@@ -88,8 +88,10 @@ test("every label the panel draws has an English line", () => {
   const keys = new Set([...CLIENT.matchAll(/\bT\("((?:[^"\\]|\\.)*)"/g)].map((match) => match[1]));
   assert.ok(keys.size > 300, "the panel draws a few hundred labels, and they are all T()-wrapped");
 
+  const badKeys = [...keys].filter((key) => !/^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/.test(key));
+  assert.deepEqual(badKeys, [], "every T() key must be a semantic area.name id");
   const missing = [...keys].filter((key) => typeof table[key] !== "string");
-  assert.deepEqual(missing, [], "untranslated labels: an English window would show Chinese for these");
+  assert.deepEqual(missing, [], "untranslated labels: an English window would show the key for these");
 });
 
 test("no English line is a Chinese line", () => {
@@ -99,11 +101,12 @@ test("no English line is a Chinese line", () => {
   }
 });
 
-test("a translated line keeps every placeholder its key has", () => {
+test("a translated line keeps every placeholder the Chinese line has", () => {
   const table = dictionary();
+  const chinese = internals.DICTS.zh.panel;
   for (const [key, value] of Object.entries(table)) {
     const of = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
-    assert.deepEqual(of(value), of(key), "placeholders drifted: " + key + " → " + value);
+    assert.deepEqual(of(value), of(chinese[key]), "placeholders drifted: " + key + " → " + value);
   }
 });
 
@@ -114,9 +117,7 @@ test("no Chinese literal is left standing in the panel", () => {
   for (const literal of literals(CLIENT)) {
     if (inRanges(literal.start, ranges)) continue;
     if (!CJK.test(literal.text)) continue;
-// A Chinese literal is allowed only as the key of T(...): the one place source text and lookup key are the same string.
-    const before = CLIENT.slice(Math.max(0, literal.start - 3), literal.start);
-    if (/\bT\($/.test(before)) continue;
+// Chinese belongs only in the inlined dictionaries; any literal in code would render as Chinese in an English window.
 // Only a single-line literal is policed: multi-line stylesheets and markup keep Chinese in comments a user never sees.
     if (literal.text.includes("\n")) {
       assert.match(literal.text, /[{;]/, "a multi-line Chinese literal that is not a stylesheet: " + literal.text.slice(0, 60));
@@ -128,20 +129,24 @@ test("no Chinese literal is left standing in the panel", () => {
   assert.deepEqual(bare, [], "these would render as Chinese in an English window");
 });
 
-test("the fixed folders and the default workspace follow the reader's language", () => {
-// Fixed rows are named in Chinese by the host, and the panel does not print those
-// names: it looks the label up in FIXED_META, a getter over T() that would freeze
-// at whatever language the module loaded in.
+test("the fixed folders and the default workspace use translated semantic ids", () => {
+// Fixed rows are named by the host, and the panel does not print those names: it
+// looks the label up in FIXED_META, getters over T() that would freeze at
+// whatever language the module loaded in. Their keys are semantic ids shared by
+// all ten tables.
   const table = dictionary();
-  for (const entry of Object.values(internals.FIXED_META)) {
-    const key = entry.label;
-    assert.ok(CJK.test(key), "a fixed entry's label getter returns its Chinese source text");
+  const getters = [...CLIENT.matchAll(/\[FIXED\.[A-Za-z]+\]: \{ get label\(\) \{ return T\("([^"]+)"\); \}/g)].map(
+    (match) => match[1],
+  );
+  assert.equal(getters.length, 6, "all six fixed folders read their label through T()");
+  for (const key of getters) {
+    assert.match(key, /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/, "a fixed folder's label uses a semantic id");
     assert.ok(typeof table[key] === "string" && table[key].length > 0, "no English line for the fixed folder " + key);
   }
 // The default workspace has no fixed id — the registry titles it — so the node travels with a flag.
-  assert.equal(table["默认工作区"], "Default workspace");
+  assert.equal(table["presentation.defaultWorkspace"], "Default workspace");
   assert.match(CLIENT, /if \(node\.fixed && fixed\) return fixed\.label;/);
-  assert.match(CLIENT, /if \(node\.default === true\) return T\("默认工作区"\);/);
+  assert.match(CLIENT, /if \(node\.default === true\) return T\("presentation\.defaultWorkspace"\);/);
 });
 
 test("no Chinese literal is left standing in the detached window's shim", () => {

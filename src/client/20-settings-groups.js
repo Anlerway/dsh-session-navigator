@@ -254,7 +254,7 @@
         kind: "panel",
         title: ST("setGroupComponent"),
         wide: true,
-        closeLabel: T("关闭"),
+        closeLabel: T("common.close"),
         render: () =>
           h(
             "div",

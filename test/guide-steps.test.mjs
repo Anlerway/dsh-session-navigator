@@ -21,14 +21,15 @@ test("the tour asks the strip first among the new steps and closes on a summary"
     "switch",
     "dim",
     "strip",
+    "wallpaper",
     "done",
   ]);
 });
 
-test("the closing page is the last one and follows the strip directly", () => {
+test("the closing page is the last one and follows the wallpaper question directly", () => {
   const steps = internals.GUIDE_STEPS;
   assert.equal(steps.at(-1), "done");
-  assert.equal(steps.at(-2), "strip");
+  assert.equal(steps.at(-2), "wallpaper");
 });
 
 test("a fresh document opens at the welcome card", () => {
@@ -41,17 +42,24 @@ test("a document older than the 1.3.0 tour is walked from the top", () => {
   assert.equal(internals.guideStartStep("1.2.9"), 0);
 });
 
-test("a document that finished 1.3.0 lands on the new step and then on the closing page", () => {
+test("a document that finished 1.3.0 lands on the strip step", () => {
   const index = internals.GUIDE_STEPS.indexOf("strip");
   assert.ok(index > 0);
   assert.equal(internals.guideDecision("1.3.0"), "offer");
   assert.equal(internals.guideStartStep("1.3.0"), index);
 });
 
+test("a document from the internal 1.3.1 build still starts at the strip step", () => {
+  const index = internals.GUIDE_STEPS.indexOf("strip");
+  assert.ok(index > 0);
+  assert.equal(internals.guideDecision("1.3.1"), "offer");
+  assert.equal(internals.guideStartStep("1.3.1"), index);
+});
+
 test("a name this build does not know is a tour this build has not shown", () => {
   // a build from another branch, or a rollback onto an older one: the recorded name proves some tour was
   // finished, not this one. Comparing order instead would stand this tour down for good on that machine.
-  const index = internals.GUIDE_STEPS.indexOf("strip");
+  const index = internals.GUIDE_STEPS.indexOf("wallpaper");
   assert.equal(internals.guideDecision("1.9.9"), "offer");
   assert.equal(internals.guideStartStep("1.9.9"), index);
 });

@@ -15,7 +15,7 @@
       return h("textarea", {
         className: "note",
         value: draft,
-        placeholder: T("写点只属于这条会话的备注…"),
+        placeholder: T("detail.noteSessionSees"),
         onChange: (event) => setDraft(event.target.value),
         onBlur: () => {
           const value = draft.trim();
@@ -140,7 +140,7 @@
       const rootClass = "pane-detail" + (floating ? " det-float" : "");
       const rootStyle = floating ? cardStyle ?? {} : paneStyle;
       const grip = floating
-        ? h("div", { className: "det-grip", title: T("拖动调整卡片大小"), onMouseDown: (event) => onResizeStart?.(event) })
+        ? h("div", { className: "det-grip", title: T("detail.dragResizeCard"), onMouseDown: (event) => onResizeStart?.(event) })
         : null;
 
       if (!session && !node) {
@@ -151,7 +151,7 @@
             style: rootStyle,
             onMouseDown: floating ? (event) => onDragStart?.(event) : undefined,
           },
-          h(Empty, { icon: "details", title: T("选中一项查看详情"), hint: T("可多选后批量操作") }),
+          h(Empty, { icon: "details", title: T("detail.selectItemSeeDetails"), hint: T("detail.selectSeveralActBulk") }),
           grip,
         );
       }
@@ -231,7 +231,7 @@
                 canRename
                   ? h(
                       "button",
-                      { type: "button", className: "det-title-edit", title: T("重命名"), onClick: beginRename },
+                      { type: "button", className: "det-title-edit", title: T("common.rename"), onClick: beginRename },
                       h(Icon, { name: "pencil", size: 11 }),
                     )
                   : null,
@@ -240,19 +240,19 @@
             "div",
             { className: "det-sub" },
             session
-              ? (session.trashed ? T("回收站 · 已删除") : (session.workspaceTitle ?? T("未分组")) + " · " + (session.agentPreset ?? T("默认预设")))
+              ? (session.trashed ? T("detail.trashDeleted") : (session.workspaceTitle ?? T("common.ungrouped")) + " · " + (session.agentPreset ?? T("detail.defaultPreset")))
               : kind === "workspace"
                 ? node?.path ?? ""
                 : node?.id === FIXED.root
-                  ? T("全部会话")
-                  : T("自建文件夹"),
+                  ? T("detail.allSessions")
+                  : T("detail.folder"),
           ),
           forkSource
             ? h(
                 "div",
                 { className: "det-fork" },
                 h(Icon, { name: "copy", size: 10 }),
-                h("span", null, T("分叉自")),
+                h("span", null, T("detail.forkedFrom")),
                 h(
                   "span",
                   { className: "det-link", onClick: () => onOpen(forkSource.id) },
@@ -264,10 +264,10 @@
         h("button", {
           type: "button",
           className: "dclose dmode",
-          title: floating ? T("停靠回右侧") : T("浮动为卡片"),
+          title: floating ? T("detail.dockBackSide") : T("detail.floatCard"),
           onClick: onToggleMode,
         }, h(Icon, { name: floating ? "dock" : "float", size: 13 })),
-        h("button", { className: "dclose", title: T("关闭"), onClick: onClose }, h(Icon, { name: "x", size: 13 })),
+        h("button", { className: "dclose", title: T("common.close"), onClick: onClose }, h(Icon, { name: "x", size: 13 })),
       );
 
       // A node can be in scope with no session selected (the root, a workspace),
@@ -277,21 +277,21 @@
       const sessionBody = !session ? null : h(
         "div",
         { className: "det-body" },
-        kv(T("大小"), formatSize(session.sizeBytes) || "—"),
-        kv(T("上次对话"), formatWhen(session.activityAt, now) || "—"),
-        kv(T("创建"), formatWhen(session.createdAt, now) || "—"),
-        kv(T("状态"), status.text),
-        kv(T("轮次"), formatCount(stats.turns ?? 0)),
+        kv(T("common.size"), formatSize(session.sizeBytes) || "—"),
+        kv(T("common.lastActivity"), formatWhen(session.activityAt, now) || "—"),
+        kv(T("common.created"), formatWhen(session.createdAt, now) || "—"),
+        kv(T("common.status"), status.text),
+        kv(T("detail.turns"), formatCount(stats.turns ?? 0)),
         // The path is the session's working directory and the row itself is the shortest way there: the same reveal
         // the row menu offers, on the text the user is already reading.
         kv(
-          T("路径"),
+          T("detail.path"),
           session.cwd
             ? h(
                 "span",
                 {
                   className: "det-link",
-                  title: T("在文件管理器中打开工作目录"),
+                  title: T("detail.openWorkingDirectoryFileManager"),
                   onClick: () => onRevealDir?.(session.id),
                 },
                 session.cwd,
@@ -303,7 +303,7 @@
           ? h(
               "div",
               { className: "kv" },
-              h("span", { className: "k" }, T("子智能体")),
+              h("span", { className: "k" }, T("detail.subagent")),
               h(
                 "span",
                 { className: "v" },
@@ -313,7 +313,7 @@
                   h(Icon, { name: "external", size: 11 }),
                   h("span", { className: "nm" }, parent?.displayTitle ?? session.parentSession),
                 ),
-                h("span", { className: "subtag" }, T("深度 ") + (session.delegationDepth ?? 1)),
+                h("span", { className: "subtag" }, T("detail.depth") + (session.delegationDepth ?? 1)),
               ),
             )
           : null,
@@ -321,15 +321,15 @@
           ? h(
               "div",
               { className: "kv" },
-              h("span", { className: "k" }, T("子会话")),
-              h("span", { className: "v" }, formatCount(children.length) + T(" 个")),
+              h("span", { className: "k" }, T("detail.childSessions")),
+              h("span", { className: "v" }, formatCount(children.length) + T("detail.sessions")),
             )
           : null,
         forks.length > 0
           ? h(
               "div",
               { className: "kv" },
-              h("span", { className: "k" }, T("分叉出去")),
+              h("span", { className: "k" }, T("detail.forkedOut")),
               h(
                 "span",
                 { className: "v" },
@@ -337,7 +337,7 @@
                   h(
                     React.Fragment,
                     { key: fork.id },
-                    index > 0 ? h("span", { className: "det-sep" }, T("、")) : null,
+                    index > 0 ? h("span", { className: "det-sep" }, T("common.item")) : null,
                     h(
                       "span",
                       { className: "det-link", onClick: () => onOpen(fork.id) },
@@ -348,37 +348,37 @@
               ),
             )
           : null,
-        kv(T("会话 id"), session.id),
+        kv(T("detail.sessionId"), session.id),
       );
 
       const nodeBody = h(
         "div",
         { className: "det-body" },
         kv(
-          T("类型"),
+          T("detail.type"),
           kind === "workspace"
             ? node?.kind === "default-workspace"
-              ? T("工作区（默认）")
-              : T("工作区")
+              ? T("detail.workspaceDefault")
+              : T("common.workspace")
             : node?.kind === "root"
-              ? T("根目录")
+              ? T("common.root")
               : node?.kind === "ungrouped"
-                ? T("视图")
+                ? T("detail.view")
                 : node?.kind === "todos" || node?.kind === "favorites"
-                  ? T("视图")
+                  ? T("detail.view")
                   : node?.kind === "trash"
-                    ? T("回收站")
-                    : T("文件夹"),
+                    ? T("common.trash")
+                    : T("common.folder"),
         ),
-        kind === "workspace" ? kv(T("路径"), node?.path ?? "—") : null,
-        kv(T("编号"), node?.id ?? "—"),
+        kind === "workspace" ? kv(T("detail.path"), node?.path ?? "—") : null,
+        kv(T("detail.number"), node?.id ?? "—"),
       );
 
       const tagSection = session
         ? h(
             "div",
             { className: "det-sec" },
-            h("h4", null, T("标签")),
+            h("h4", null, T("common.tags")),
             h(
               "div",
               { className: "det-body", style: { padding: 0 } },
@@ -392,7 +392,7 @@
                     tag,
                     h(
                       "span",
-                      { className: "x", title: T("移除标签"), onClick: () => onRemoveTag(session.id, tag) },
+                      { className: "x", title: T("detail.removeTag"), onClick: () => onRemoveTag(session.id, tag) },
                       h(Icon, { name: "x", size: 9 }),
                     ),
                   ),
@@ -405,7 +405,7 @@
                     onClick: () => setTagOpen((previous) => !previous),
                   },
                   h(Icon, { name: tagOpen ? "x" : "plus", size: 11 }),
-                  tagOpen ? T("收起") : T("添加标签"),
+                  tagOpen ? T("detail.collapse") : T("detail.addTag"),
                 ),
               ),
               tagOpen
@@ -413,7 +413,7 @@
                     "div",
                     { className: "tagpanel" },
                     library.length === 0
-                      ? h("div", { className: "tagempty" }, T("标签库是空的，在下面输入一个就会存进来"))
+                      ? h("div", { className: "tagempty" }, T("detail.tagLibraryEmptyTypeOneBelowKept"))
                       : null,
                     library.map((entry) =>
                       h(
@@ -422,7 +422,7 @@
                           type: "button",
                           key: entry.tag,
                           className: "tagopt" + (tags.includes(entry.tag) ? " on" : ""),
-                          title: entry.preset ? T("已在标签库中") : T("仅被会话使用，点击后不会加入库"),
+                          title: entry.preset ? T("detail.alreadyLibrary") : T("detail.usedSessionClickingAddLibrary"),
                           onClick: () =>
                             tags.includes(entry.tag)
                               ? onRemoveTag(session.id, entry.tag)
@@ -436,7 +436,7 @@
                               "span",
                               {
                                 className: "taglib-del",
-                                title: T("从标签库移除（已打上的会话保留）"),
+                                title: T("detail.removeLibraryTaggedSessionsKeep"),
                                 onClick: (event) => {
                                   event.stopPropagation();
                                   onDropTag(entry.tag);
@@ -453,7 +453,7 @@
                       h("input", {
                         className: "tagnew",
                         value: newTag,
-                        placeholder: T("新建标签并加入库"),
+                        placeholder: T("detail.createTagAddLibrary"),
                         spellCheck: false,
                         onChange: (event) => setNewTag(event.target.value),
                         onKeyDown: (event) => {
@@ -465,7 +465,7 @@
                         {
                           type: "button",
                           className: "tagnew-go",
-                          title: T("加入标签库并打到这条会话上"),
+                          title: T("detail.addLibraryTagSession"),
                           onClick: submitNewTag,
                         },
                         h(Icon, { name: "plus", size: 10 }),
@@ -482,44 +482,44 @@
         { className: "det-actions" },
         // Open hands the session to DSH's own navigation: the plugin is a browser over the real store, never a second
         // chat surface.
-        h(Btn, { className: "act primary", icon: "external", disabled: session.trashed, onClick: () => onOpenSession?.(session.id) }, T("打开")),
+        h(Btn, { className: "act primary", icon: "external", disabled: session.trashed, onClick: () => onOpenSession?.(session.id) }, T("common.open")),
         // Copy file path puts the session's own log path on the clipboard, replacing reveal-in-file-manager: an OS
         // window can only open where the host is, while a path pastes into an editor, a terminal or a dialog on
         // another machine. The host resolves it — a trashed session's log lives under a name only the index knows.
         h(Btn, {
           className: "act",
           icon: "copy",
-          title: T("复制这个会话的日志文件路径"),
+          title: T("detail.copySessionLogFilePath"),
           onClick: () => onCopyPath?.(session.id),
-        }, T("复制文件路径")),
+        }, T("common.copyFilePath")),
         h(Btn, {
           className: "act",
           icon: "copy",
           onClick: () => {
             if (typeof navigator !== "undefined" && navigator.clipboard) navigator.clipboard.writeText(session.id).catch(() => {});
-            onHint(T("已复制会话 id"));
+            onHint(T("common.sessionIdCopied"));
           },
-        }, T("复制 id")),
-        h(Btn, { className: "act" + (session.favorite ? " on" : ""), icon: "star", onClick: () => onToggleFlag("favorite") }, session.favorite ? T("取消收藏") : T("收藏")),
-        h(Btn, { className: "act" + (session.todo ? " on" : ""), icon: "todo", onClick: () => onToggleFlag("todo") }, session.todo ? T("取消待办") : T("待办")),
+        }, T("detail.copyId")),
+        h(Btn, { className: "act" + (session.favorite ? " on" : ""), icon: "star", onClick: () => onToggleFlag("favorite") }, session.favorite ? T("common.removeFavorites") : T("common.favorites")),
+        h(Btn, { className: "act" + (session.todo ? " on" : ""), icon: "todo", onClick: () => onToggleFlag("todo") }, session.todo ? T("common.removeToDo") : T("common.toDo")),
         // Export reads the session's own log on the host and streams back a file: the panel never reconstructs the
         // conversation itself.
         session.trashed
           ? null
-          : h(Btn, { className: "act", icon: "download", onClick: () => onExport?.(session.id, "md") }, T("导出 Markdown")),
+          : h(Btn, { className: "act", icon: "download", onClick: () => onExport?.(session.id, "md") }, T("detail.exportMarkdown")),
         session.trashed
           ? null
-          : h(Btn, { className: "act", icon: "download", onClick: () => onExport?.(session.id, "jsonl") }, T("导出 JSONL")),
+          : h(Btn, { className: "act", icon: "download", onClick: () => onExport?.(session.id, "jsonl") }, T("detail.exportJsonl")),
         // A trashed session has left DSH's own store, so the native operations no longer apply; only restore and
         // delete-forever make sense.
-        session.trashed ? null : h(Btn, { className: "act", icon: "branch", onClick: onFork }, T("分叉")),
+        session.trashed ? null : h(Btn, { className: "act", icon: "branch", onClick: onFork }, T("common.fork")),
         session.trashed
-          ? h(Btn, { className: "act", icon: "restore", onClick: () => onRestore?.(session.id) }, T("还原"))
-          : h(Btn, { className: "act" + (session.archived ? " on" : ""), icon: "archive", onClick: onArchive }, session.archived ? T("取消归档") : T("归档")),
+          ? h(Btn, { className: "act", icon: "restore", onClick: () => onRestore?.(session.id) }, T("common.restore"))
+          : h(Btn, { className: "act" + (session.archived ? " on" : ""), icon: "archive", onClick: onArchive }, session.archived ? T("common.unarchive") : T("common.archive")),
         // The row is named here rather than left to the handler: the button knows
         // which session it is describing, and a verb that re-derives its target
         // from the selection can hit a different row than the one on screen.
-        h(Btn, { className: "act danger", icon: "trash", onClick: () => onDelete?.(session.id) }, session.trashed ? T("永久删除") : T("删除")),
+        h(Btn, { className: "act danger", icon: "trash", onClick: () => onDelete?.(session.id) }, session.trashed ? T("common.deletePermanently") : T("common.delete")),
       );
 
       const nodeActions = h(
@@ -527,15 +527,15 @@
         { className: "det-actions" },
         // A node has nothing for DSH to open; "open" means go into it, the only meaningful reading for a folder or
         // a workspace.
-        h(Btn, { className: "act primary", icon: "external", onClick: () => onEnterNode?.(node?.id) }, T("打开")),
+        h(Btn, { className: "act primary", icon: "external", onClick: () => onEnterNode?.(node?.id) }, T("common.open")),
         h(Btn, {
           className: "act",
           icon: "copy",
           onClick: () => {
             if (typeof navigator !== "undefined" && navigator.clipboard) navigator.clipboard.writeText(node?.id ?? "").catch(() => {});
-            onHint(T("已复制编号"));
+            onHint(T("detail.numberCopied"));
           },
-        }, T("复制编号")),
+        }, T("detail.copyNumber")),
         // Copy directory address: the workspace's directory on the clipboard so it pastes anywhere, the same reason
         // the session panel copies instead of opening. The label says directory, not folder — a workspace is a
         // registered directory and the pane must never call it a folder (render-smoke asserts it).
@@ -543,9 +543,9 @@
           ? h(Btn, {
               className: "act",
               icon: "copy",
-              title: T("复制这个工作区的目录路径"),
+              title: T("detail.copyWorkspaceFolderPath"),
               onClick: () => onCopyNodePath?.(node.workspaceId ?? node.id),
-            }, T("复制目录地址"))
+            }, T("detail.copyFolderPath"))
           : null,
         // Reveal in file manager: DSH verifies the path and opens the OS file manager.
         node?.type === "workspace"
@@ -553,7 +553,7 @@
               className: "act",
               icon: "locate",
               onClick: () => onReveal?.({ kind: "workspace", id: node.workspaceId ?? node.id }),
-            }, T("跳转至文件位置"))
+            }, T("detail.goFile"))
           : null,
       );
 
@@ -571,7 +571,7 @@
               h(
                 "div",
                 { className: "det-sec" },
-                h("h4", null, T("备注")),
+                h("h4", null, T("common.note")),
                 h(
                   "div",
                   { className: "det-body", style: { padding: 0 } },
@@ -589,7 +589,7 @@
               h(
                 "div",
                 { className: "det-sec" },
-                h("h4", null, T("AI 字段")),
+                h("h4", null, T("detail.aiFields")),
                 h(
                   "div",
                   { className: "det-body", style: { padding: 0 } },
@@ -600,49 +600,49 @@
                         h(
                           "div",
                           { className: "ai-field" },
-                          h("div", { className: "ai-field-h" }, T("标题")),
+                          h("div", { className: "ai-field-h" }, T("detail.title")),
                           summaryEntry.title
                             ? h("div", { className: "ai-field-v" }, summaryEntry.title)
-                            : h("div", { className: "ai-sum-empty" }, T("还没有生成")),
+                            : h("div", { className: "ai-sum-empty" }, T("detail.generatedYet")),
                           summaryEntry.title
                             ? summaryEntry.applied?.title
-                              ? h("span", { className: "ai-field-tag" }, T("已用作标题"))
+                              ? h("span", { className: "ai-field-tag" }, T("detail.usedTitle"))
                               : h(
                                   Btn,
                                   {
                                     className: "act",
                                     icon: "check",
-                                    onClick: () => applySummary(session.id, "title", T("名字已经应用"), onHint, { onApplied }),
+                                    onClick: () => applySummary(session.id, "title", T("detail.nameApplied"), onHint, { onApplied }),
                                   },
-                                  T("用这个标题"),
+                                  T("detail.useTitle"),
                                 )
                             : null,
                         ),
                         h(
                           "div",
                           { className: "ai-field" },
-                          h("div", { className: "ai-field-h" }, T("描述")),
+                          h("div", { className: "ai-field-h" }, T("detail.description")),
                           summaryEntry.description
                             ? h("div", { className: "ai-sum" }, summaryEntry.description)
-                            : h("div", { className: "ai-sum-empty" }, T("还没有生成")),
+                            : h("div", { className: "ai-sum-empty" }, T("detail.generatedYet")),
                           summaryEntry.description
                             ? summaryEntry.applied?.description
-                              ? h("span", { className: "ai-field-tag" }, T("已并入备注"))
+                              ? h("span", { className: "ai-field-tag" }, T("detail.mergedIntoNote"))
                               : h(
                                   Btn,
                                   {
                                     className: "act",
                                     icon: "pencil",
-                                    onClick: () => applySummary(session.id, "description", T("已经并入备注"), onHint, { onApplied }),
+                                    onClick: () => applySummary(session.id, "description", T("detail.appendedNote"), onHint, { onApplied }),
                                   },
-                                  T("并入我的备注"),
+                                  T("detail.addNote"),
                                 )
                             : null,
                         ),
                         h(
                           "div",
                           { className: "ai-field" },
-                          h("div", { className: "ai-field-h" }, T("标签")),
+                          h("div", { className: "ai-field-h" }, T("common.tags")),
                           aiTags.length > 0
                             ? h(
                                 "div",
@@ -654,7 +654,7 @@
                                     className: aiPicked.includes(tag) ? "ai-tag on" : "ai-tag",
                                     role: "button",
                                     tabIndex: 0,
-                                    title: aiPicked.includes(tag) ? T("不合并这个标签") : T("合并这个标签"),
+                                    title: aiPicked.includes(tag) ? T("detail.doNotMergeTag") : T("detail.mergeTag"),
                                     onClick: () => toggleTag(tag),
                                     onKeyDown: (event) => {
                                       if (event.key === "Enter" || event.key === " ") {
@@ -666,7 +666,7 @@
                                   tag,
                                 )),
                               )
-                            : h("div", { className: "ai-sum-empty" }, T("还没有生成")),
+                            : h("div", { className: "ai-sum-empty" }, T("detail.generatedYet")),
                           aiTags.length > 0
                             ? h(
                                 Btn,
@@ -674,22 +674,22 @@
                                   className: "act",
                                   icon: "tag",
                                   disabled: aiPicked.length === 0,
-                                  onClick: () => applySummary(session.id, "tags", T("标签已经并入"), onHint, { tags: aiPicked, onApplied }),
+                                  onClick: () => applySummary(session.id, "tags", T("detail.tagsAdded"), onHint, { tags: aiPicked, onApplied }),
                                 },
-                                T("合并所选（{0}）", [aiPicked.length]),
+                                T("detail.addSelected", [aiPicked.length]),
                               )
                             : null,
-                          summaryEntry.applied?.tags ? h("span", { className: "ai-field-tag" }, T("已并入标签")) : null,
+                          summaryEntry.applied?.tags ? h("span", { className: "ai-field-tag" }, T("detail.addedTags")) : null,
                         ),
                         h(
                           "div",
                           { className: "ai-sum-meta" },
-                          T("由 {0} 生成 · {1}", [summaryModel || T("模型"), formatWhen(summaryEntry.at, now)]),
+                          T("detail.written", [summaryModel || T("detail.model"), formatWhen(summaryEntry.at, now)]),
                         ),
                         // What this one cost, in the same compact form as the token usage above: the running total
                         // lives in settings, but a number next to the text is what makes the total believable.
                         summaryTokens > 0
-                          ? h("div", { className: "ai-sum-meta" }, T("这次用了 {0} token（输入 {1} · 输出 {2}）", [
+                          ? h("div", { className: "ai-sum-meta" }, T("detail.oneCostTokens", [
                               formatCompact(summaryTokens),
                               formatCompact(summaryEntry.tokens?.inputTokens ?? 0),
                               formatCompact(summaryEntry.tokens?.outputTokens ?? 0),
@@ -699,13 +699,13 @@
                         // title that no longer describes the work is the one way
                         // these fields can be wrong without looking wrong.
                         summaryEntry.sourceAt && session.activityAt && summaryEntry.sourceAt < session.activityAt
-                          ? h("div", { className: "ai-sum-meta" }, T("生成之后这个会话又发生了变动"))
+                          ? h("div", { className: "ai-sum-meta" }, T("detail.sessionChangedAfterGenerated"))
                           : null,
                       )
                     : h(
                         "div",
                         { className: "ai-sum-empty" },
-                        summaryWriting ? T("正在生成…") : T("还没有生成"),
+                        summaryWriting ? T("detail.generating") : T("detail.generatedYet"),
                       ),
                   h(
                     "div",
@@ -722,7 +722,7 @@
                             onHint,
                           ),
                       },
-                      summaryWriting ? T("正在生成…") : summaryEntry ? T("重新生成") : T("让 AI 写标题和标签"),
+                      summaryWriting ? T("detail.generating") : summaryEntry ? T("common.regenerate") : T("detail.writeTitleTagsAi"),
                     ),
                     summaryEntry && !summaryWriting
                       ? h(
@@ -732,11 +732,11 @@
                             icon: "trash",
                             onClick: () => {
                               summaryStore.forget(session.id).catch((failure) => {
-                                onHint?.(T("生成没成功：{0}", [String(failure?.message ?? failure)]));
+                                onHint?.(T("common.work", [String(failure?.message ?? failure)]));
                               });
                             },
                           },
-                          T("删除"),
+                          T("common.delete"),
                         )
                       : null,
                   ),
@@ -745,39 +745,39 @@
               h(
                 "div",
                 { className: "det-sec" },
-                h("h4", null, T("执行统计")),
+                h("h4", null, T("detail.runStats")),
                 h(
                   "div",
                   { className: "det-body", style: { padding: 0 } },
-                  kv(T("步数"), formatCount(stats.steps ?? 0)),
-                  kv(T("模型耗时"), formatDuration(stats.llmMs)),
-                  kv(T("首字"), formatDuration(stats.ttftMs)),
-                  kv(T("工具耗时"), formatDuration(stats.toolMs)),
+                  kv(T("detail.steps"), formatCount(stats.steps ?? 0)),
+                  kv(T("detail.modelTime"), formatDuration(stats.llmMs)),
+                  kv(T("detail.firstToken"), formatDuration(stats.ttftMs)),
+                  kv(T("detail.toolTime"), formatDuration(stats.toolMs)),
                 ),
               ),
               h(
                 "div",
                 { className: "det-sec" },
-                h("h4", null, T("Token 用量")),
+                h("h4", null, T("detail.tokenUsage")),
                 h(
                   "div",
                   { className: "det-body", style: { padding: 0 } },
-                  kv(T("输入"), formatCompact(tokens.uncachedInputTokens)),
-                  kv(T("输出"), formatCompact(tokens.outputTokens)),
-                  kv(T("缓存读"), formatCompact(tokens.cacheReadTokens)),
-                  kv(T("缓存写"), formatCompact(tokens.cacheWriteTokens)),
+                  kv(T("common.input"), formatCompact(tokens.uncachedInputTokens)),
+                  kv(T("detail.output"), formatCompact(tokens.outputTokens)),
+                  kv(T("detail.cacheRead"), formatCompact(tokens.cacheReadTokens)),
+                  kv(T("detail.cacheWrite"), formatCompact(tokens.cacheWriteTokens)),
                 ),
               ),
               h(
                 "div",
                 { className: "det-sec" },
-                h("h4", null, T("上下文")),
+                h("h4", null, T("detail.context")),
                 h(
                   "div",
                   { className: "det-body", style: { padding: 0 } },
-                  kv(T("压力"), formatCompact(pressure.pressureTokens)),
-                  kv(T("面量"), formatCompact(pressure.surfaceTokens)),
-                  kv(T("窗口"), formatCompact(pressure.contextWindow)),
+                  kv(T("detail.pressure"), formatCompact(pressure.pressureTokens)),
+                  kv(T("detail.surface"), formatCompact(pressure.surfaceTokens)),
+                  kv(T("detail.window"), formatCompact(pressure.contextWindow)),
                 ),
               ),
               sessionActions,
@@ -881,7 +881,7 @@
       return h(
         SeModal,
         {
-          title: T("筛选"),
+          title: T("common.filter"),
           icon: "tag",
           onClose,
           footer: [
@@ -891,33 +891,33 @@
                 key: "reset",
                 type: "button",
                 className: "act",
-                title: T("把下面的选择恢复成默认（仍需点应用筛选生效）"),
+                title: T("detail.resetChoicesBelowDefaultsStillNeedsApply"),
                 onClick: () => setDraft({ ...EMPTY_FILTER }),
               },
-              T("重置"),
+              T("detail.reset"),
             ),
             h("span", { key: "sp", className: "spacer" }),
             active
               ? h(
                   "button",
-                  { key: "clear", type: "button", className: "act", title: T("取消筛选，立即恢复完整列表"), onClick: onClear },
-                  T("取消筛选"),
+                  { key: "clear", type: "button", className: "act", title: T("detail.clearFilterRestoreFullList"), onClick: onClear },
+                  T("detail.clearFilter"),
                 )
               : null,
-            h("button", { key: "apply", type: "button", className: "act primary", onClick: () => onApply(draft) }, T("应用筛选")),
+            h("button", { key: "apply", type: "button", className: "act primary", onClick: () => onApply(draft) }, T("detail.applyFilter")),
           ],
         },
         [
-          selectRow(T("范围"), draft.scope, [["scope", T("当前目录")], ["all", T("全部会话")]], (next) => setDraft((previous) => ({ ...previous, scope: next }))),
-          selectRow(T("收藏"), draft.favorite, [["all", T("所有")], ["yes", T("已收藏")], ["no", T("未收藏")]], (next) => setDraft((previous) => ({ ...previous, favorite: next }))),
-          selectRow(T("归档"), draft.archived, [["all", T("所有")], ["yes", T("已归档")], ["no", T("未归档")]], (next) => setDraft((previous) => ({ ...previous, archived: next }))),
-          selectRow(T("待办"), draft.todo, [["all", T("所有")], ["yes", T("待办中")], ["no", T("非待办")]], (next) => setDraft((previous) => ({ ...previous, todo: next }))),
+          selectRow(T("detail.scope"), draft.scope, [["scope", T("common.currentFolder")], ["all", T("detail.allSessions")]], (next) => setDraft((previous) => ({ ...previous, scope: next }))),
+          selectRow(T("common.favorites"), draft.favorite, [["all", T("detail.all")], ["yes", T("detail.favorited")], ["no", T("detail.notFavorited")]], (next) => setDraft((previous) => ({ ...previous, favorite: next }))),
+          selectRow(T("common.archive"), draft.archived, [["all", T("detail.all")], ["yes", T("common.archived")], ["no", T("detail.archived")]], (next) => setDraft((previous) => ({ ...previous, archived: next }))),
+          selectRow(T("common.toDo"), draft.todo, [["all", T("detail.all")], ["yes", T("detail.inToDo")], ["no", T("detail.notInToDo")]], (next) => setDraft((previous) => ({ ...previous, todo: next }))),
           h(
             "div",
             { className: "frow", style: { alignItems: "flex-start" } },
-            h("label", { className: "flb" }, T("标签"), h("span", { className: "fsub" }, T("可多选"))),
+            h("label", { className: "flb" }, T("common.tags"), h("span", { className: "fsub" }, T("detail.multiSelect"))),
             tags.length === 0
-              ? h("div", { className: "se-set-note" }, T("标签库是空的"))
+              ? h("div", { className: "se-set-note" }, T("detail.tagLibraryEmpty"))
               : h(
                   "div",
                   { className: "ftags" },
@@ -964,10 +964,10 @@
 
       if (!open) return null;
       const rows = [
-        ["name", T("会话名"), T("标题、工作区、路径")],
-        ["tags", T("标签"), T("会话上的标签")],
-        ["note", T("备注"), T("自己写的备注")],
-        ["content", T("会话内容"), T("用户与助手的对话正文，需先建索引")],
+        ["name", T("common.sessionName"), T("detail.titleWorkspacePath")],
+        ["tags", T("common.tags"), T("detail.tagsSession")],
+        ["note", T("common.note"), T("detail.ownNote")],
+        ["content", T("common.sessionContent"), T("detail.userAgentSaidNeedsIndex")],
       ];
       const toggle = (key) => setDraft((previous) => ({ ...previous, [key]: !previous[key] }));
       const anyOn = rows.some(([key]) => draft[key] === true);
@@ -975,7 +975,7 @@
       return h(
         SeModal,
         {
-          title: T("搜索范围"),
+          title: T("common.search"),
           icon: "filter",
           onClose,
           footer: [
@@ -985,10 +985,10 @@
                 key: "reset",
                 type: "button",
                 className: "act",
-                title: T("恢复默认范围（仍需点应用生效）"),
+                title: T("detail.restoreDefaultRangeStillNeedsApply"),
                 onClick: () => setDraft({ ...DEFAULT_SEARCH_SCOPES }),
               },
-              T("重置"),
+              T("detail.reset"),
             ),
             onManage
               ? h(
@@ -997,35 +997,35 @@
                     key: "manage",
                     type: "button",
                     className: "act",
-                    title: T("打开搜索索引设置，查看索引进度、重建或删除索引"),
+                    title: T("detail.openSearchIndexSettingsWatchProgressRebuild"),
                     onClick: onManage,
                   },
-                  T("搜索索引设置"),
+                  T("detail.searchIndexSettings"),
                 )
               : null,
             h("span", { key: "sp", className: "spacer" }),
-            h("button", { key: "cancel", type: "button", className: "act", onClick: onClose }, T("取消")),
+            h("button", { key: "cancel", type: "button", className: "act", onClick: onClose }, T("common.cancel")),
             h(
               "button",
               { key: "apply", type: "button", className: "act primary", disabled: !anyOn, onClick: () => onApply(draft) },
-              T("应用"),
+              T("detail.apply"),
             ),
           ],
         },
         [
           selectRow(
-            T("搜索位置"),
+            T("detail.search"),
             draft.place ?? "all",
             [
-              ["all", T("所有位置")],
-              ["here", T("当前目录")],
+              ["all", T("detail.allLocations")],
+              ["here", T("common.currentFolder")],
             ],
             (next) => setDraft((previous) => ({ ...previous, place: next })),
           ),
           h(
             "div",
             { className: "frow", style: { alignItems: "flex-start" } },
-            h("label", { className: "flb" }, T("搜索字段"), h("span", { className: "fsub" }, T("可多选"))),
+            h("label", { className: "flb" }, T("detail.fields"), h("span", { className: "fsub" }, T("detail.multiSelect"))),
             h(
               "div",
               { className: "ftags" },
@@ -1051,8 +1051,8 @@
             "div",
             { className: "fsub" },
             anyOn
-              ? T("会话内容会读取会话日志，第一次检索需要几秒建立索引")
-              : T("至少选择一项，否则搜索无法命中任何会话"),
+              ? T("detail.sessionContentReadsSessionLogsFirstSearch")
+              : T("detail.pickLeastOneFieldSearchCannotMatch"),
           ),
         ],
       );

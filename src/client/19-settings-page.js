@@ -725,7 +725,7 @@
         }
       }, [onChanged, t]);
 
-      const enabled = wallpaper.enabled !== false;
+      const enabled = wallpaper.enabled === true;
       const startupEnhance = wallpaper.startupEnhance !== false;
       const pauseOnBattery = wallpaper.pauseOnBattery !== false;
       const engineMode = wallpaper.mode === "engine";

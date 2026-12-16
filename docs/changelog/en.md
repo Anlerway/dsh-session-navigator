@@ -1,4 +1,4 @@
-Release notes: V1.3.1
+Release notes: V1.4.0
 
 Highlights
 

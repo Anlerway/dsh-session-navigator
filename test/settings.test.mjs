@@ -525,9 +525,9 @@ test("the removed 会话内容索引缓存 switch is dropped, not honoured", () 
   assert.equal("indexCache" in kept.search, false);
 });
 
-test("独立窗口美化 is on, with a sharp picture, lighter frosted panel, no shade, and startup enhancement by default", () => {
+test("独立窗口美化 is off by default, with a sharp picture, lighter frosted panel, no shade, and startup enhancement", () => {
   const wallpaper = defaultSettings().wallpaper;
-  assert.equal(wallpaper.enabled, true, "the window a user just opened shows the picture they already chose");
+  assert.equal(wallpaper.enabled, false, "the picture stays off until the user turns it on");
   assert.equal(wallpaper.blur, 0, "out of the box the picture is sharp");
   assert.equal(wallpaper.frost, 40, "the panel starts with a lighter frost");
   assert.equal(wallpaper.dim, 0, "the picture starts undimmed");
@@ -656,6 +656,6 @@ test("a keys patch replaces the whole override map, it does not merge per key", 
 test("a wallpaper patch merges without disturbing the groups around it", () => {
   const merged = mergeSettings(defaultSettings(), { wallpaper: { blur: 10 } });
   assert.equal(merged.wallpaper.blur, 10);
-  assert.equal(merged.wallpaper.enabled, true);
+  assert.equal(merged.wallpaper.enabled, false);
   assert.equal(merged.shell.modal.free, null);
 });

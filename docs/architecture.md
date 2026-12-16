@@ -284,7 +284,7 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
   `reveal` / `window-open` / `window-closed` / `changed` / `theme-changed` / `lang-changed`；
 - 词典注册：`ctx.locale.register(NS, LOCALE_TABLES)`，`LOCALE_TABLES` 按语言码装十种语言的 `settings`（见 [i18n.md](i18n.md)）。
 
-**右侧栏**（`src/client/24b-dock-host.js`）以 tab 类型注册，不走插槽：`ctx.sidebarRightTabs.register({ id: "dsh-session-navigator", kind: "session-navigator", keepMounted: true, title })` 定义，`ctx.slots.register({ name: "sidebar.right.pane.tab", key: "dsh-session-navigator" }, DockBody)` 给正文。标题是 thunk（`() => T("会话浏览器")`），正文用宿主注入的 `useTabInfo` 拿到 `tab.actions.close()` 关自己：右侧栏不给正文 tabId，「关掉我」只能从钩子来。`keepMounted: true` 让面板的滚动、选中与导航穿过隐藏和会话切换活下来。右侧栏按会话存放，没有会话时 `openTab` 拒绝，`launchExplorer` 据此退回浮窗并把原因写进 `launchHint`（宿主没有 `sidebarRightTabs` 时同理，0.2.x 就是这种情况）。这两个服务走 `serviceOf` 与 `ctx.inject(["sidebarRightTabs"])` 探测，**不写进** `inject` 列表，老宿主会一直 PENDING；`register` / `openTab` 两个方法用 `serviceProperty` 读再 `call` 回去（守卫句柄上的属性读会抛，见本节开头）。
+**右侧栏**（`src/client/24b-dock-host.js`）以 tab 类型注册，不走插槽：`ctx.sidebarRightTabs.register({ id: "dsh-session-navigator", kind: "session-navigator", keepMounted: true, title })` 定义，`ctx.slots.register({ name: "sidebar.right.pane.tab", key: "dsh-session-navigator" }, DockBody)` 给正文。标题是 thunk（`() => T("dock.sessionBrowser")`），正文用宿主注入的 `useTabInfo` 拿到 `tab.actions.close()` 关自己：右侧栏不给正文 tabId，「关掉我」只能从钩子来。`keepMounted: true` 让面板的滚动、选中与导航穿过隐藏和会话切换活下来。右侧栏按会话存放，没有会话时 `openTab` 拒绝，`launchExplorer` 据此退回浮窗并把原因写进 `launchHint`（宿主没有 `sidebarRightTabs` 时同理，0.2.x 就是这种情况）。这两个服务走 `serviceOf` 与 `ctx.inject(["sidebarRightTabs"])` 探测，**不写进** `inject` 列表，老宿主会一直 PENDING；`register` / `openTab` 两个方法用 `serviceProperty` 读再 `call` 回去（守卫句柄上的属性读会抛，见本节开头）。
 
 三种打开方式共用一次关闭：×、Esc、点遮罩、再按一次 `panel.open` 都走 `requestPanelClose(reason)`，docked 先关 tab 再关面板（留下空栏等于没关），浮窗只关面板。`panelStore` 是单例，所以浮窗与 docked 互斥：`DockBody` 挂载时把浮窗遮罩层按下去，卸载时复位。
 
@@ -380,43 +380,44 @@ drag / grip 两个手势改 `detailBox`（下限 280×220，上限到 body 边�
 按「这一屏的标签是不是固定的」分工：
 
 - **设置页**用 DSH 的命名键字典（`t("setStarHint")`）：一屏固定表单，键名可读比字面量值钱。
-- **面板与独立窗口**用 `T(中文原文, params)`（`lib/client.js` 的 `T()`）：键就是中文原文。
-  四百多条散在渲染树里的短标签，命名键只会多一层间接；而且改字时字典未命中的后果是
-  「显示中文」，页面上不会印出 key。插值统一 `{0}` / `{1}`，和设置页的 `{size}` 风格互不干扰。
+- **面板与独立窗口**用 `T(area.name, params)`（`lib/client.js` 的 `T()`）：键是语义化英文 ID。
+  五百多条散在渲染树里的短标签共用一组跨语言键表，各语言只译值；改措辞不动调用点，缺键时
+  依次回落到英文表与键名本身（页面不会因为缺条目而显示错语言的中文句子）。插值统一 `{0}` / `{1}`，
+  和设置页的 `{size}` 风格互不干扰。
 
 两节都来自同一份数据文件：`assets/i18n/<code>.json`，十种语言（`zh` / `en` / `ja` / `ko` / `de` /
-`fr` / `es` / `ru` / `pt` / `zh-hant`），构建时内联进 `lib/client.js` 的 `DICTS`。`settings` 的 306 个具名键注册给
-DSH 的 locale 服务，`panel` 的 499 条以中文原文为键，`zh.json` 的值与键逐条相同。词典怎么放、
-清单有几份副本、加一门语言要动哪些文件，见 [i18n.md](i18n.md)。
+`fr` / `es` / `ru` / `pt` / `zh-hant`），构建时内联进 `lib/client.js` 的 `DICTS`。`settings` 的 356 个具名键注册给
+DSH 的 locale 服务，`panel` 的 563 条以十种语言共用的语义化英文 ID 为键，值才是各语言的译文
+（`zh.json` 存中文译文）。词典怎么放、清单有几份副本、加一门语言要动哪些文件，见 [i18n.md](i18n.md)。
 
 `T` 读模块级的 `panelLang`，而 `Panel` 每次渲染都从 props 的翻译器刷新它：
 `panelLang = uiLangOverride || normalizeLang(t("langCode")) || panelLang`（`lib/client.js`）。
 `uiLangOverride` 是设置文档里的 `ui.lang`（插件自己的界面语言，见 [i18n.md](i18n.md) 第 6 节）。
 语言开关一动，DSH 用新的 `t` 重渲染插槽，下一帧就是新语言。代价是模块级表（`FIXED_META`、
-`COLUMNS`）的 `label` 必须写成 `get label() { return T("…"); }`——直接赋值会在模块加载时求值、
-永久冻在中文。当前语言的表在 `panelTable(panelLang)`，缺键时回落到英文表 `panelDict()`，
-再回落到中文原文。
+`COLUMNS`）的 `label` 必须写成 `get label() { return T("common.root"); }` 这样的 getter——直接赋值
+会在模块加载时求值、永久冻在首次加载时的语言。当前语言的表在 `panelTable(panelLang)`，缺键时
+回落到英文表 `panelDict()`，再回落到语义化键名本身。
 
 宿主发来的名字也属于同一类，只是来源不同：固定目录（所有会话 / 未分组 / 待办 / 收藏 / 回收站 / 根目录）
 的 `name` 在 host 那边是标识符、写法就是中文，所以 `nodeLabel()` 不印它，而是取
 `FIXED_META[node.id].label`。默认工作区连固定 id 都没有——注册表里它的标题是 `default-workspace`，
 host 画成「默认工作区」——节点因此带一个 `default: true` 标志，`nodeLabel()` 看到标志就取
-`T("默认工作区")`；用户自己改过名的工作区保留原名，这也是判据看标志位、不比对字符串的原因。
+`T("presentation.defaultWorkspace")`；用户自己改过名的工作区保留原名，这也是判据看标志位、不比对字符串的原因。
 
 独立窗口是另一侧：`assets/detached` 是静态页 + 冒充 DSH 的 shim，它读不到 DSH 的语言开关，
 也不会跟着 DSH 重渲染。所以语言由面板在 `POST /detached/open` 里报给 host（`uiLang()`，
 `lib/client.js`），经控制器 `src/detached/launcher.js` 放进 helper 的 env（`DSH_SE_LANG`），
 helper 拼进页面 URL（`?lang=`，`src/detached/main.cjs` 的 `pageUrl()`），shim 从 URL 读出 `LANG`。
-面板注册词典时把八份 `settings` 表一起送进窗口，shim 的 `translate()` 按 `LANG` 取表，缺键时
+面板注册词典时把十份 `settings` 表一起送进窗口，shim 的 `translate()` 按 `LANG` 取表，缺键时
 依次试英文表与中文表；窗口里面板自己画的句子由 `T()` 在渲染时查 `panel` 表翻好。shim 自带的那
 十几行启动文案仍走 `L(zh, en)`，那时面板还没渲染。中途切换语言时控制器用控制通道广播
 `{ type: "lang" }`，helper 直接 `win.loadURL()` reload——字典是页面加载时定死的，
 reload 是唯一能让新字典生效的方式。`index.html` 仍然随中文首发（HTML 在任何脚本之前就被解析完），
 其它语言的窗口标题与启动语由 shim 事后改写。
 
-`test/panel-copy.test.mjs` 守着这条链的可见后果：`T()` 的每个键都在表里、表里没有空值或中文、
-占位符两边一致，以及渲染树里不许有裸中文字面量（注释与样式表除外）。十种语言的键集合与占位符
-由 `node scripts/check-i18n.mjs` 全量校验。
+`test/panel-copy.test.mjs` 守着这条链的可见后果：`T()` 的每个键都是 `区.名` 形式的语义化英文 ID
+且都在英文表里、英文表没有空值或中文、英文与中文条目的占位符一致，以及词典之外不许有裸中文
+字面量（注释与样式表除外）。十种语言的键集合与占位符由 `node scripts/check-i18n.mjs` 全量校验。
 
 ### 5.2 快捷键：一张表、两份拷贝、一个解析器
 
@@ -768,11 +769,12 @@ store 里，挂载时会把最后一次请求重放一遍——于是每次切�
   否则一份坏文档能把更新说明永久压住。所以升级上来的用户也是先看完向导、再看到这一版的新内容。
   `src/client/14-panel-open-tabs-filter.js` 的键盘闸也要带上 `guideLayer.open`，否则面板的快捷键会穿透到
   向导后面的树上。
-- **文案的键就是中文原句**。面板字典（`assets/i18n/*.json` 的 `panel` 段）里，键一律是中文源串，中文表逐字
-  重复键、其余九种语言把同一个键译成自己的文字；`T(zh, params)` 在中文表里查到的就是键本身。所以向导的
-  几十句都写成 `T("…")`，不要给它们编 camelCase 键——`test/panel-copy.test.mjs` 要求中文表的每个值都
-  等于键，编出来的键会在中文界面里原样显示成 `guideTitle`。带占位符的三句（步数、保存失败、遮罩百分比）
-  同理，另外还要求每份译文里的 `{name}` 集合与键一致。
+- **文案的键是语义化英文 ID**。面板字典（`assets/i18n/*.json` 的 `panel` 段）里，十种语言共用同一组
+  `区.名` 形式的键（例如 `guide.finishOpenSettings`、`guide.notNowWallpaper`），每份表的值才是这门语言的
+  译文；`T(key, params)` 按当前语言查自己的表，缺键依次回落到英文表和键名本身。向导的几十句都写成
+  `T("…")`，键必须先在十份词典里登记；`test/panel-copy.test.mjs` 要求每个 `T()` 的键都在英文表里且符合
+  `area.name` 形状，`test/i18n-render.test.mjs` 要求十份表的键集合一致。带占位符的短句（如步数、保存失败、
+  遮罩百分比）由 `check-i18n.mjs` 与 `panel-copy` 要求各语言条目的 `{name}` 集合与英文/中文一致。
 ## 6. 数据流
 
 ```

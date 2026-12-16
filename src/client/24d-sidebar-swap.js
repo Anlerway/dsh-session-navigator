@@ -141,13 +141,13 @@
     function timeLabelOf(at, now) {
       if (!Number.isFinite(at) || at <= 0) return "";
       const minutes = Math.max(0, Math.floor((now - at) / 60000));
-      if (minutes < 1) return T("刚刚");
-      if (minutes < 60) return T("{0}分钟", { 0: minutes });
+      if (minutes < 1) return T("sidebar.now");
+      if (minutes < 60) return T("sidebar.min", { 0: minutes });
       const hours = Math.floor(minutes / 60);
-      if (hours < 24) return T("{0}小时", { 0: hours });
+      if (hours < 24) return T("sidebar.h", { 0: hours });
       const days = Math.floor(hours / 24);
-      if (days < 30) return T("{0}天", { 0: days });
-      return T("{0}个月", { 0: Math.floor(days / 30) });
+      if (days < 30) return T("sidebar.d", { 0: days });
+      return T("sidebar.mo", { 0: Math.floor(days / 30) });
     }
 
     // The newest activity under each container: every session's `at` is folded onto its
@@ -312,7 +312,7 @@
         // pinned is a state, not a verb: the mark borrows the time's cell and yields it back on
         // hover, so a pinned row says so without claiming a second trailing slot.
         row.pinned
-          ? h("span", { className: "se-sbtree-pinned", title: T("已置顶"), "aria-hidden": "true" },
+          ? h("span", { className: "se-sbtree-pinned", title: T("common.pinned"), "aria-hidden": "true" },
             h(Icon, { name: "pin", size: 11 }))
           : null,
         // pin and archive are the host's own row verbs; the strip swallows the press so it
@@ -323,16 +323,16 @@
           h("button", {
             type: "button",
             className: "se-sbtree-act" + (row.archived ? " is-on" : ""),
-            title: row.archived ? T("取消归档") : T("归档"),
-            "aria-label": row.archived ? T("取消归档") : T("归档"),
+            title: row.archived ? T("common.unarchive") : T("common.archive"),
+            "aria-label": row.archived ? T("common.unarchive") : T("common.archive"),
             "aria-pressed": row.archived ? "true" : "false",
             onClick: () => onArchive(row),
           }, h(Icon, { name: "archive", size: 14 })),
           h("button", {
             type: "button",
             className: "se-sbtree-act" + (row.pinned ? " is-on" : ""),
-            title: row.pinned ? T("取消置顶") : T("置顶"),
-            "aria-label": row.pinned ? T("取消置顶") : T("置顶"),
+            title: row.pinned ? T("common.unpin") : T("common.pin"),
+            "aria-label": row.pinned ? T("common.unpin") : T("common.pin"),
             "aria-pressed": row.pinned ? "true" : "false",
             onClick: () => onPin(row),
           }, h(Icon, { name: "pin", size: 14 }))));
@@ -380,7 +380,7 @@
       h("span", { className: "se-sbtree-name" }, row.title),
       // The one word that says "this row is a pointer": without it a shortcut and its target are
       // two identical lines.
-      row.shortcut ? h("span", { className: "se-sbtree-tag" }, T("快捷方式")) : null,
+      row.shortcut ? h("span", { className: "se-sbtree-tag" }, T("common.shortcut")) : null,
       row.count > 0 ? h("span", { className: "se-sbtree-count" }, "(" + row.count + ")") : null,
       // The newest Session under this folder / Workspace, where the host's rows put their time.
       row.time ? h("span", { className: "se-sbtree-time" }, row.time) : null,
@@ -392,8 +392,8 @@
           ? h("button", {
             type: "button",
             className: "se-sbtree-act",
-            title: T("新建会话"),
-            "aria-label": T("新建会话"),
+            title: T("common.newSession"),
+            "aria-label": T("common.newSession"),
             onClick: (event) => {
               event?.stopPropagation?.();
               onNewSession(row);
@@ -854,13 +854,13 @@
       const startSession = async (row) => {
         const uiWorkspace = serviceOf("uiWorkspace");
         if (!uiWorkspace || typeof uiWorkspace.startSession !== "function") {
-          setHint(T("当前 DSH 版本没有开放新建会话接口"));
+          setHint(T("common.dshVersionExposesNewSessionApi"));
           return;
         }
         const node = nodes[row.id] ?? null;
         const workspaceId = node?.homeWorkspaceId ?? row.workspaceId ?? "";
         if (!workspaceId) {
-          setHint(T("新建会话只能在某个工作区里"));
+          setHint(T("common.newSessionHasStartedInsideWorkspace"));
           return;
         }
         if (node && node.kind === "folder" && node.fixed !== true) {
@@ -882,11 +882,11 @@
       // in Electron and answers null.
       const newFolder = async () => {
         const name = await dialogs.ask({
-          title: T("新建文件夹"),
-          message: T("文件夹建在根目录，拖到别处即可归位。"),
-          placeholder: T("新建文件夹"),
-          value: T("新建文件夹"),
-          confirmLabel: T("创建"),
+          title: T("common.newFolder"),
+          message: T("sidebar.folderCreatedTopLevelDragAnywhereElse"),
+          placeholder: T("common.newFolder"),
+          value: T("common.newFolder"),
+          confirmLabel: T("common.created"),
           maxLength: 64,
         });
         if (name === null) return;
@@ -920,7 +920,7 @@
           }
         }
         if (!uiWorkspace || typeof uiWorkspace.pickDirectory !== "function" || registry === null) {
-          setHint(T("这版 DSH 不支持新建工作区"));
+          setHint(T("sidebar.dshBuildCannotAddWorkspaces"));
           return;
         }
         let target = "";
@@ -968,11 +968,11 @@
       };
 
       const pinSessionRow = (row) => {
-        void runSessionAction(row.id, row.pinned ? "unpin" : "pin", row.pinned ? T("取消置顶") : T("已置顶"));
+        void runSessionAction(row.id, row.pinned ? "unpin" : "pin", row.pinned ? T("common.unpin") : T("common.pinned"));
       };
 
       const archiveSessionRow = (row) => {
-        void runSessionAction(row.id, row.archived ? "unarchive" : "archive", row.archived ? T("取消归档") : T("已归档"));
+        void runSessionAction(row.id, row.archived ? "unarchive" : "archive", row.archived ? T("common.unarchive") : T("common.archived"));
       };
 
       const openSession = (id) => {
@@ -1300,14 +1300,14 @@
         h("div", { className: "se-sbtree-head" + (searchOpen ? " is-searching" : "") },
           // session tree, not sidebar: it replaces the host's workspace list and the name should say what
           // is inside.
-          h("span", { className: "se-sbtree-title" }, T("会话树")),
+          h("span", { className: "se-sbtree-title" }, T("sidebar.sessionTree")),
           // Search is the host's inline control: an icon that opens a pill in the header row.
           h("span", { className: "se-sbtree-search" + (searchOpen ? " is-open" : "") },
             h("button", {
               type: "button",
               className: "se-sbtree-btn",
-              title: T("搜索侧边栏"),
-              "aria-label": T("搜索侧边栏"),
+              title: T("sidebar.searchSidebar"),
+              "aria-label": T("sidebar.searchSidebar"),
               "aria-expanded": searchOpen ? "true" : "false",
               onClick: () => (searchOpen ? closeSearch() : setSearchOpen(true)),
             }, h(Icon, { name: "search", size: 16 })),
@@ -1316,8 +1316,8 @@
               className: "se-sbtree-searchinput",
               ref: searchInputRef,
               value: query,
-              placeholder: T("搜索侧边栏"),
-              "aria-label": T("搜索侧边栏"),
+              placeholder: T("sidebar.searchSidebar"),
+              "aria-label": T("sidebar.searchSidebar"),
               tabIndex: searchOpen ? 0 : -1,
               onChange: (event) => setQuery(String(event?.target?.value ?? "")),
               onKeyDown: (event) => {
@@ -1328,8 +1328,8 @@
               ? h("button", {
                 type: "button",
                 className: "se-sbtree-searchclose",
-                title: T("清除搜索"),
-                "aria-label": T("清除搜索"),
+                title: T("sidebar.clearSearch"),
+                "aria-label": T("sidebar.clearSearch"),
                 onClick: closeSearch,
               }, h(Icon, { name: "x", size: 12 }))
               : null),
@@ -1338,8 +1338,8 @@
           h("button", {
             type: "button",
             className: "se-sbtree-btn",
-            title: T("新建工作区"),
-            "aria-label": T("新建工作区"),
+            title: T("sidebar.newWorkspace"),
+            "aria-label": T("sidebar.newWorkspace"),
             onClick: () => {
               void newWorkspace();
             },
@@ -1347,8 +1347,8 @@
           h("button", {
             type: "button",
             className: "se-sbtree-btn",
-            title: T("新建文件夹"),
-            "aria-label": T("新建文件夹"),
+            title: T("common.newFolder"),
+            "aria-label": T("common.newFolder"),
             onClick: () => {
               void newFolder();
             },
@@ -1358,8 +1358,8 @@
           h("button", {
             type: "button",
             className: "se-sbtree-btn" + (viewMenu ? " is-on" : ""),
-            title: T("筛选会话"),
-            "aria-label": T("筛选会话"),
+            title: T("sidebar.filterSessions"),
+            "aria-label": T("sidebar.filterSessions"),
             "aria-haspopup": "menu",
             "aria-expanded": viewMenu ? "true" : "false",
             "data-se-viewmenu": "1",
@@ -1368,8 +1368,8 @@
           h("button", {
             type: "button",
             className: "se-sbtree-btn",
-            title: T("回到原生侧边栏"),
-            "aria-label": T("回到原生侧边栏"),
+            title: T("sidebar.backNativeSidebar"),
+            "aria-label": T("sidebar.backNativeSidebar"),
             onClick: () => {
               void setSidebarMode("native").catch(() => {});
             },
@@ -1378,22 +1378,22 @@
           ? h("div", {
             className: "se-sbtree-menu",
             role: "menu",
-            "aria-label": T("筛选会话"),
+            "aria-label": T("sidebar.filterSessions"),
             onPointerDown: (event) => event.stopPropagation(),
           },
-            h("div", { className: "se-sbtree-menu-title" }, T("分组方式")),
-            menuItem(T("按会话树"), layout === "tree", () => saveView({ layout: "tree" })),
-            menuItem(T("单列表"), layout === "list", () => saveView({ layout: "list" })),
+            h("div", { className: "se-sbtree-menu-title" }, T("sidebar.grouping")),
+            menuItem(T("sidebar.groupBySessionTree"), layout === "tree", () => saveView({ layout: "tree" })),
+            menuItem(T("sidebar.singleList"), layout === "list", () => saveView({ layout: "list" })),
             h("div", { className: "se-sbtree-menu-sep" }),
-            h("div", { className: "se-sbtree-menu-title" }, T("筛选会话")),
-            menuItem(T("隐藏已归档"), archive === "hide", () => saveView({ archive: "hide" })),
-            menuItem(T("显示全部"), archive === "all", () => saveView({ archive: "all" })),
-            menuItem(T("显示已归档"), archive === "only", () => saveView({ archive: "only" })))
+            h("div", { className: "se-sbtree-menu-title" }, T("sidebar.filterSessions")),
+            menuItem(T("sidebar.hideArchived"), archive === "hide", () => saveView({ archive: "hide" })),
+            menuItem(T("sidebar.showAll"), archive === "all", () => saveView({ archive: "all" })),
+            menuItem(T("sidebar.showArchived"), archive === "only", () => saveView({ archive: "only" })))
           : null,
         boot.error
           ? h("div", { className: "se-sbtree-empty" }, boot.error)
           : rows.length === 0
-            ? h("div", { className: "se-sbtree-empty" }, boot.busy ? T("正在读取…") : query.trim() ? T("没有匹配项") : T("还没有工作区"))
+            ? h("div", { className: "se-sbtree-empty" }, boot.busy ? T("sidebar.reading") : query.trim() ? T("sidebar.nothingMatches") : T("sidebar.workspacesYet"))
             : h("div", {
               ref: rowsBoxRef,
               className: "se-sbtree-rows"
@@ -1439,7 +1439,7 @@
             "data-se-rootzone": "1",
           },
             h(Icon, { name: "folder", size: 13 }),
-            h("span", null, T("根目录")))
+            h("span", null, T("common.root")))
           : null,
         hint ? h("div", { className: "se-sbtree-hint" }, hint) : null);
     }
@@ -1453,7 +1453,7 @@
       const tree = mode === "tree";
       // tree-sidebar toggle off: the host's header keeps its own buttons; the mode still applies.
       if (!entry) return null;
-      const label = tree ? T("回到原生侧边栏") : T("切换侧边栏");
+      const label = tree ? T("sidebar.backNativeSidebar") : T("sidebar.switchSidebar");
       return h("button", {
         type: "button",
         className: "se-hdr-toggle",

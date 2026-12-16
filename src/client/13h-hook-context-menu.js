@@ -76,7 +76,7 @@
         // One target, resolved once: a selected session, a selected container, or — when nothing is selected — the container the user stands in. Re-deriving the id space from `focusNode` is what once passed a workspace's tree id to the native rename and made the button look broken.
         // Rename names one thing: with several rows checked the first click would have to guess which name was meant, so it says so instead.
         if (checked.size > 1) {
-          setHint(T("一次只能重命名一个项目"));
+          setHint(T("menu.oneItemRenamedTime"));
           return;
         }
         if (selectionTarget) {
@@ -85,7 +85,7 @@
             return;
           }
           if (!selectionTarget.editable) {
-            setHint(T("这一项不能重命名"));
+            setHint(T("menu.itemCannotRenamed"));
             return;
           }
           beginRename(selectionTarget.kind, selectionTarget.actionId);
@@ -93,7 +93,7 @@
         }
         const node = focusNode;
         if (!node || node.fixed) {
-          setHint(T("这里没有可重命名的项目"));
+          setHint(T("menu.nothingRenamed"));
           return;
         }
         if (node.type === "workspace") beginRename("workspace", node.workspaceId ?? node.id);
@@ -121,7 +121,7 @@
             const pasteBlockedHere = scope === FIXED.favorites || scope === FIXED.todos;
             const directoryClipboard = (clipboard.nodes?.length ?? 0) > 0;
             items.push({
-              label: T("刷新"),
+              label: T("common.refresh"),
               icon: "refresh",
               key: "F5",
               run: () => {
@@ -130,21 +130,21 @@
               },
             });
             items.push({
-              label: T("粘贴"),
+              label: T("menu.paste"),
               icon: "paste",
               key: keys.paste,
               disabled: clipboardEmpty || pasteBlockedHere || (directoryClipboard ? !nodePasteTarget : !pasteTarget),
               onDisabled: () => {
-                if (clipboardEmpty) setHint(T("剪贴板是空的：先剪切或复制"));
-                else if (pasteBlockedHere) setHint(T("收藏和待办页不能粘贴：用星标把会话加进来"));
-                else if (directoryClipboard) setHint(T("剪贴板里是目录：进入一个文件夹或根目录再粘贴"));
-                else setHint(T("当前位置不属于任何工作区，先进入一个工作区再粘贴"));
+                if (clipboardEmpty) setHint(T("common.clipboardEmptyCutCopyFirst"));
+                else if (pasteBlockedHere) setHint(T("common.favoritesToDoPagesTakePasteUseStar"));
+                else if (directoryClipboard) setHint(T("menu.clipboardHoldsFolderEnterFolderRootBefore"));
+                else setHint(T("common.locationInsideWorkspaceEnterOneBeforePasting"));
               },
               run: () => pasteClipboard(),
             });
             items.push({ sep: true });
             items.push({
-              label: T("新建文件夹"),
+              label: T("common.newFolder"),
               icon: "folderplus",
               run: () => newFolder(),
             });
@@ -159,15 +159,15 @@
             // Copy is sessions only and cutOrCopy owns that rule (a container can be moved but not duplicated); saying so on the item beats a refusal two steps later.
             const bulkHasContainer = [...checked].some((checkedId) => !sessionsById.has(checkedId));
             items.push({
-              label: T("复制 {0} 项到…", [count]),
+              label: T("menu.copyItems", [count]),
               icon: "copy",
               key: keys.copy,
               disabled: bulkHasContainer,
-              onDisabled: () => setHint(T("目录只能剪切，不能复制：只勾选会话才能复制")),
+              onDisabled: () => setHint(T("common.foldersCutCopiedTickSessionsCopyThem")),
               run: () => cutOrCopy("copy"),
             });
             items.push({
-              label: T("剪切 {0} 项", [count]),
+              label: T("menu.cutItems", [count]),
               icon: "cut",
               key: keys.cut,
               run: () => cutOrCopy("cut"),
@@ -175,7 +175,7 @@
             const clipboardEmpty = clipboard.ids.length === 0 && (clipboard.nodes?.length ?? 0) === 0;
             const pasteBlockedHere = scope === FIXED.favorites || scope === FIXED.todos;
             items.push({
-              label: T("粘贴到此处"),
+              label: T("menu.pasteHere"),
               icon: "paste",
               key: keys.paste,
               disabled:
@@ -183,10 +183,10 @@
                 pasteBlockedHere ||
                 ((clipboard.nodes?.length ?? 0) > 0 ? !nodePasteTarget : !pasteTarget),
               onDisabled: () => {
-                if (clipboardEmpty) setHint(T("剪贴板是空的：先剪切或复制"));
-                else if (pasteBlockedHere) setHint(T("收藏和待办页不能粘贴：用星标把会话加进来"));
-                else if ((clipboard.nodes?.length ?? 0) > 0) setHint(T("剪贴板里是目录：进入一个文件夹或根目录再粘贴"));
-                else setHint(T("当前位置不属于任何工作区，先进入一个工作区再粘贴"));
+                if (clipboardEmpty) setHint(T("common.clipboardEmptyCutCopyFirst"));
+                else if (pasteBlockedHere) setHint(T("common.favoritesToDoPagesTakePasteUseStar"));
+                else if ((clipboard.nodes?.length ?? 0) > 0) setHint(T("menu.clipboardHoldsFolderEnterFolderRootBefore"));
+                else setHint(T("common.locationInsideWorkspaceEnterOneBeforePasting"));
               },
               run: () => pasteClipboard(),
             });
@@ -210,29 +210,29 @@
             const allParked = allContainers && bulkIds.every((checkedId) => isParked(checkedId));
             items.push({ sep: true });
             items.push({
-              label: allFavorite ? T("取消收藏 {0} 项", [count]) : T("收藏 {0} 项", [count]),
+              label: allFavorite ? T("menu.removeFavorites", [count]) : T("menu.addFavorites", [count]),
               icon: "star",
               disabled: bulkHasBound,
-              onDisabled: () => setHint(T("选中的集合里有子智能体：收藏 / 待办 / 置顶 / 归档只能选父会话或普通会话")),
+              onDisabled: () => setHint(T("menu.selectionIncludesSubagentFavoriteToDoPinArchive")),
               run: () => flagMany("favorite"),
             });
             items.push({
-              label: allTodo ? T("取消待办 {0} 项", [count]) : T("待办 {0} 项", [count]),
+              label: allTodo ? T("menu.removeToDo", [count]) : T("menu.addToDo", [count]),
               icon: "todo",
               disabled: bulkHasBound,
-              onDisabled: () => setHint(T("选中的集合里有子智能体：收藏 / 待办 / 置顶 / 归档只能选父会话或普通会话")),
+              onDisabled: () => setHint(T("menu.selectionIncludesSubagentFavoriteToDoPinArchive")),
               run: () => flagMany("todo"),
             });
             items.push({
-              label: allPinned ? T("取消置顶 {0} 项", [count]) : T("置顶 {0} 项", [count]),
+              label: allPinned ? T("menu.unpinItems", [count]) : T("menu.pinItems", [count]),
               icon: "pin",
               disabled: bulkHasBound,
-              onDisabled: () => setHint(T("选中的集合里有子智能体：收藏 / 待办 / 置顶 / 归档只能选父会话或普通会话")),
+              onDisabled: () => setHint(T("menu.selectionIncludesSubagentFavoriteToDoPinArchive")),
               run: () => pinMany(),
             });
             if (allContainers) {
               items.push({
-                label: allParked ? T("移出快速访问 {0} 项", [count]) : T("添加到快速访问 {0} 项", [count]),
+                label: allParked ? T("menu.removeManyFromQuickAccess", [count]) : T("menu.addManyToQuickAccess", [count]),
                 icon: "quick",
                 run: () => quickMany(),
               });
@@ -240,10 +240,10 @@
             if (allSessions) {
               const archived = bulkIds.every((checkedId) => sessionsById.get(checkedId)?.archived === true);
               items.push({
-                label: archived ? T("取消归档 {0} 项", [count]) : T("归档 {0} 项", [count]),
+                label: archived ? T("menu.unarchiveItems", [count]) : T("menu.archiveItems", [count]),
                 icon: "archive",
                 disabled: bulkHasBound,
-                onDisabled: () => setHint(T("选中的集合里有子智能体：收藏 / 待办 / 置顶 / 归档只能选父会话或普通会话")),
+                onDisabled: () => setHint(T("menu.selectionIncludesSubagentFavoriteToDoPinArchive")),
                 run: () => setArchive(!archived),
               });
             }
@@ -252,7 +252,7 @@
             if (bulkSessionIds.length > 0) {
               items.push({ sep: true });
               items.push({
-                label: T("AI 总结 {0} 项", [bulkSessionIds.length]),
+                label: T("menu.aiSummary", [bulkSessionIds.length]),
                 icon: "spark",
                 run: () => startSummary(bulkSessionIds.map((checkedId) => {
                   const row = sessionsById.get(checkedId);
@@ -262,7 +262,7 @@
             }
             items.push({ sep: true });
             items.push({
-              label: T("删除 {0} 项", [count]),
+              label: T("menu.deleteItems", [count]),
               icon: "trash",
               danger: true,
               // The batch this item counts is the batch it deletes: the checked ids, named explicitly so a selection changing under the menu cannot redirect it.
@@ -274,7 +274,7 @@
 
           // A shortcut opens what it points at in its own branch below (kind === "shortcut"), so this generic open stays off it.
           if (kind !== "shortcut") {
-            items.push({ label: kind === "session" ? T("打开会话") : T("打开"), icon: "external", run: () => openContextTarget(kind, target) });
+            items.push({ label: kind === "session" ? T("menu.openSession") : T("common.open"), icon: "external", run: () => openContextTarget(kind, target) });
           }
           // New lives on container rows next to "open": creating a folder inside the folder just right-clicked is what a file manager puts here, and it saves a trip to the toolbar. A shortcut is a pointer — new under it would have to land somewhere else, and an entry that navigates before it acts lies about its destination.
           // The two entries answer different rules: new folder belongs to every real directory (a workspace, a folder, and the two fixed places holding them, root and ungrouped) because the plugin can write a folder wherever it draws; new session belongs only inside a workspace (see `canStartDraft`), since DSH files drafts under a workspace and one asked for from ungrouped would open in the *default* workspace.
@@ -286,7 +286,7 @@
             (kind === "workspace" || kind === "folder") && canStartDraft(nodeId ?? id, tree);
           if (draftableHere) {
             items.push({
-              label: T("在此新建会话"),
+              label: T("menu.newSession"),
               icon: "plus",
               run: () => {
                 navigate(nodeId);
@@ -297,7 +297,7 @@
           }
           if (creatableHere) {
             items.push({
-              label: T("在此新建文件夹"),
+              label: T("menu.newFolder"),
               icon: "folderplus",
               run: () => newFolder(nodeId),
             });
@@ -310,15 +310,15 @@
             if (session?.isSubagent === true) {
               // Go to session origin answers a question only favorite / todo raise: there the row is a membership, so where it really lives is not on screen.
               if (memberScope) {
-                items.push({ label: T("转到会话原位置"), icon: "locate", run: () => goToSessionOrigin(id) });
+                items.push({ label: T("menu.goSessionOriginalLocation"), icon: "locate", run: () => goToSessionOrigin(id) });
               }
-              items.push({ label: T("在文件管理器中显示"), icon: "folder", run: () => revealSessionDir(id) });
-              items.push({ label: T("复制文件路径"), icon: "copy", run: () => copySessionPath(id) });
+              items.push({ label: T("menu.showFileManager"), icon: "folder", run: () => revealSessionDir(id) });
+              items.push({ label: T("common.copyFilePath"), icon: "copy", run: () => copySessionPath(id) });
               items.push({
-                label: T("跳转到父会话"),
+                label: T("menu.goParentSession"),
                 icon: "branch",
                 disabled: !session.parentSession,
-                onDisabled: () => setHint(T("这个子智能体没有可解析的父会话")),
+                onDisabled: () => setHint(T("menu.subagentHasResolvableParentSession")),
                 run: () => {
                   if (session.parentSession) selectAndReveal(session.parentSession);
                 },
@@ -326,80 +326,80 @@
               items.push({ sep: true });
               // Moving a delegation moves its own directory; the parent's run keeps resolving it by id, and moving the *parent* takes this row along (followChildren in src/host/move.js), so both gestures agree about where the run lives.
               items.push({
-                label: T("剪切"),
+                label: T("menu.cut"),
                 icon: "cut",
                 key: keys.cut,
                 disabled: session?.trashed === true,
-                onDisabled: () => setHint(T("回收站里的会话不能移动；先还原它")),
+                onDisabled: () => setHint(T("common.sessionsTrashCannotMovedRestoreThemFirst")),
                 run: () => cutOrCopy("cut"),
               });
               items.push({
-                label: T("复制到…"),
+                label: T("menu.copy"),
                 icon: "copy",
                 key: keys.copy,
                 disabled: session?.trashed === true,
-                onDisabled: () => setHint(T("回收站里的会话不能移动；先还原它")),
+                onDisabled: () => setHint(T("common.sessionsTrashCannotMovedRestoreThemFirst")),
                 run: () => cutOrCopy("copy"),
               });
               items.push({ sep: true });
               // A summary is not a change to the store (it lands in its own sidecar), so a delegation can have one even though every other write belongs to its parent; a long-running subagent is exactly the session people never open, which is when a summary pays.
               items.push({
-                label: summaryStore.snapshot().sessions?.[id] ? T("重新生成") : T("AI 总结"),
+                label: summaryStore.snapshot().sessions?.[id] ? T("common.regenerate") : T("common.aiSummary"),
                 icon: "spark",
                 run: () => startSummary([{ id, title: session.displayTitle ?? id }], setHint),
               });
               items.push({ sep: true });
               items.push({
-                label: T("复制会话 id"),
+                label: T("menu.copySessionId"),
                 icon: "copy",
                 run: () => {
                   navigator.clipboard?.writeText(id).catch(() => {});
-                  setHint(T("已复制会话 id"));
+                  setHint(T("common.sessionIdCopied"));
                 },
               });
               items.push({ sep: true });
               // Delete touches only the payload: the bin moves it and restore puts it back, so the parent's run is untouched and its transcript keeps resolving the child it points at. Inside the bin the same row offers the bin's two verbs.
               if (session?.trashed) {
-                items.push({ label: T("还原"), icon: "restore", run: () => restoreSelection([id]) });
+                items.push({ label: T("common.restore"), icon: "restore", run: () => restoreSelection([id]) });
                 items.push({ sep: true });
-                items.push({ label: T("永久删除"), icon: "trash", danger: true, run: () => deleteSelection([id]) });
+                items.push({ label: T("common.deletePermanently"), icon: "trash", danger: true, run: () => deleteSelection([id]) });
               } else {
-                items.push({ label: T("删除到回收站"), icon: "trash", danger: true, run: () => deleteSelection([id]) });
+                items.push({ label: T("menu.deleteTrash"), icon: "trash", danger: true, run: () => deleteSelection([id]) });
               }
               setContextMenu({ left: x, top: y, items });
               return;
             }
-            items.push({ label: T("重命名"), icon: "pencil", key: keys.rename, run: () => beginRenameAfterClick("session", id, descriptor.surface ?? "list") });
+            items.push({ label: T("common.rename"), icon: "pencil", key: keys.rename, run: () => beginRenameAfterClick("session", id, descriptor.surface ?? "list") });
             if (session?.trashed) {
-              items.push({ label: T("还原"), icon: "restore", run: () => restoreSelection([id]) });
+              items.push({ label: T("common.restore"), icon: "restore", run: () => restoreSelection([id]) });
               items.push({ sep: true });
-              items.push({ label: T("永久删除"), icon: "trash", danger: true, run: () => deleteSelection([id]) });
+              items.push({ label: T("common.deletePermanently"), icon: "trash", danger: true, run: () => deleteSelection([id]) });
             } else {
               items.push({
-                label: session?.favorite ? T("取消收藏") : T("收藏"),
+                label: session?.favorite ? T("common.removeFavorites") : T("common.favorites"),
                 icon: "star",
                 run: () => toggleFlag("favorite"),
               });
-              items.push({ label: session?.todo ? T("取消待办") : T("待办"), icon: "todo", run: () => toggleFlag("todo") });
-              items.push({ label: session?.archived ? T("取消归档") : T("归档"), icon: "archive", run: () => toggleArchive() });
-              items.push({ label: T("分叉"), icon: "branch", run: () => forkSession() });
+              items.push({ label: session?.todo ? T("common.removeToDo") : T("common.toDo"), icon: "todo", run: () => toggleFlag("todo") });
+              items.push({ label: session?.archived ? T("common.unarchive") : T("common.archive"), icon: "archive", run: () => toggleArchive() });
+              items.push({ label: T("common.fork"), icon: "branch", run: () => forkSession() });
               items.push({ sep: true });
-              items.push({ label: T("剪切"), icon: "cut", key: keys.cut, run: () => cutOrCopy("cut") });
-              items.push({ label: T("复制"), icon: "copy", key: keys.copy, run: () => cutOrCopy("copy") });
+              items.push({ label: T("menu.cut"), icon: "cut", key: keys.cut, run: () => cutOrCopy("cut") });
+              items.push({ label: T("common.copy"), icon: "copy", key: keys.copy, run: () => cutOrCopy("copy") });
               const pasteBlockedHere = scope === FIXED.favorites || scope === FIXED.todos;
               items.push({
-                label: pasteTarget ? T("粘贴到「{0}」", [pasteTarget.name]) : T("粘贴（先进入工作区）"),
+                label: pasteTarget ? T("menu.pasteInto", [pasteTarget.name]) : T("menu.pasteEnterWorkspaceFirst"),
                 icon: "paste",
                 key: keys.paste,
                 disabled: clipboard.ids.length === 0 || !pasteTarget || pasteBlockedHere,
                 onDisabled: () => {
                   if (clipboard.ids.length === 0 && (clipboard.nodes?.length ?? 0) === 0) {
-                    setHint(T("剪贴板是空的：先剪切或复制"));
+                    setHint(T("common.clipboardEmptyCutCopyFirst"));
                   } else if (pasteBlockedHere) {
-                    setHint(T("收藏和待办页不能粘贴：用星标把会话加进来"));
+                    setHint(T("common.favoritesToDoPagesTakePasteUseStar"));
                   } else if ((clipboard.nodes?.length ?? 0) > 0) {
-                    setHint(T("剪贴板里是目录：进入一个文件夹或根目录再粘贴"));
-                  } else setHint(T("当前位置不属于任何工作区，先进入一个工作区再粘贴"));
+                    setHint(T("menu.clipboardHoldsFolderEnterFolderRootBefore"));
+                  } else setHint(T("common.locationInsideWorkspaceEnterOneBeforePasting"));
                 },
                 run: () => pasteClipboard(),
               });
@@ -407,67 +407,67 @@
               if (shortcutParent) {
                 items.push({ sep: true });
                 items.push({
-                  label: T("在本目录生成快捷方式"),
+                  label: T("menu.createShortcutDirectory"),
                   icon: "shortcut",
                   run: () => createShortcutHere("session", id),
                 });
                 items.push({ sep: true });
               }
-              items.push({ label: T("导出为 Markdown"), icon: "download", run: () => exportSession(id, "md") });
-              items.push({ label: T("导出为 JSONL"), icon: "download", run: () => exportSession(id, "jsonl") });
+              items.push({ label: T("menu.exportMarkdown"), icon: "download", run: () => exportSession(id, "md") });
+              items.push({ label: T("menu.exportJsonl"), icon: "download", run: () => exportSession(id, "jsonl") });
               items.push({ sep: true });
               // Summarize sits next to export: both produce a text about this session, and regenerate appears only once there is something to regenerate.
               items.push({
-                label: summaryStore.snapshot().sessions?.[id] ? T("重新生成") : T("AI 总结"),
+                label: summaryStore.snapshot().sessions?.[id] ? T("common.regenerate") : T("common.aiSummary"),
                 icon: "spark",
                 run: () => startSummary([{ id, title: session?.displayTitle ?? id }], setHint),
               });
               items.push({ sep: true });
               // Reveal in file manager opens the session's cwd; copy file path names the log itself — two questions, two host routes (/reveal-dir, /log-path).
               if (memberScope) {
-                items.push({ label: T("转到会话原位置"), icon: "locate", run: () => goToSessionOrigin(id) });
+                items.push({ label: T("menu.goSessionOriginalLocation"), icon: "locate", run: () => goToSessionOrigin(id) });
               }
-              items.push({ label: T("在文件管理器中显示"), icon: "folder", run: () => revealSessionDir(id) });
-              items.push({ label: T("复制文件路径"), icon: "copy", run: () => copySessionPath(id) });
+              items.push({ label: T("menu.showFileManager"), icon: "folder", run: () => revealSessionDir(id) });
+              items.push({ label: T("common.copyFilePath"), icon: "copy", run: () => copySessionPath(id) });
               items.push({ sep: true });
-              items.push({ label: T("删除到回收站"), icon: "trash", danger: true, run: () => deleteSelection([id]) });
+              items.push({ label: T("menu.deleteTrash"), icon: "trash", danger: true, run: () => deleteSelection([id]) });
             }
           } else if (kind === "workspace") {
             const pinned = Boolean(tree?.pins?.[nodeId]);
             const quick = Boolean(tree?.quickAccess?.[nodeId]);
-            items.push({ label: T("重命名工作区"), icon: "pencil", key: keys.rename, run: () => beginRenameAfterClick("workspace", id, descriptor.surface) });
+            items.push({ label: T("menu.renameWorkspace"), icon: "pencil", key: keys.rename, run: () => beginRenameAfterClick("workspace", id, descriptor.surface) });
             items.push({
-              label: pinned ? T("取消置顶") : T("置顶"),
+              label: pinned ? T("common.unpin") : T("common.pin"),
               icon: "pin",
               run: () => togglePinNode(nodeId, !pinned),
             });
             items.push({
-              label: quick ? T("移出快速访问") : T("添加到快速访问"),
+              label: quick ? T("menu.removeFromQuickAccess") : T("menu.addToQuickAccess"),
               icon: "quick",
               run: () => toggleQuickAccess(nodeId, !quick),
             });
             items.push({
-              label: T("在文件管理器中显示"),
+              label: T("menu.showFileManager"),
               icon: "locate",
               run: () => revealNode({ kind: "workspace", id }),
             });
             // Shortcut here: see the session menu — the destination is the current directory and nothing else.
             if (shortcutParent) {
               items.push({
-                label: T("在本目录生成快捷方式"),
+                label: T("menu.createShortcutDirectory"),
                 icon: "shortcut",
                 run: () => createShortcutHere("workspace", id),
               });
             }
             items.push({ sep: true });
             items.push({
-              label: T("剪切"),
+              label: T("menu.cut"),
               icon: "cut",
               key: keys.cut,
               run: () => cutOrCopy("cut"),
             });
             items.push({
-              label: T("删除工作区"),
+              label: T("common.deleteWorkspace"),
               icon: "trash",
               danger: true,
               run: () => removeWorkspace(id),
@@ -475,22 +475,22 @@
           } else if (kind === "mapping") {
             // A favorite / todo member naming a folder or a workspace is shown as that container, so its menu leads to it; the membership is the only thing this page owns, hence one item and nothing else.
             const member = payload?.mapped ?? null;
-            const what = member?.container === FIXED.todos ? T("待办") : T("收藏");
+            const what = member?.container === FIXED.todos ? T("common.toDo") : T("common.favorites");
             items.push({
-              label: T("跳转到原位置"),
+              label: T("menu.goOriginalPlace"),
               icon: "locate",
               // openId is always built for a member row, so this only trips when the target left the tree between snapshot and click.
               disabled: !member?.openId || !tree?.nodes?.[member.openId],
-              onDisabled: () => setHint(T("原来的位置已经不在了")),
+              onDisabled: () => setHint(T("menu.originalPlaceGone")),
               run: () => navigate(member.openId),
             });
             items.push({ sep: true });
-            items.push({ label: T("移出{0}", [what]), icon: "x", danger: true, run: () => deleteSelection([id]) });
+            items.push({ label: T("common.remove", [what]), icon: "x", danger: true, run: () => deleteSelection([id]) });
           } else if (kind === "shortcut") {
             const shortcutNode = payload ?? tree?.nodes?.[id] ?? null;
             // Open on a pointer means the thing behind it: a bookmark to a session resumes that session, a bookmark to a place enters the place.
             items.push({
-              label: T("打开"),
+              label: T("common.open"),
               icon: "external",
               run: () => {
                 if (!shortcutNode) return;
@@ -499,14 +499,14 @@
               },
             });
             items.push({
-              label: T("跳转到原位置"),
+              label: T("menu.goOriginalPlace"),
               icon: "locate",
               run: () => revealShortcutTarget(shortcutNode),
             });
             items.push({ sep: true });
             // Deleting a shortcut removes the pointer, never the payload — the payload only goes away from its own folder or from the bin.
             items.push({
-              label: T("移除快捷方式"),
+              label: T("menu.removeShortcut"),
               icon: "x",
               danger: true,
               run: () => deleteSelection([nodeId ?? id]),
@@ -515,18 +515,18 @@
             const fixedId = nodeId ?? id;
             if (fixedId === FIXED.todos || fixedId === FIXED.favorites) {
               items.push({
-                label: T("粘贴到此处（快捷方式）"),
+                label: T("menu.pasteShortcut"),
                 icon: "paste",
                 disabled: clipboard.ids.length === 0 && (clipboard.nodes?.length ?? 0) === 0,
                 run: () => pasteAsShortcut(fixedId),
               });
               // A container of pointers can be emptied in one move; as a bulk unlink it carries the same promise — only the pointers go.
-              const what = fixedId === FIXED.favorites ? T("收藏") : T("待办");
+              const what = fixedId === FIXED.favorites ? T("common.favorites") : T("common.toDo");
               const pointers = Object.values(tree?.nodes ?? {}).filter(
                 (node) => node?.kind === "shortcut" && node.parent === fixedId,
               ).length;
               items.push({
-                label: T("清空{0}", [what]),
+                label: T("common.empty", [what]),
                 icon: "x",
                 danger: true,
                 disabled: pointers === 0,
@@ -534,38 +534,38 @@
               });
             }
             items.push({ sep: true });
-            items.push({ label: T("查看全部"), icon: "external", run: () => navigate(fixedId) });
+            items.push({ label: T("menu.seeAll"), icon: "external", run: () => navigate(fixedId) });
           } else {
-            items.push({ label: T("重命名文件夹"), icon: "pencil", key: keys.rename, run: () => beginRenameAfterClick("folder", id, descriptor.surface) });
+            items.push({ label: T("menu.renameFolder"), icon: "pencil", key: keys.rename, run: () => beginRenameAfterClick("folder", id, descriptor.surface) });
             const folderPinned = Boolean(tree?.pins?.[nodeId]);
             items.push({
-              label: folderPinned ? T("取消置顶") : T("置顶"),
+              label: folderPinned ? T("common.unpin") : T("common.pin"),
               icon: "pin",
               run: () => togglePinNode(nodeId, !folderPinned),
             });
             items.push({
-              label: tree?.quickAccess?.[nodeId] ? T("移出快速访问") : T("添加到快速访问"),
+              label: tree?.quickAccess?.[nodeId] ? T("menu.removeFromQuickAccess") : T("menu.addToQuickAccess"),
               icon: "quick",
               run: () => toggleQuickAccess(nodeId, !tree?.quickAccess?.[nodeId]),
             });
             // Shortcut here: see the session menu — the destination is the current directory and nothing else.
             if (shortcutParent) {
               items.push({
-                label: T("在本目录生成快捷方式"),
+                label: T("menu.createShortcutDirectory"),
                 icon: "shortcut",
                 run: () => createShortcutHere("folder", id),
               });
             }
             items.push({ sep: true });
             items.push({
-              label: T("剪切"),
+              label: T("menu.cut"),
               icon: "cut",
               key: keys.cut,
               run: () => cutOrCopy("cut"),
             });
             // Deleting a folder acts on the scope, so the scope has to be the folder the menu was opened on, not wherever the user stood before.
             items.push({
-              label: T("删除文件夹"),
+              label: T("common.deleteFolder"),
               icon: "trash",
               danger: true,
               run: () => {

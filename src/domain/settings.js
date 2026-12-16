@@ -235,10 +235,10 @@ export function defaultSettings() {
     // UI language — "auto" follows DSH (see UI_LANGS).
     ui: { lang: "auto" },
     dataDir: { current: null },
-    // Detached window wallpaper — the picture under the panel in the detached window. By default it follows the
-    // Wallpaper Engine application on this machine; `engineId` pins one of its wallpapers, `custom` is an upload.
+    // Detached window wallpaper — the picture under the panel in the detached window. Off out of the box; once on,
+    // it follows the Wallpaper Engine application on this machine; `engineId` pins one of its wallpapers, `custom` is an upload.
     wallpaper: {
-      enabled: true,
+      enabled: false,
       // The three sliders: the image itself is sharp, the panel leaves a little frosted glass, and nothing darkens it.
       blur: 0,
       frost: 40,

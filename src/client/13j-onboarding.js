@@ -1,18 +1,18 @@
     // ── first-run tour ─────────────────────────────────────────────────────
-    // A new install — and any install upgrading from a build without a tour — is asked the questions that decide where the plugin lives (default open mode, entry, whether it takes the left sidebar over, whether the sessions strip is on), shown the one thing the settings page cannot show (where the switch hides in DSH's own workspace header), offered the dim correction that only matters over a wallpaper, and closed on a page that repeats the four answers back.
+    // A new install — and any install upgrading from a build without a tour — is asked the questions that decide where the plugin lives (default open mode, entry, whether it takes the left sidebar over, whether the sessions strip is on, whether the detached window shows a wallpaper), shown the one thing the settings page cannot show (where the switch hides in DSH's own workspace header), offered the dim correction that only matters over a wallpaper, and closed on a page that repeats the answers back.
     // The tour asks and gets out of the way: every answer is written the moment it is clicked, so skipping never loses a choice already made, and finishing only records that this version has been seen.
 
-    /** The tour this build shows, named by the release it ships in and recorded as `shell.guide.seen` (src/domain/settings.js): a document written before the key existed reads as "", so a fresh install and a 1.2.x upgrade both see the tour once, and a later build renaming this asks again — the only way a new first-run question can arrive without a second settings page. It names a tour, not an install: 1.3.1 is the first build whose tour asks about the strip and closes on a summary. */
-    const GUIDE_VERSION = "1.3.1";
+    /** The tour this build shows, named by the release it ships in and recorded as `shell.guide.seen` (src/domain/settings.js): a document written before the key existed reads as "", so a fresh install and a 1.2.x upgrade both see the tour once, and a later build renaming this asks again — the only way a new first-run question can arrive without a second settings page. It names a tour, not an install: 1.4.0 is the first build whose tour asks about the wallpaper switch as well. */
+    const GUIDE_VERSION = "1.4.0";
 
     /** The scrim's ceiling, repeated from MAX_DIM in src/domain/settings.js because the client bundle cannot import the domain module; the host clamps it anyway. */
     const GUIDE_DIM = 0.8;
 
     /** The steps, in the order they are walked. The questions about where the plugin lives come first, the
-     * correction that only matters over a wallpaper next (`dim`), and everything a later build adds lands just
-     * above `done`: a returning user handed only the new step walks it and falls straight onto the closing page
-     * instead of back through four answers they gave a version ago. */
-    const GUIDE_STEPS = Object.freeze(["welcome", "open", "entry", "sidebar", "switch", "dim", "strip", "done"]);
+     * correction that only matters over a wallpaper next (`dim`), then each feature added in its release, and
+     * everything a later build adds lands just above `done`: a returning user handed only the new step walks it
+     * and falls straight onto the closing page instead of back through the answers they gave a version ago. */
+    const GUIDE_STEPS = Object.freeze(["welcome", "open", "entry", "sidebar", "switch", "dim", "strip", "wallpaper", "done"]);
 
         /**
      * Is `seen` older than `current`? A dotted-numeric compare: anything that is not a number counts as 0 and missing parts are 0, so "1.3" < "1.3.1" and a hand-edited "abc" < every real version.
@@ -50,12 +50,20 @@
     }
 
     /** The version whose tour asked everything except the strip: a user recorded at or past it has answered
-     * these questions once and is shown the new step alone, not the whole tour again. */
+     * the earlier questions once and is shown only the newer steps. */
     const GUIDE_START_SEEN = "1.3.0";
+
+    /** The first public tour each later question arrived in, in step order. 1.3.1 was an internal build, so
+     * users upgrade from 1.3.0 straight to 1.4.0 and both new questions arrive in this tour: a 1.3.0 document
+     * lands on the strip and then walks the wallpaper, while an unknown later name lands on the newest step. */
+    const GUIDE_ARRIVED = Object.freeze([
+      ["strip", "1.4.0"],
+      ["wallpaper", "1.4.0"],
+    ]);
 
     /**
      * Where a returning user's tour opens: a document that finished an older tour lands on the first step this
-     * build added, and everything else — a fresh install, a document older than the strip question — starts at
+     * build added since, and everything else — a fresh install, a document older than the strip question — starts at
      * the welcome card. A document recorded at this build's own name is never offered, so its start never shows.
      * @param {string} seen the recorded `shell.guide.seen`
      * @returns {number} the index into `GUIDE_STEPS`
@@ -64,8 +72,14 @@
       const recorded = String(seen ?? "").trim();
       if (!recorded || guideVersionLess(recorded, GUIDE_START_SEEN)) return 0;
       if (recorded === GUIDE_VERSION) return 0;
-      const index = GUIDE_STEPS.indexOf("strip");
-      return index < 0 ? 0 : index;
+      for (const [name, version] of GUIDE_ARRIVED) {
+        if (guideVersionLess(recorded, version)) {
+          const index = GUIDE_STEPS.indexOf(name);
+          return index < 0 ? 0 : index;
+        }
+      }
+      const newest = GUIDE_STEPS.indexOf(GUIDE_ARRIVED[GUIDE_ARRIVED.length - 1][0]);
+      return newest < 0 ? 0 : newest;
     }
 
     /** The tour layer: on screen, already asked this page load, and whether the notes' hand-off has settled.
@@ -92,26 +106,26 @@
           h(
             "div",
             { className: "se-guide-art-head" },
-            h("span", { className: "se-guide-art-caption" }, T("工作区")),
+            h("span", { className: "se-guide-art-caption" }, T("common.workspace")),
             h("span", { className: "se-guide-art-btn is-hot" }, h(Icon, { name: "list", size: 12 })),
           ),
           h(
             "div",
             { className: "se-guide-art-row" },
             h(Icon, { name: "folder", size: 11 }),
-            h("span", { className: "se-guide-art-name" }, T("前端")),
+            h("span", { className: "se-guide-art-name" }, T("guide.frontend")),
           ),
           h(
             "div",
             { className: "se-guide-art-row is-active" },
             h(Icon, { name: "chat", size: 11 }),
-            h("span", { className: "se-guide-art-name" }, T("会话")),
+            h("span", { className: "se-guide-art-name" }, T("common.sessions")),
           ),
         ),
         h(
           "div",
           { className: "se-guide-art-legend" },
-          h("span", { className: "se-guide-art-item" }, dot(1), h("span", null, T("「工作区」标题行右侧的按钮：点击即可原生列表和文件夹树之间切换"))),
+          h("span", { className: "se-guide-art-item" }, dot(1), h("span", null, T("guide.buttonRightWorkspacesHeaderOneClickSwaps"))),
         ),
       );
     }
@@ -155,8 +169,8 @@
         h(
           "div",
           { className: "se-guide-art-legend" },
-          h("span", { className: "se-guide-art-item" }, dot(1), h("span", null, T("两种模式：按最近会话排列，或打开会话追加（更像浏览器标签页行为）"))),
-          h("span", { className: "se-guide-art-item" }, dot(2), h("span", null, T("会话报告状态：【慢闪】正在运行，【橙快闪】等你批准，【绿色】会话结束等待查看"))),
+          h("span", { className: "se-guide-art-item" }, dot(1), h("span", null, T("guide.twoModesSortedRecentSessionAppendedOpen"))),
+          h("span", { className: "se-guide-art-item" }, dot(2), h("span", null, T("guide.dotReportsStateSlowPulseRunningFast"))),
         ),
       );
     }
@@ -231,9 +245,9 @@
           "div",
           { className: "se-guide-scene-row" },
           [
-            ["panel", T("浮层面板"), "is-over", [guideWindow("is-host"), guideWindow("is-inner")]],
-            ["detached", T("独立窗口"), "is-pair", [guideWindow(), guideWindow("is-second")]],
-            ["docked", T("停靠右侧"), "is-dock", null],
+            ["panel", T("guide.overlayPanel"), "is-over", [guideWindow("is-host"), guideWindow("is-inner")]],
+            ["detached", T("guide.separateWindow"), "is-pair", [guideWindow(), guideWindow("is-second")]],
+            ["docked", T("guide.dockedRight"), "is-dock", null],
           ].map(([value, label, shape, parts]) =>
             guideCard(value, label, picked.open === value, shape, parts),
           ),
@@ -245,8 +259,8 @@
           "div",
           { className: "se-guide-scene-row is-two" },
           [
-            ["sidebar", T("左侧边栏下部"), "is-entry is-rail"],
-            ["ball", T("悬浮球"), "is-entry is-ballpit"],
+            ["sidebar", T("guide.bottomLeftSidebar"), "is-entry is-rail"],
+            ["ball", T("guide.floatingBall"), "is-entry is-ballpit"],
           ].map(([value, label, shape]) =>
             h(
               "div",
@@ -277,8 +291,8 @@
           "div",
           { className: "se-guide-scene-row is-two" },
           [
-            ["native", T("保持原生"), "is-list"],
-            ["tree", T("换成工作区文件夹树"), "is-list is-tree"],
+            ["native", T("guide.keepNativeList"), "is-list"],
+            ["tree", T("guide.useFolderTree"), "is-list is-tree"],
           ].map(([value, label, shape]) =>
             h(
               "div",
@@ -359,7 +373,7 @@
       );
     }
 
-    /** The tour itself. @param {{ initial: { open: string, entry: string, sidebar: string, strip: boolean, stripMode: string, dim: number }, start?: number, onClose: () => void }} props `start` is the step a returning user lands on (see guideStartStep); a fresh install opens at the welcome card. */
+    /** The tour itself. @param {{ initial: { open: string, entry: string, sidebar: string, strip: boolean, stripMode: string, dim: number, wallpaper: boolean }, start?: number, onClose: () => void }} props `start` is the step a returning user lands on (see guideStartStep); a fresh install opens at the welcome card. */
     function GuideWizard({ initial, start, onClose }) {
       const [index, setIndex] = useState(typeof start === "number" ? start : 0);
       const [picked, setPicked] = useState({
@@ -369,6 +383,7 @@
         strip: initial.strip === true,
         stripMode: initial.stripMode === "opened" ? "opened" : "recent",
         dim: initial.dim,
+        wallpaper: initial.wallpaper === true,
       });
       const [busy, setBusy] = useState("");
       const [error, setError] = useState("");
@@ -400,10 +415,12 @@
             } else if (field === "stripMode") {
               await writeGuideSetting({ shell: { strip: { mode: value } } });
               stripPrefs.set({ ...stripPrefs.snapshot(), mode: value });
+            } else if (field === "wallpaper") {
+              await writeGuideSetting({ wallpaper: { enabled: value } });
             }
             setPicked((previous) => ({ ...previous, [field]: value }));
           } catch (failure) {
-            setError(T("保存失败：{reason}", { reason: String(failure?.message ?? failure) }));
+            setError(T("guide.save", { reason: String(failure?.message ?? failure) }));
           } finally {
             setBusy("");
           }
@@ -432,20 +449,20 @@
             "div",
             { className: "se-guide-welcome" },
             h("span", { className: "se-guide-mark" }, h("img", { className: "se-guide-mark-img", src: API + "/ui/icon.png", alt: "", width: 24, height: 24 })),
-            head(T("欢迎使用「会话资源管理器」")),
+            head(T("guide.welcomeSessionExplorer")),
             h(GuideScene, { step, picked }),
           );
         }
         if (step === "open") {
           const options = [
-            ["panel", T("浮层面板"), T("显示在DSH窗口上")],
-            ["detached", T("独立窗口"), T("Windows模式下的独立窗口进程")],
-            ["docked", T("停靠右侧"), T("打开于右侧侧边栏")],
+            ["panel", T("guide.overlayPanel"), T("guide.showsInsideDshWindow")],
+            ["detached", T("guide.separateWindow"), T("guide.separateWindowProcessWindows")],
+            ["docked", T("guide.dockedRight"), T("guide.opensRightSidebar")],
           ];
           return h(
             "div",
             null,
-            head(T("默认打开方式"), T("默认的打开方式")),
+            head(T("guide.opens"), T("guide.opensDefault")),
             h(GuideScene, { step, picked }),
             h(
               "div",
@@ -465,15 +482,15 @@
         }
         if (step === "entry") {
           const options = [
-            ["sidebar", T("左侧边栏下部")],
-            ["ball", T("悬浮球")],
-            ["both", T("两个都要")],
-            ["off", T("关闭")],
+            ["sidebar", T("guide.bottomLeftSidebar")],
+            ["ball", T("guide.floatingBall")],
+            ["both", T("guide.both")],
+            ["off", T("common.close")],
           ];
           return h(
             "div",
             null,
-            head(T("打开入口"), T("可配置的打开入口")),
+            head(T("guide.entrySits"), T("guide.configurableEntryPoint")),
             h(GuideScene, { step, picked }),
             h(
               "div",
@@ -488,28 +505,28 @@
                 }),
               ),
             ),
-            h("p", { className: "se-guide-note" }, T("选「关闭」仍可以通过快捷键 Ctrl+Shift+E 打开")),
+            h("p", { className: "se-guide-note" }, T("guide.stillWorksCtrlShiftEOpensPanel")),
           );
         }
         if (step === "sidebar") {
           return h(
             "div",
             null,
-            head(T("第三方侧边栏"), T("把 DSH 左侧的「工作区」列表换成按会话组织的工作区文件夹树；随时可以在两者之间切换。")),
+            head(T("guide.workspaceSidebar"), T("guide.replacesHostListWorkspacesTreeWorkspaceFolders")),
             h(GuideScene, { step, picked }),
             h(
               "div",
               { className: "se-guide-choices" },
               h(GuideChoice, {
                 active: picked.sidebar === "native",
-                title: T("保持原生"),
-                hint: T("工作区列表原样不动"),
+                title: T("guide.keepNativeList"),
+                hint: T("guide.workspaceListStaysExactly"),
                 busy: busy === "sidebar",
                 onPick: () => void choose("sidebar", "native"),
               }),
               h(GuideChoice, {
                 active: picked.sidebar === "tree",
-                title: T("换成工作区文件夹树"),
+                title: T("guide.useFolderTree"),
                 busy: busy === "sidebar",
                 onPick: () => void choose("sidebar", "tree"),
               }),
@@ -520,7 +537,7 @@
           return h(
             "div",
             null,
-            head(T("如何切换")),
+            head(T("guide.switch")),
             h(GuideScene, { step, picked }),
           );
         }
@@ -529,14 +546,14 @@
           return h(
             "div",
             null,
-            head(T("透明校正"), T("如果你用 DSH 插件的透明效果（透明窗口或液态玻璃主题），请把插件弹窗背后的遮罩拉满，否则浮窗模式下文字会难以辨认")),
+            head(T("guide.transparencyFix"), T("guide.usePluginTransparencySeeThroughWindowGlassBackground")),
             h(GuideScene, { step, picked }),
             h(
               "div",
               { className: "se-guide-choices" },
               h(GuideChoice, {
                 active: picked.dim >= GUIDE_DIM,
-                title: T("把遮罩拉满"),
+                title: T("guide.turnScrim"),
                 busy: busy === "dim",
                 onPick: () => void choose("dim", picked.dim >= GUIDE_DIM ? 0 : GUIDE_DIM),
               }),
@@ -547,22 +564,22 @@
           return h(
             "div",
             null,
-            head(T("会话标签页"), T("像浏览器标签页一样可以在会话顶部自由切换会话")),
+            head(T("guide.sessionsStrip"), T("guide.switchSessionsRowTabsTopConversationLike")),
             h(GuideScene, { step, picked }),
             h(
               "div",
               { className: "se-guide-choices" },
               h(GuideChoice, {
                 active: picked.strip === true,
-                title: T("启用"),
-                hint: T("画在会话标题栏上方，像浏览器标签一样排开"),
+                title: T("guide.enableTabStrip"),
+                hint: T("guide.aboveConversationHeaderOneTabPerSession"),
                 busy: busy === "strip",
                 onPick: () => void choose("strip", true),
               }),
               h(GuideChoice, {
                 active: picked.strip === false,
-                title: T("暂不启用"),
-                hint: T("稍后可以在设置页「会话标签页」里打开"),
+                title: T("guide.notNowTabStrip"),
+                hint: T("guide.turnLaterSessionTabsSettings"),
                 busy: busy === "strip",
                 onPick: () => void choose("strip", false),
               }),
@@ -575,13 +592,13 @@
                   { className: "se-guide-choices" },
                   h(GuideChoice, {
                     active: picked.stripMode !== "opened",
-                    title: T("按最近会话排列（固定数量）"),
+                    title: T("guide.recentSessionFixedCount"),
                     busy: busy === "stripMode",
                     onPick: () => void choose("stripMode", "recent"),
                   }),
                   h(GuideChoice, {
                     active: picked.stripMode === "opened",
-                    title: T("打开会话追加"),
+                    title: T("guide.appendOpened"),
                     busy: busy === "stripMode",
                     onPick: () => void choose("stripMode", "opened"),
                   }),
@@ -589,19 +606,42 @@
               : null,
           );
         }
+        if (step === "wallpaper") {
+          return h(
+            "div",
+            null,
+            head(T("guide.wallpaper"), T("guide.dynamicWallpaperBehindDetachedWindowWallpaperEngine")),
+            h(
+              "div",
+              { className: "se-guide-choices" },
+              h(GuideChoice, {
+                active: picked.wallpaper === true,
+                title: T("guide.turnOnWallpaper"),
+                busy: busy === "wallpaper",
+                onPick: () => void choose("wallpaper", true),
+              }),
+              h(GuideChoice, {
+                active: picked.wallpaper === false,
+                title: T("guide.notNowWallpaper"),
+                busy: busy === "wallpaper",
+                onPick: () => void choose("wallpaper", false),
+              }),
+            ),
+          );
+        }
         // The closing page: two lines and nothing to answer. Every choice was written the moment it was clicked,
         // so a recap here would repeat a settings page the footer already offers one click away.
-        return h("div", null, head(T("已完成基础设置，开始您的自由探索吧！"), T("更多功能请详见设置")));
+        return h("div", null, head(T("guide.basicSetupDoneStartExploringFreely"), T("guide.featuresSettings")));
       };
 
       const last = index === total - 1;
       const footer = [
         last
           ? null
-          : h("button", { key: "skip", type: "button", className: "se-guide-chip quiet", onClick: onClose }, T("跳过引导")),
+          : h("button", { key: "skip", type: "button", className: "se-guide-chip quiet", onClick: onClose }, T("guide.skipTour")),
         h("span", { key: "gap", className: "se-guide-gap" }),
         index > 0
-          ? h("button", { key: "back", type: "button", className: "se-guide-chip", onClick: () => go(-1) }, T("上一步"))
+          ? h("button", { key: "back", type: "button", className: "se-guide-chip", onClick: () => go(-1) }, T("guide.back"))
           : null,
         last
           ? h(
@@ -615,7 +655,7 @@
                   void openNativeSettings("session-navigator", slotT(null)("navLabel"));
                 },
               },
-              T("完成并打开设置"),
+              T("guide.finishOpenSettings"),
             )
           : null,
         h(
@@ -627,13 +667,13 @@
             disabled: busy !== "",
             onClick: last ? onClose : () => go(1),
           },
-          last ? T("知道了") : index === 0 ? T("开始引导") : T("下一步"),
+          last ? T("guide.got") : index === 0 ? T("guide.startTour") : T("guide.next"),
         ),
       ];
 
       return h(
         SeModal,
-        { title: T("使用引导"), wide: true, onClose, footer },
+        { title: T("guide.gettingStarted"), wide: true, onClose, footer },
         h(
           "div",
           { className: "se-guide" },
@@ -645,7 +685,7 @@
               "aria-valuemin": 1,
               "aria-valuemax": total,
               "aria-valuenow": index + 1,
-              "aria-label": T("第 {index} 步，共 {total} 步", { index: index + 1, total }),
+              "aria-label": T("guide.step", { index: index + 1, total }),
             },
             GUIDE_STEPS.map((name, dot) =>
               h("span", { key: name, className: "se-guide-dot" + (dot <= index ? " is-on" : "") }),
@@ -671,6 +711,7 @@
             .then((payload) => {
               if (cancelled) return;
               const shell = payload?.settings?.shell ?? {};
+              const wallpaper = payload?.settings?.wallpaper ?? {};
               if (guideDecision(shell?.guide?.seen) === "idle") {
                 guideLayer.settled = true;
                 return;
@@ -683,6 +724,7 @@
                 strip: shell?.strip?.enabled === true,
                 stripMode: shell?.strip?.mode === "opened" ? "opened" : "recent",
                 dim: Number(shell?.modal?.dim) || 0,
+                wallpaper: wallpaper?.enabled === true,
                 start: guideStartStep(shell?.guide?.seen),
               });
             })

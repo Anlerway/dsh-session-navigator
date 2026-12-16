@@ -128,7 +128,7 @@
       const bands = [...buckets].map(([id, rows]) => ({
         key: id,
         // A session with no workspace and a workspace the tree already dropped are both "nowhere".
-        title: id ? rows[0]?.workspaceTitle ?? id : T("未分组"),
+        title: id ? rows[0]?.workspaceTitle ?? id : T("common.ungrouped"),
         icon: id ? "monitor" : "chat",
         count: rows.length,
         sessions: rows,
@@ -777,7 +777,7 @@
       if (pinnedTotal > 0) {
         groups.push({
           key: "pinned",
-          title: T("置顶"),
+          title: T("common.pin"),
           icon: "pin",
           count: pinnedTotal,
           rows: bandFolded("pinned") ? null : [...containerRows(pinnedContainers), ...rowsOf(pinned)],
@@ -786,7 +786,7 @@
       if (specialNodes.length > 0) {
         groups.push({
           key: "special",
-          title: T("特殊文件夹"),
+          title: T("common.specialFolder"),
           icon: "star",
           count: specialNodes.length,
           rows: bandFolded("special") ? null : containerRows(specialNodes),
@@ -804,7 +804,7 @@
       if ((needle || filterActive) && containerNodes.length > 0) {
         groups.push({
           key: "found",
-          title: needle ? T("搜索到的目录") : T("筛选到的目录"),
+          title: needle ? T("list.foldersFound") : T("list.foldersMatchingFilter"),
           icon: needle ? "search" : "tag",
           count: containerNodes.length,
           rows: bandFolded("found") ? null : containerRows(orderedContainers),
@@ -815,7 +815,7 @@
         if (folders.length > 0) {
           groups.push({
             key: "folders",
-            title: T("文件夹"),
+            title: T("common.folder"),
             icon: "folder",
             count: folders.length,
             rows: bandFolded("folders") ? null : containerRows(folders),
@@ -824,7 +824,7 @@
         if (shortcuts.length > 0) {
           groups.push({
             key: "shortcuts",
-            title: T("快捷方式"),
+            title: T("common.shortcut"),
             icon: "shortcut",
             count: shortcuts.length,
             rows: bandFolded("shortcuts") ? null : containerRows(shortcuts),
@@ -833,7 +833,7 @@
         if (workspaces.length > 0) {
           groups.push({
             key: "workspaces",
-            title: T("工作区"),
+            title: T("common.workspace"),
             icon: "monitor",
             count: workspaces.length,
             rows: bandFolded("workspaces") ? null : containerRows(workspaces),
@@ -857,7 +857,7 @@
         } else {
           groups.push({
             key: "normal",
-            title: T("会话"),
+            title: T("common.sessions"),
             icon: null,
             count: normal.length,
             rows: bandFolded("normal") ? null : rowsOf(normal),
@@ -867,7 +867,7 @@
       if (archived.length > 0) {
         groups.push({
           key: "archived",
-          title: T("已归档（沉底）"),
+          title: T("list.archivedBottom"),
           icon: "archive",
           count: archived.length,
           rows: bandFolded("archived") ? null : rowsOf(archived),
@@ -914,8 +914,8 @@
       const allChecked = headIds.length > 0 && headIds.every((id) => checked.has(id));
       const someChecked = !allChecked && headIds.some((id) => checked.has(id));
       const selectAllLabel = allChecked
-        ? T("取消全选（{0}）", [selectAllKey])
-        : T("全选（{0}）", [selectAllKey]);
+        ? T("list.deselectAll", [selectAllKey])
+        : T("list.selectAll", [selectAllKey]);
 
       return h(
         "main",
@@ -933,7 +933,7 @@
                 role: "checkbox",
                 tabIndex: 0,
                 "aria-checked": allChecked ? "true" : someChecked ? "mixed" : "false",
-                "aria-label": T("全选（{0}）", [selectAllKey]),
+                "aria-label": T("list.selectAll", [selectAllKey]),
                 title: selectAllLabel,
                 // A press that never moved is a click on the header: it fills the
                 // set, or empties it when everything was already in it.
@@ -965,7 +965,7 @@
               h("span", {
                 className: "colrsz",
                 "data-cw": key,
-                title: T("拖动调整列宽"),
+                title: T("list.dragResizeColumn"),
                 onMouseDown: (event) => beginColumnResize(event, key),
               }),
             );
@@ -999,20 +999,20 @@
                 icon: scope === FIXED.trash ? "trash" : "folder",
                 title: needle
                   ? contentPending
-                    ? T("正在索引会话内容")
-                    : T("没有匹配的项目")
+                    ? T("list.indexingSessionContent")
+                    : T("list.nothingMatches")
                   : filterActive
-                    ? T("没有符合条件的项目")
+                    ? T("list.nothingFitsFilters")
                     : scope === FIXED.trash
-                      ? T("回收站是空的")
-                      : T("这里还是空的"),
+                      ? T("list.trashEmpty")
+                      : T("list.nothingYet"),
                 hint: needle
                   ? contentPending
-                    ? T("索引建好后，命中会话内容的行会自动出现")
-                    : T("试试别的关键词，或清空搜索框")
+                    ? T("list.rowsMatchContentAppearOnceIndexBuilt")
+                    : T("list.tryAnotherKeywordClearSearchBox")
                   : filterActive
-                    ? T("放宽或清除筛选条件，列表就回到当前容器的内容")
-                    : T("可以用「新建文件夹」把会话分组，或把工作区拖进来"),
+                    ? T("list.loosenClearFilterSeeContainerHolds")
+                    : T("list.groupSessionsNewFolderDragWorkspace"),
               })
             : groups.map((group) => {
                 const folded = bandFolded(group.key);
@@ -1027,7 +1027,7 @@
                       // The caption *is* the control and says its state out loud: a chevron next to
                       // a bare word is a guess.
                       "aria-expanded": folded ? "false" : "true",
-                      title: folded ? T("展开此分组") : T("折叠此分组"),
+                      title: folded ? T("list.expandGroup") : T("list.collapseGroup"),
                       onClick: () => foldBand(group.key),
                     },
                     h("span", { className: "gcaret" }, h(Icon, { name: folded ? "chevright" : "chevdown", size: 12 })),

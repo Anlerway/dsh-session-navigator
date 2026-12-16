@@ -1,4 +1,4 @@
-Versionshinweise: V1.3.1
+Versionshinweise: V1.4.0
 
 Wichtigste Änderungen
 

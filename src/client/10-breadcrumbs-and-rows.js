@@ -9,12 +9,12 @@
         const meta = FIXED_META[current.id];
         trail.unshift({
           id: current.id,
-          label: current.id === FIXED.root ? T("根目录") : meta?.label ?? current.name ?? current.path ?? current.id,
+          label: current.id === FIXED.root ? T("common.root") : meta?.label ?? current.name ?? current.path ?? current.id,
           icon: meta?.icon ?? iconOfNode(current, tree),
         });
         current = current.parent ? nodes[current.parent] : null;
       }
-      if (trail.length === 0) trail.push({ id: FIXED.root, get label() { return T("根目录"); }, icon: "folder" });
+      if (trail.length === 0) trail.push({ id: FIXED.root, get label() { return T("common.root"); }, icon: "folder" });
       return trail;
     }
 
@@ -104,8 +104,8 @@
       if (kind === "session") {
         if (target.accepts?.session || target.accepts?.shortcut) return null;
         return target.fixed
-          ? T("这里是视图，不能放会话进去：拖到某个工作区，或用行头的星标收藏")
-          : T("会话只能放进工作区，或工作区里的文件夹");
+          ? T("rows.viewCannotHoldSessionDropWorkspaceUse")
+          : T("rows.sessionGoesWorkspaceFolderInsideOne");
       }
       // The payload keeps the row it hangs over: a folder dropped on itself is the cycle case.
       const sources = (context.sources ?? draggedNodeIds()).map(String).filter(Boolean);
@@ -116,21 +116,21 @@
         // pinned/todo answer on the reference channel: the folder becomes a shortcut, nothing moves.
         if (target.accepts?.shortcut) return null;
         return targetId === FIXED.trash
-          ? T("回收站只收删除掉的东西，不能当成目录用")
-          : T("这里是汇总视图，不能放东西进来");
+          ? T("rows.binHoldsDeletedThingsFolder")
+          : T("rows.summaryViewNothingDropped");
       }
       const dragged = sources.map((id) => nodes[id]).filter(Boolean);
       if (dragged.length === 0) return null;
       // A fixed entry is a target, never a payload — but a synthetic drag can still carry one.
-      if (dragged.every((node) => node.fixed)) return T("固定入口不能移动，只能往里放东西");
+      if (dragged.every((node) => node.fixed)) return T("rows.fixedEntryCannotMovedDropThings");
       if (dragged.some((node) => subtreeIds(node.id, nodes, children, { followReferences: false }).has(targetId))) {
-        return T("不能把一个文件夹放进它自己的里面");
+        return T("rows.folderCannotDroppedInsideItself");
       }
       const bringsWorkspace = dragged.some((node) => node.kind === "workspace" || node.hasWorkspace === true);
       if (bringsWorkspace && !target.accepts?.workspace) {
-        return T("工作区只能放在根目录，或一个还没有工作区的文件夹里");
+        return T("rows.workspaceGoesRootFolderOutsideEveryWorkspace");
       }
-      if (!bringsWorkspace && !target.accepts?.folder) return T("这个位置不能放文件夹");
+      if (!bringsWorkspace && !target.accepts?.folder) return T("rows.rowCannotHoldFolder");
       return null;
     }
 
@@ -364,7 +364,7 @@
             childCount > 0
               ? h("span", {
                   className: "twist",
-                  title: collapsed ? T("展开子智能体会话") : T("收起子智能体会话"),
+                  title: collapsed ? T("rows.expandSubagentSessions") : T("rows.collapseSubagentSessions"),
                   onClick: (event) => {
                     event.stopPropagation();
                     onToggleChildren(session.id);
@@ -391,7 +391,7 @@
                   "span",
                   {
                     className: "nm-editbtn",
-                    title: T("重命名"),
+                    title: T("common.rename"),
                     onClick: (event) => {
                       event.stopPropagation();
                       onBeginRename(session.id);
@@ -400,11 +400,11 @@
                   h(Icon, { name: "pencil", size: 11 }),
                 )
               : null,
-            isChild ? h("span", { className: "subtag", title: T("子智能体 · 深度 {0}", [session.delegationDepth ?? 1]) }, T("子")) : null,
-            childCount > 0 && !isChild ? h("span", { className: "subtag", title: T("包含子智能体会话") }, T("{0} 子", [childCount])) : null,
-            session.isSeeded && !isChild ? h("span", { className: "subtag fork", title: T("分叉自另一个会话，是独立会话") }, T("分叉")) : null,
+            isChild ? h("span", { className: "subtag", title: T("rows.subagentDepth", [session.delegationDepth ?? 1]) }, T("rows.sub")) : null,
+            childCount > 0 && !isChild ? h("span", { className: "subtag", title: T("rows.includesSubagentSessions") }, T("rows.subCount", [childCount])) : null,
+            session.isSeeded && !isChild ? h("span", { className: "subtag fork", title: T("rows.forkedAnotherSessionSession") }, T("common.fork")) : null,
             session.pinned ? h("span", { style: { color: "var(--sm-accent)", opacity: 0.85 } }, h(Icon, { name: "pin", size: 12 })) : null,
-            session.archived ? h("span", { className: "arcbadge", title: T("已归档") }, h(Icon, { name: "archive", size: 9 })) : null,
+            session.archived ? h("span", { className: "arcbadge", title: T("common.archived") }, h(Icon, { name: "archive", size: 9 })) : null,
           ),
         ),
         h(
@@ -418,8 +418,8 @@
           contentHit
             ? h(
                 "span",
-                { className: "tag hit", title: contentHit.snippet || T("会话内容命中") },
-                T("内容 {0}", [formatCount(contentHit.count)]),
+                { className: "tag hit", title: contentHit.snippet || T("rows.matchedSessionContent") },
+                T("rows.content", [formatCount(contentHit.count)]),
               )
             : null,
         ),
@@ -555,12 +555,12 @@
       // The tag names what the row stands for: a mapping reads workspace/folder, never shortcut —
       // that word is for rows the user placed themselves.
       const tag = node.type === "workspace"
-        ? T("工作区")
+        ? T("common.workspace")
         : node.kind === "folder"
-          ? T("文件夹")
+          ? T("common.folder")
           : node.kind === "shortcut"
-            ? T("快捷方式")
-            : T("特殊文件夹");
+            ? T("common.shortcut")
+            : T("common.specialFolder");
       // A workspace, a user folder and a shortcut drag (what moves is the reference); a
       // a special folder is a view and cannot. Same gate as a session row: only a picked row drags.
       const draggable = (editable || isShortcut) && rowDraggable({ selected, checked });
@@ -701,7 +701,7 @@
                 "span",
                 {
                   className: "chk" + (checked ? " on" : ""),
-                  title: T("选择"),
+                  title: T("rows.select"),
                   onClick: (event) => {
                     event.stopPropagation();
                     onCheck(node.id);
@@ -734,7 +734,7 @@
                   "span",
                   {
                     className: "nm-editbtn",
-                    title: T("重命名"),
+                    title: T("common.rename"),
                     onClick: (event) => {
                       event.stopPropagation();
                       beginHere();
@@ -748,7 +748,7 @@
               {
                 className: "wstag" + (isWorkspace ? "" : isFolder ? " ftag" : " stag"),
                 // The tag doubles as the lifecycle rule for a reference.
-                title: isShortcut ? T("快捷方式 · 删除只移除标注，原节点保留") : undefined,
+                title: isShortcut ? T("rows.shortcutDeletingRemovesMarkNodeStays") : undefined,
               },
               tag,
             ),
@@ -756,7 +756,7 @@
         ),
         h("div", { className: "cell col-tags dim" }),
         h("div", { className: "cell col-note dim" }),
-        h("div", { className: "cell col-date dim" }, time || (count ? T("{0} 个会话", [formatCount(count)]) : "")),
+        h("div", { className: "cell col-date dim" }, time || (count ? T("rows.sessions", [formatCount(count)]) : "")),
         h("div", { className: "cell col-size num dim" }),
         h("div", { className: "cell col-status" }),
         h("div", { className: "cell col-fill" }),

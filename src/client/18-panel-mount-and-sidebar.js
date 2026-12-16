@@ -205,7 +205,7 @@
             ? h(
                 "div",
                 { className: "se-stale", role: "status" },
-                h("span", null, T("面板已更新，当前显示的是旧版本")),
+                h("span", null, T("sidebar.panelUpdatedOldVersion")),
                 h(
                   "button",
                   {
@@ -214,7 +214,7 @@
                       if (typeof location !== "undefined" && typeof location.reload === "function") location.reload();
                     },
                   },
-                  T("重载面板"),
+                  T("sidebar.reloadPanel"),
                 ),
               )
             : null,
@@ -228,8 +228,8 @@
               title: docked
                 ? undefined
                 : maximized
-                  ? T("双击还原大小")
-                  : T("按住标题栏拖动面板（双击回到默认大小）"),
+                  ? T("sidebar.doubleClickRestoreSize")
+                  : T("sidebar.dragTitlebarMovePanelDoubleClickRestoreDefault"),
               onPointerDown: (event) => {
                 // Whatever sits in the bar owns the pointer where it sits: tabs switch, buttons act.
                 if (event.target?.closest?.("button, .tab, .x, input, select, textarea, a")) return;
@@ -253,7 +253,7 @@
                     "aria-selected": index === activeTab,
                     className: "tab" + (index === activeTab ? " active" : ""),
                     draggable: true,
-                    title: titleOfScope(tab.scope) + (index === activeTab ? "" : T("（点按切换）")),
+                    title: titleOfScope(tab.scope) + (index === activeTab ? "" : T("sidebar.clickSwitch")),
                     onClick: () => switchTab(index),
                     // Middle click closes a tab, as in every browser.
                     onAuxClick: (event) => {
@@ -285,7 +285,7 @@
                         "span",
                         {
                           className: "x",
-                          title: T("关闭标签页"),
+                          title: T("sidebar.closeTab"),
                           onClick: (event) => {
                             event.stopPropagation();
                             closeTab(index);
@@ -296,7 +296,7 @@
                     : null,
                 ),
               ),
-              h("button", { type: "button", className: "tab-add", title: T("新建标签页（Ctrl+T）"), onClick: addTab }, h(Icon, { name: "plus", size: 13 })),
+              h("button", { type: "button", className: "tab-add", title: T("sidebar.newTabCtrlT"), onClick: addTab }, h(Icon, { name: "plus", size: 13 })),
             ),
             h(
               "div",
@@ -316,10 +316,10 @@
                       className: "wbtn wide",
                       // Not disabled when the component is missing: the click opens the installer.
                       title: !componentReady
-                        ? T("打开独立窗口（需要先下载 Electron 组件）")
+                        ? T("sidebar.openSeparateWindowNeedsElectronComponent")
                         : detachedOpen
-                          ? T("独立窗口已打开，点击聚焦（Ctrl+Shift+D）")
-                          : T("在独立窗口中打开（Ctrl+Shift+D）"),
+                          ? T("sidebar.separateWindowOpenClickFocusCtrlShift")
+                          : T("sidebar.openSeparateWindowCtrlShiftD"),
                       onClick: openDetachedWindow,
                     },
                     h(Icon, { name: "external", size: 12 }),
@@ -332,7 +332,7 @@
                       key: "maximize",
                       type: "button",
                       className: "wbtn",
-                      title: maximized ? T("还原大小") : T("最大化"),
+                      title: maximized ? T("sidebar.restoreSize") : T("sidebar.maximize"),
                       "aria-pressed": maximized,
                       onClick: () => setMax(!maximized),
                     },
@@ -344,7 +344,7 @@
                   key: "close",
                   type: "button",
                   className: "wbtn close",
-                  title: T("关闭"),
+                  title: T("common.close"),
                   // side rail: closing means closing the tab the host gave us, so the column does not
                   // keep an empty frame behind a panel that looks closed.
                   onClick: () => requestPanelClose("user"),
@@ -366,7 +366,7 @@
                 h("div", {
                   key: dir,
                   className: freeHandleClass(dir),
-                  title: T("拖动调整面板大小（双击回到默认大小）"),
+                  title: T("sidebar.dragResizePanelDoubleClickRestoreDefaultSize"),
                   onPointerDown: (event) => beginFreeGesture(event, dir),
                   onDoubleClick: resetFree,
                 }),
@@ -375,10 +375,10 @@
           h(
             "div",
             { className: "navbar" },
-            h("button", { type: "button", className: "nbtn", title: T("后退"), disabled: cursor <= 0, onClick: goBack }, h(Icon, { name: "back" })),
-            h("button", { type: "button", className: "nbtn", title: T("前进"), disabled: cursor >= history.length - 1, onClick: goForward }, h(Icon, { name: "fwd" })),
-            h("button", { type: "button", className: "nbtn", title: T("上一级"), onClick: () => navigate(tree?.nodes?.[scope]?.parent ?? FIXED.root) }, h(Icon, { name: "up" })),
-            h("button", { type: "button", className: "nbtn", title: T("重新扫描"), onClick: () => load(true) }, h(Icon, { name: "refresh" })),
+            h("button", { type: "button", className: "nbtn", title: T("sidebar.back"), disabled: cursor <= 0, onClick: goBack }, h(Icon, { name: "back" })),
+            h("button", { type: "button", className: "nbtn", title: T("sidebar.forward"), disabled: cursor >= history.length - 1, onClick: goForward }, h(Icon, { name: "fwd" })),
+            h("button", { type: "button", className: "nbtn", title: T("sidebar.oneLevel"), onClick: () => navigate(tree?.nodes?.[scope]?.parent ?? FIXED.root) }, h(Icon, { name: "up" })),
+            h("button", { type: "button", className: "nbtn", title: T("sidebar.rescan"), onClick: () => load(true) }, h(Icon, { name: "refresh" })),
             h(
               "div",
               { className: "crumbs" },
@@ -409,8 +409,8 @@
               {
                 type: "button",
                 className: "nbtn scopes" + (scopesNarrowed ? " on" : ""),
-                title: T("搜索范围") + " · " + scopeSummary,
-                "aria-label": T("搜索范围"),
+                title: T("common.search") + " · " + scopeSummary,
+                "aria-label": T("common.search"),
                 onClick: (event) => {
                   event.preventDefault();
                   setScopeOpen(true);
@@ -435,7 +435,7 @@
                 {
                   type: "button",
                   className: "cmd" + (createOpen ? " on" : ""),
-                  title: T("新建"),
+                  title: T("sidebar.new"),
                   onClick: (event) => {
                     const rect = event.currentTarget.getBoundingClientRect();
                     setCreateOpen((previous) =>
@@ -444,7 +444,7 @@
                   },
                 },
                 h("span", { className: "ic", "data-i": "plus" }, h(Icon, { name: "plus", size: 14 })),
-                h("span", null, T("新建")),
+                h("span", null, T("sidebar.new")),
                 h("span", { className: "ic", "data-i": "chevdown" }, h(Icon, { name: "chevdown", size: 11 })),
               ),
               h("span", { className: "cmsep" }),
@@ -452,14 +452,14 @@
               // down (paste), name it, and only at the end throw it away. The bin is the exception —
               // a trashed session has no log to move, rename, tag or pin — so it gets restore / delete permanently /
               // clear in a bar of its own instead of a cluster of dead buttons.
-              inTrash ? null : h(Btn, { className: "cmd", icon: "cut", iconOnly: true, title: T("剪切（Ctrl+X）"), disabled: targets.length === 0, onClick: () => cutOrCopy("cut") }),
+              inTrash ? null : h(Btn, { className: "cmd", icon: "cut", iconOnly: true, title: T("sidebar.cutCtrlX"), disabled: targets.length === 0, onClick: () => cutOrCopy("cut") }),
               // Copy is for sessions only: a container cannot be duplicated (its children would have
               // to be, and the registry has no copied workspace). Cut covers both.
               inTrash ? null : h(Btn, {
                 className: "cmd",
                 icon: "copy",
                 iconOnly: true,
-                title: T("复制会话（Ctrl+C）"),
+                title: T("sidebar.copySessionCtrlC"),
                 disabled: !targets.some((id) => sessionsById.has(id)),
                 onClick: () => cutOrCopy("copy"),
               }),
@@ -470,12 +470,12 @@
                 title: (() => {
                   if ((clipboard.nodes?.length ?? 0) > 0) {
                     return nodePasteTarget
-                      ? T("粘贴 {0} 个目录到「{1}」（Ctrl+V）", [clipboard.nodes.length, nodePasteTarget.name])
-                      : T("粘贴目录（先进入一个文件夹或根目录）");
+                      ? T("sidebar.pasteFoldersCtrlV", [clipboard.nodes.length, nodePasteTarget.name])
+                      : T("sidebar.pasteFoldersEnterFolderRootFirst");
                   }
                   return clipboard.ids.length > 0
-                    ? T("粘贴 {0} 个会话到「{1}」（Ctrl+V）", [clipboard.ids.length, pasteTarget?.name ?? T("当前工作区")])
-                    : T("粘贴（Ctrl+V）");
+                    ? T("sidebar.pasteSessionsCtrlV", [clipboard.ids.length, pasteTarget?.name ?? T("sidebar.currentWorkspace")])
+                    : T("sidebar.pasteCtrlV");
                 })(),
                 disabled:
                   (clipboard.nodes?.length ?? 0) > 0
@@ -494,31 +494,31 @@
                     onClick: renameCurrent,
                     // Grey unless exactly one session, folder or workspace is selected.
                     disabled: !renameTarget,
-                    title: renameTarget ? T("重命名（F2）") : T("先选中一个会话、文件夹或工作区（F2）"),
+                    title: renameTarget ? T("sidebar.renameF2") : T("sidebar.selectOneSessionFolderWorkspaceFirstF2"),
                   }),
               // Delete means "move to the bin" for a session and "delete the folder" for a folder; it
               // comes last in this cluster so it is never adjacent to paste. The bar is the one caller
               // that means "the selection" — passing the click event would be an accident.
               inTrash
-                ? h(Btn, { className: "cmd", icon: "restore", onClick: () => restoreSelection() }, T("还原"))
-                : h(Btn, { className: "cmd danger", icon: "trash", iconOnly: true, title: T("删除"), onClick: () => deleteSelection() }),
-              inTrash ? h(Btn, { className: "cmd danger", icon: "trash", onClick: emptyTrashNow }, T("清空回收站")) : null,
+                ? h(Btn, { className: "cmd", icon: "restore", onClick: () => restoreSelection() }, T("common.restore"))
+                : h(Btn, { className: "cmd danger", icon: "trash", iconOnly: true, title: T("common.delete"), onClick: () => deleteSelection() }),
+              inTrash ? h(Btn, { className: "cmd danger", icon: "trash", onClick: emptyTrashNow }, T("common.emptyTrash")) : null,
               inTrash ? null : h("span", { className: "cmsep" }),
               // flagMany, not toggleFlag: a folder or workspace can only be collected by reference,
               // and the session-only writer would post kind "session" for it — a row the tree then
               // refuses to draw.
-              inTrash ? null : h(Btn, { className: "cmd", icon: "star", onClick: () => flagMany("favorite") }, T("收藏")),
-              inTrash ? null : h(Btn, { className: "cmd", icon: "todo", onClick: () => flagMany("todo") }, T("待办")),
-              inTrash ? null : h(Btn, { className: "cmd", icon: "pin", onClick: togglePinOrNode }, T("置顶")),
-              inTrash ? null : h(Btn, { className: "cmd", icon: "archive", onClick: toggleArchive }, T("归档")),
-              inTrash ? null : h(Btn, { className: "cmd", icon: "branch", title: T("分叉会话"), onClick: forkSession }, T("分叉")),
+              inTrash ? null : h(Btn, { className: "cmd", icon: "star", onClick: () => flagMany("favorite") }, T("common.favorites")),
+              inTrash ? null : h(Btn, { className: "cmd", icon: "todo", onClick: () => flagMany("todo") }, T("common.toDo")),
+              inTrash ? null : h(Btn, { className: "cmd", icon: "pin", onClick: togglePinOrNode }, T("common.pin")),
+              inTrash ? null : h(Btn, { className: "cmd", icon: "archive", onClick: toggleArchive }, T("common.archive")),
+              inTrash ? null : h(Btn, { className: "cmd", icon: "branch", title: T("sidebar.forkSession"), onClick: forkSession }, T("common.fork")),
               // One separator, and the only one: fork closed the flags group and filter opens the last.
               // The pair here drew two hairlines four pixels apart — a glitch, not a group break.
               h("span", { className: "cmsep" }),
               h(
                 Btn,
                 { className: "cmd" + (filterActive ? " on" : ""), icon: "tag", onClick: () => setFilterOpen(true) },
-                T("筛选"),
+                T("common.filter"),
               ),
             ),
             h(
@@ -532,7 +532,7 @@
                 {
                   type: "button",
                   className: "cmd" + (sortOpen ? " on" : ""),
-                  title: T("排序方式"),
+                  title: T("sidebar.sortBy"),
                   onClick: (event) => {
                     const element = event.currentTarget;
                     const rect = element.getBoundingClientRect();
@@ -542,18 +542,18 @@
                   },
                 },
                 h("span", { className: "ic", "data-i": "sort" }, h(Icon, { name: "sort", size: 14 })),
-                h("span", null, T("排序")),
+                h("span", null, T("sidebar.sort")),
                 h("span", { className: "ic", "data-i": "chevdown" }, h(Icon, { name: "chevdown", size: 11 })),
               ),
               h(Btn, {
                 className: "cmd",
                 icon: "grid",
-                title: T("切换视图（详细信息 / 列表 / 图标）"),
+                title: T("sidebar.switchViewDetailsListIcons"),
                 onClick: () => setView((previous) => (previous === "details" ? "icons" : "details")),
-              }, T("查看")),
-              h(Btn, { className: "cmd", icon: "more", iconOnly: true, title: T("更多"), onClick: moreMenu }),
+              }, T("sidebar.view")),
+              h(Btn, { className: "cmd", icon: "more", iconOnly: true, title: T("sidebar.more"), onClick: moreMenu }),
               h("span", { className: "cmsep" }),
-              h(Btn, { className: "cmd" + (showDetail ? " on" : ""), icon: "details", onClick: () => setShowDetail((previous) => !previous) }, T("详细信息")),
+              h(Btn, { className: "cmd" + (showDetail ? " on" : ""), icon: "details", onClick: () => setShowDetail((previous) => !previous) }, T("sidebar.details")),
             ),
           ),
           // body
@@ -562,36 +562,36 @@
           h(
             "div",
             { className: "status" },
-            h("div", { className: "s-item" }, T("{0} 个项目", [formatCount(filteredInScope.length)])),
+            h("div", { className: "s-item" }, T("sidebar.items", [formatCount(filteredInScope.length)])),
             // Content search builds on first use; saying so separates a list that grows for a reason from
             // one that looks like it is guessing.
             contentPending
               ? h(
                   "div",
                   { className: "s-item on" },
-                  T("正在索引会话内容 {0}/{1}", [formatCount(contentState.indexed), formatCount(contentState.total)]),
+                  T("sidebar.indexingSessionContent", [formatCount(contentState.indexed), formatCount(contentState.total)]),
                 )
               : null,
             searchScopes.content && contentState?.error
-              ? h("div", { className: "s-item s-error" }, T("会话内容检索不可用"))
+              ? h("div", { className: "s-item s-error" }, T("sidebar.sessionContentSearchUnavailable"))
               : null,
             filterActive
               ? h(
                   "div",
                   {
                     className: "s-item clickable on",
-                    title: T("清除筛选"),
+                    title: T("sidebar.clearFilter"),
                     onClick: () => setFilter({ ...EMPTY_FILTER }),
                   },
-                  T("筛选中 · 点击清除"),
+                  T("sidebar.filteredClickClear"),
                 )
               : null,
             filterActive && filter.scope === "all"
-              ? h("div", { className: "s-item" }, T("全部会话范围"))
+              ? h("div", { className: "s-item" }, T("sidebar.scopeAllSessions"))
               : null,
-            archivedInScope > 0 ? h("div", { className: "s-item" }, T("{0} 个已归档", [formatCount(archivedInScope)])) : null,
-            h("div", { className: "s-item" }, checked.size > 0 ? T("已选 {0} 项", [formatCount(checked.size)]) : T("未选择")),
-            h("div", { className: "s-item" }, T("共 {0}", [formatSize(totalSize) || "0 B"])),
+            archivedInScope > 0 ? h("div", { className: "s-item" }, T("sidebar.archived", [formatCount(archivedInScope)])) : null,
+            h("div", { className: "s-item" }, checked.size > 0 ? T("sidebar.selected", [formatCount(checked.size)]) : T("sidebar.nothingSelected")),
+            h("div", { className: "s-item" }, T("sidebar.total", [formatSize(totalSize) || "0 B"])),
             // A refusal is one readable line, not a wall: the chip clamps what it draws, still
             // dismisses on a click, and carries the whole sentence in its tooltip — a status bar that
             // grew to fit a registry error pushed every counter out of view.
@@ -600,7 +600,7 @@
                   "div",
                   {
                     className: "s-item s-error clickable on",
-                    title: T("点击关闭"),
+                    title: T("sidebar.clickDismiss"),
                     onClick: () => setErrorText(""),
                   },
                   // The tooltip is the whole sentence: the clamp is for the bar, not for the reader.
@@ -610,13 +610,13 @@
                     {
                       type: "button",
                       className: "s-err-copy",
-                      title: T("复制错误日志"),
+                      title: T("sidebar.copyErrorLog"),
                       onClick: (event) => {
                         event.stopPropagation();
                         void copyErrorLog(errorText);
                       },
                     },
-                    T("复制"),
+                    T("common.copy"),
                   ),
                 )
               : null,
@@ -631,8 +631,8 @@
               h(
                 "div",
                 { className: "viewswitch" },
-                h("button", { type: "button", className: "vsw" + (view === "details" ? " on" : ""), title: T("详细信息"), onClick: () => setView("details") }, h(Icon, { name: "details", size: 13 })),
-                h("button", { type: "button", className: "vsw" + (view === "icons" ? " on" : ""), title: T("图标"), onClick: () => setView("icons") }, h(Icon, { name: "grid", size: 13 })),
+                h("button", { type: "button", className: "vsw" + (view === "details" ? " on" : ""), title: T("sidebar.details"), onClick: () => setView("details") }, h(Icon, { name: "details", size: 13 })),
+                h("button", { type: "button", className: "vsw" + (view === "icons" ? " on" : ""), title: T("sidebar.icons"), onClick: () => setView("icons") }, h(Icon, { name: "grid", size: 13 })),
               ),
             ),
           ),
@@ -657,14 +657,14 @@
             onApply: (next) => {
               setFilter(next);
               setFilterOpen(false);
-              setHint(T("已应用筛选"));
+              setHint(T("sidebar.filterApplied"));
             },
             // Clear-filter drops the filter in effect and closes in one step: the alternative — read the
             // dialog, find everything already unchecked, press apply — is a second errand.
             onClear: () => {
               setFilter({ ...EMPTY_FILTER });
               setFilterOpen(false);
-              setHint(T("已取消筛选"));
+              setHint(T("sidebar.filterCleared"));
             },
             onClose: () => setFilterOpen(false),
           }),
@@ -674,7 +674,7 @@
             onApply: (next) => {
               setSearchScopes(normalizeSearchScopes(next));
               setScopeOpen(false);
-              setHint(T("已应用搜索范围"));
+              setHint(T("sidebar.searchRangeApplied"));
             },
             onClose: () => setScopeOpen(false),
             // Search index settings: close first, then go; leaving the dialog open under a page about to
@@ -722,7 +722,7 @@
           return portalFragment([h(
             "div",
             { className: "se-crash", role: "alert" },
-            h("div", { className: "t" }, T("面板渲染失败")),
+            h("div", { className: "t" }, T("sidebar.panelFailedRender")),
             h("div", { className: "s" }, String(this.state.error?.message ?? this.state.error)),
             h(
               "div",
@@ -734,7 +734,7 @@
                   className: "act",
                   onClick: () => this.setState({ error: null }),
                 },
-                T("重试"),
+                T("common.retry"),
               ),
               h(
                 "button",
@@ -743,7 +743,7 @@
                   className: "act",
                   onClick: () => requestPanelClose("user"),
                 },
-                T("关闭"),
+                T("common.close"),
               ),
             ),
           )]);

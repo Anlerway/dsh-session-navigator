@@ -67,7 +67,7 @@
           kind: DOCK_KIND,
           // keepMounted: hiding and Session switches must not remount — the panel owns its scroll, selection and navigation.
           keepMounted: true,
-          title: () => T("会话浏览器"),
+          title: () => T("dock.sessionBrowser"),
         });
         const offBody = ctx.slots.register({
           name: "sidebar.right.pane.tab",
@@ -136,7 +136,7 @@
       if (windowHost()) return false;
       const seat = ensureDockSeat();
       if (!seat) {
-        launchHint = T("这版 DSH 没有右侧栏，已改用浮窗。");
+        launchHint = T("dock.dshBuildHasRightSidebarFloatingWindow");
         return false;
       }
       try {
@@ -144,7 +144,7 @@
         seat.openTab.call(seat.right, DOCK_KIND);
       } catch (error) {
         // No Session on screen is the ordinary refusal: the column belongs to a conversation.
-        launchHint = T("右侧栏打不开，已改用浮窗：") + String(error?.message ?? error ?? T("未知原因"));
+        launchHint = T("dock.couldntOpenRightSidebarShowingFloatingWindow") + String(error?.message ?? error ?? T("common.unknownReason"));
         return false;
       }
       panelStore.set(true, "dock");

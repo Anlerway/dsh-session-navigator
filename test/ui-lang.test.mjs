@@ -50,7 +50,7 @@ test("with nothing saved the panel follows the host, which is 中文 by default"
   assert.equal(applyUiLang(null), "");
   assert.equal(uiLang(), "zh");
   assert.equal(aiLang(), "zh", "a Chinese panel asks the summariser in Chinese");
-  assert.equal(T("新建"), "新建", "中文's table repeats the key, so the label comes back unchanged");
+  assert.equal(T("sidebar.new"), "新建", "中文's panel text lives in zh.json like any other translation");
 });
 
 test("a saved code takes over every label", () => {
@@ -59,13 +59,13 @@ test("a saved code takes over every label", () => {
   assert.equal(aiLang(), "en", "a Japanese panel still asks the summariser for English");
   const key = Object.keys(DICTS.ja.panel)[0];
   assert.equal(T(key), DICTS.ja.panel[key], "T() reads the Japanese table");
-  assert.equal(T("新建"), DICTS.ja.panel["新建"]);
+  assert.equal(T("sidebar.new"), DICTS.ja.panel["sidebar.new"]);
 });
 
 test("繁體中文 is one table behind four codes", () => {
   assert.equal(applyUiLang({ ui: { lang: "zh-TW" } }), "zh-hant");
   assert.equal(uiLang(), "zh-hant");
-  assert.equal(T("详细信息"), "詳細資料");
+  assert.equal(T("sidebar.details"), "詳細資料");
   // The server's prompt templates have a zh branch, so a Traditional Chinese panel is a Chinese panel to the summariser.
   assert.equal(aiLang(), "zh");
   assert.equal(applyUiLang({ ui: { lang: "zh-Hant" } }), "zh-hant");

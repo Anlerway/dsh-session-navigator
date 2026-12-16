@@ -1,8 +1,8 @@
     // ── Panel dictionary ───────────────────────────────────────────────────
     // Every label T() draws — the panel and the detached window — in each language under assets/i18n/*.json. The
-    // key is the Chinese source text, so a table reads as a glossary rather than a key list, and {0}, {1} … stand
-    // in for what the call site interpolates. Chinese values are the keys, so that table copies the source. A
-    // function, not a const, so it can sit below its callers and still be built on first use.
+    // key is a shared semantic English id (area.name), so every table lists the same keys and its values are that
+    // language's words; {0}, {1} … stand in for what the call site interpolates. A function, not a const, so it
+    // can sit below its callers and still be built on first use.
     let panelEnCache = null;
 
     /** English — what a language without a table of its own falls back to. */

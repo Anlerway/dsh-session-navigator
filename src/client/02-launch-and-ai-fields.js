@@ -409,9 +409,9 @@
       if (ids.length === 0) return;
       try {
         await summarizeSessions(ids, titles, aiLang());
-        onHint?.(ids.length === 1 ? T("开始总结这个会话") : T("开始总结 {0} 个会话", [ids.length]));
+        onHint?.(ids.length === 1 ? T("launch.summarizingSession") : T("launch.summarizingSessions", [ids.length]));
       } catch (failure) {
-        onHint?.(T("生成没成功：{0}", [failure?.message ?? String(failure)]));
+        onHint?.(T("common.work", [failure?.message ?? String(failure)]));
       }
     }
 
@@ -429,7 +429,7 @@
         onHint?.(done);
         options.onApplied?.();
       } catch (failure) {
-        onHint?.(T("应用失败：{0}", [failure?.message ?? String(failure)]));
+        onHint?.(T("launch.apply", [failure?.message ?? String(failure)]));
       }
     }
 
@@ -546,7 +546,7 @@
             // on top of it, so the mode's fallback still holds once the dialog closes.
             openComponentDialog({ onOpened: () => panelStore.set(false) });
           } else {
-            launchHint = T("独立弹窗打不开，已改用浮窗：") + String(error?.message ?? error ?? T("未知原因"));
+            launchHint = T("launch.separateWindowOpenPanelUsedInstead") + String(error?.message ?? error ?? T("common.unknownReason"));
           }
         }
       }
@@ -567,7 +567,7 @@
           openComponentDialog({ onOpened: () => panelStore.set(false) });
           return;
         }
-        launchHint = T("独立弹窗打不开，已改用浮窗：") + String(error?.message ?? error ?? T("未知原因"));
+        launchHint = T("launch.separateWindowOpenPanelUsedInstead") + String(error?.message ?? error ?? T("common.unknownReason"));
       }
       panelStore.set(true);
     }

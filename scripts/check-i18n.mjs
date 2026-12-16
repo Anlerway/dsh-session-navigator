@@ -9,7 +9,7 @@ import path from "node:path";
 import { LANGS } from "../src/lang.js";
 
 const DIR = "assets/i18n";
-// All languages have settings and panel sections: zh's panel values are the keys themselves. The server writes
+// All languages have settings and panel sections; panel keys are semantic English ids shared by every table. The server writes
 // summaries in Chinese and English only (src/host/summarize.js and src/domain/summaries.js both branch on
 // lang === "en"), so Simplified and Traditional both tell the AI to speak Chinese and everything else says "en".
 const AI_ZH = new Set(["zh", "zh-hant"]);
@@ -95,7 +95,7 @@ if (ref) {
     if (code === "zh") continue;
     const keys = new Set(Object.keys(dict.panel));
     for (const key of refKeys) if (!keys.has(key)) fail(code, "missing-key", "panel." + key);
-    for (const key of keys) if (!refKeys.has(key)) fail(code, "extra-key", "panel." + key + " (panel keys must be the Chinese source text)");
+    for (const key of keys) if (!refKeys.has(key)) fail(code, "extra-key", "panel." + key + " (panel keys must be the semantic ids en.json defines)");
     for (const [key, value] of Object.entries(dict.panel)) {
       const want = placeholders(ref.panel[key]);
       const got = placeholders(value);

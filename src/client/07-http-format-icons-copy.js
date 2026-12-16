@@ -83,7 +83,7 @@
     // `numeric: "auto"` names the day (yesterday, last month) instead of counting it, so the number is assembled
     // here and the unit word is looked up like every other label.
     function relativeText(value, unit) {
-      const word = unit === "minute" ? T("分钟") : unit === "hour" ? T("小时") : T("天");
+      const word = unit === "minute" ? T("format.min") : unit === "hour" ? T("format.hr") : T("format.day");
       const count = String(Math.max(1, Math.round(Math.abs(value))));
       return SPACED_UNIT_LANGS.has(panelLang) ? count + " " + word : count + word;
     }
@@ -263,10 +263,11 @@
     }
 
     // ── Panel copy ─────────────────────────────────────────────────────────
-    // Every label the panel and the detached window draw goes through T(). The lookup key is the Chinese source
-    // text itself, not a made-up name: a few hundred short labels scattered across the render tree keep their
-    // call sites readable that way. Editing a string makes the dictionary miss and the Chinese shows through —
-    // never a raw key. The settings page keeps named DSH dictionary keys (ZH / EN at the end of this file).
+    // Every label the panel and the detached window draw goes through T(). The lookup key is a semantic English
+    // id (area.name) shared by all ten panel tables; each table holds that language's own text. A key missing
+    // from every table falls back to the id itself, so a missing row shows an ASCII identifier rather than a
+    // sentence in the wrong language. The settings page keeps named DSH dictionary keys (ZH / EN at the end of
+    // this file).
     let panelLang = "zh";
 
     // `settings.uiLang` — the language picked for this plugin alone. "" follows DSH, which is what every surface
@@ -340,16 +341,16 @@
       return table && table.aiLang === "zh" ? "zh" : "en";
     }
 
-    function T(zh, params) {
-      // Every language reads its own table, Chinese included: its table repeats the key as the value, so the
-      // source language takes the same path and can be re-worded in zh.json without touching a call site. A key
-      // a table has not caught up with falls back to English — except in zh, where the source is the answer.
+    function T(key, params) {
+      // Every language reads its own table, English included; a key a table has not caught up with falls back
+      // to the English table, then to the key itself. Keys are semantic ids (area.name), so a bare key is an
+      // ASCII identifier rather than a sentence in the wrong language.
       const own = panelTable(panelLang);
-      const english = panelLang === "zh" ? null : panelDict();
-      let text = (own && own[zh]) ?? (english && english[zh]) ?? zh;
+      const english = panelDict();
+      let text = (own && own[key]) ?? (english && english[key]) ?? key;
       if (params) {
-        text = text.replace(/\{(\w+)\}/g, (whole, key) => {
-          const value = params[key];
+        text = text.replace(/\{(\w+)\}/g, (whole, name) => {
+          const value = params[name];
           return value === undefined || value === null ? whole : String(value);
         });
       }

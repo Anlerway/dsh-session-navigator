@@ -18,18 +18,18 @@
           if (kind === "session") {
             mutate(
               () => apiSend("POST", `/sessions/${encodeURIComponent(id)}/rename`, { title: value }),
-              T("会话已重命名为「{0}」", [value]),
+              T("rename.sessionRenamed", [value]),
             );
             return;
           }
           if (kind === "workspace") {
             mutate(
               () => apiSend("POST", `/workspaces/${encodeURIComponent(id)}/rename`, { title: value }),
-              T("工作区已重命名为「{0}」", [value]),
+              T("rename.workspaceRenamed", [value]),
             );
             return;
           }
-          mutate(() => apiSend("PATCH", `/folders/${encodeURIComponent(id)}`, { name: value }), T("已重命名"));
+          mutate(() => apiSend("PATCH", `/folders/${encodeURIComponent(id)}`, { name: value }), T("rename.renamed"));
         },
         [mutate],
       );
@@ -72,7 +72,7 @@
             // A trashed session has no log to append a title event to, so the rename would fail at the
             // host: say so instead of opening an editor that cannot commit.
             if (session?.trashed) {
-              setHint(T("回收站里的会话不能重命名，先还原它"));
+              setHint(T("rename.sessionsTrashCannotRenamedRestoreThemFirst"));
               return;
             }
             // A delegation has no title of its own: the title event goes to the parent's log, so the

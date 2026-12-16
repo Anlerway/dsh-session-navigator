@@ -10,8 +10,8 @@
       const total = Math.max(0, Number(state.total) || 0);
       // A batch whose size is unknown walks an indeterminate bar rather than pretending.
       const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null;
-      const progress = T("正在生成 {0}/{1}", [formatCount(done), formatCount(total)]);
-      const detail = state.current?.title ? T("{0} · {1}", [progress, state.current.title]) : progress;
+      const progress = T("panel.generating", [formatCount(done), formatCount(total)]);
+      const detail = state.current?.title ? T("panel.item", [progress, state.current.title]) : progress;
       return h(
         "div",
         {
@@ -22,12 +22,12 @@
           "aria-valuemin": 0,
           "aria-valuemax": percent === null ? undefined : total,
           "aria-valuenow": percent === null ? undefined : done,
-          title: detail + " · " + T("点击停止总结"),
+          title: detail + " · " + T("panel.stopSummarizing"),
           onClick: () => {
             summaryStore.cancel().catch((failure) => onError?.(String(failure?.message ?? failure)));
           },
         },
-        h("span", { className: "s-progress-label" }, T("AI 总结")),
+        h("span", { className: "s-progress-label" }, T("common.aiSummary")),
         h(
           "span",
           { className: "s-progress-track" },
@@ -387,7 +387,7 @@
       const undo = useCallback(async () => {
         const entry = undoStack.current.pop();
         if (!entry) {
-          setHint(T("没有可撤销的操作"));
+          setHint(T("panel.nothingUndo"));
           return;
         }
         try {
@@ -605,13 +605,13 @@
         setTabs(nextTabs);
         setActiveTab(nextTabs.length - 1);
         applyTab(tab);
-        setHint(T("已新建标签页"));
+        setHint(T("panel.newTabOpened"));
       }, [activeTab, applyTab, scope, snapshotActiveTab, tabs]);
 
       const closeTab = useCallback(
         (index) => {
           if (tabs.length <= 1) {
-            setHint(T("至少保留一个标签页"));
+            setHint(T("panel.keepLeastOneTab"));
             return;
           }
           const nextTabs = tabs
@@ -653,7 +653,7 @@
           const node = tree?.nodes?.[id];
           // A shortcut has no name of its own: the tab reads what the row reads.
           const label = FIXED_META[id]?.label ?? nodeLabel(node, tree, (sid) => sessionsById.get(sid) ?? null);
-          return label || T("会话");
+          return label || T("common.sessions");
         },
         [tree],
       );
@@ -803,12 +803,12 @@
           if (!sessionId) return;
           const session = sessionsById.get(sessionId) ?? null;
           if (session?.trashed) {
-            setHint(T("会话在回收站里，先还原才能在 DSH 中打开"));
+            setHint(T("panel.sessionTrashRestoreBeforeOpeningDsh"));
             return;
           }
           const uiWorkspace = serviceOf("uiWorkspace");
           if (!uiWorkspace || typeof uiWorkspace.openSession !== "function") {
-            setHint(T("当前 DSH 版本没有开放会话导航接口"));
+            setHint(T("panel.dshVersionExposesSessionNavigationApi"));
             return;
           }
           try {
@@ -816,7 +816,7 @@
             // In DSH the panel is an overlay, so leaving it open covers the main view; in the
             // detached window the panel *is* the window, so closing would take it away the instant a
             // session opened. It stays put and says where the session went.
-            if (windowHost()) setHint(T("已在 DSH 中打开"));
+            if (windowHost()) setHint(T("panel.openedDsh"));
             else panelStore.set(false);
           } catch (error) {
             setHint(String(error?.message ?? error));
@@ -844,14 +844,14 @@
         searchScopes.content !== DEFAULT_SEARCH_SCOPES.content;
       const scopeSummary =
         [
-          searchScopes.place === "here" ? T("当前目录") : null,
-          searchScopes.name ? T("会话名") : null,
-          searchScopes.tags ? T("标签") : null,
-          searchScopes.note ? T("备注") : null,
-          searchScopes.content ? T("会话内容") : null,
+          searchScopes.place === "here" ? T("common.currentFolder") : null,
+          searchScopes.name ? T("common.sessionName") : null,
+          searchScopes.tags ? T("common.tags") : null,
+          searchScopes.note ? T("common.note") : null,
+          searchScopes.content ? T("common.sessionContent") : null,
         ]
           .filter(Boolean)
-          .join(" · ") || T("（未选择）");
+          .join(" · ") || T("panel.nothingSelected");
       const searchOnlyContent = searchScopes.content && !searchScopes.name && !searchScopes.tags && !searchScopes.note;
       // The placeholder is the only place the box says what (and where) it reads, and the chord in it
       // is the user's own: shortcuts can move search, and a stale Ctrl+E would be the panel lying about
@@ -860,11 +860,11 @@
       const scopePlaceholder =
         searchScopes.place === "here"
           ? searchOnlyContent
-            ? T("在当前目录搜索会话内容（{0}）", [searchKey])
-            : T("在当前目录搜索（{0}）", [searchKey])
+            ? T("panel.searchContentHere", [searchKey])
+            : T("panel.searchFolder", [searchKey])
           : searchOnlyContent
-            ? T("搜索会话内容（{0}）", [searchKey])
-            : T("搜索标题 / 备注 / 标签（{0}）", [searchKey]);
+            ? T("panel.searchSessionContent", [searchKey])
+            : T("panel.searchTitlesNotesTags", [searchKey]);
       const contentPending =
         Boolean(searchScopes.content && query.trim()) &&
         Boolean(contentState) &&

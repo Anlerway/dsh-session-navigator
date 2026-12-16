@@ -18,7 +18,7 @@
     /** The drop targets: single, batch, the hover question, and the list drop. */
     function useDragAndDrop({ mutate, tree, setHint }) {      const moveNodeTo = useCallback(
         (nodeId, parentId) => {
-          mutate(() => apiSend("POST", `/nodes/${encodeURIComponent(nodeId)}/move`, { parent: parentId }), T("已移动"));
+          mutate(() => apiSend("POST", `/nodes/${encodeURIComponent(nodeId)}/move`, { parent: parentId }), T("drag.moved"));
         },
         [mutate],
       );
@@ -39,7 +39,7 @@
           const name = tree?.nodes?.[parentId]?.name ?? parentId;
           mutate(async () => {
             await sendNodeMoves(list, parentId);
-          }, T("已移动 {0} 个目录到「{1}」", [list.length, name]));
+          }, T("common.movedFolders", [list.length, name]));
         },
         [moveNodeTo, mutate, tree],
       );
@@ -63,11 +63,11 @@
           // folder could, and one illegal member must not cancel the move of the rest.
           const legal = list.filter((id) => canDropInTree(id, targetId, tree?.nodes ?? {}, tree?.children ?? {}));
           if (legal.length === 0) {
-            setHint(T("这里放不下：工作区不能放进工作区，含工作区的文件夹也不能再放一个工作区"));
+            setHint(T("common.fitWorkspaceCannotGoInsideWorkspaceFolder"));
             return;
           }
           if (legal.length < list.length) {
-            setHint(T("这里放不下：工作区不能放进工作区，含工作区的文件夹也不能再放一个工作区"));
+            setHint(T("common.fitWorkspaceCannotGoInsideWorkspaceFolder"));
           }
           moveNodesTo(legal, targetId);
         },

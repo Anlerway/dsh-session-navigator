@@ -171,8 +171,9 @@ const hanRuns = (text, minimum = 1) =>
 const placeholdersOf = (value) => [...String(value).matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 
 // Labels the mounted panel draws without any host data — the first thing a user
-// sees, so a language that misses them does not actually work.
-const LABELS = ["新建", "收藏", "待办", "筛选", "详细信息", "排序"];
+// sees, so a language that misses them does not actually work. These are panel
+// ids; the words expected for each language come from its table.
+const LABELS = ["sidebar.new", "common.favorites", "common.toDo", "common.filter", "sidebar.details", "sidebar.sort"];
 
 test("DICTS carries exactly the languages LANGS names", () => {
   assert.equal(Object.keys(DICTS).length, LANGS.length, "the bundle must inline every shipped dictionary");
@@ -221,12 +222,13 @@ test("every panel table carries English's key set", () => {
     assert.deepEqual(Object.keys(DICTS[code].panel).sort(), base, code + " panel keys");
     assert.equal(panelTable(code), DICTS[code].panel, code + " panelTable() must return that table");
   }
-// The Chinese table is a copy of the source: every value repeats its key, so the
-// Chinese copy lives in zh.json like any translation and can be re-worded there
-// without touching the 465 call sites.
+  // Panel keys are semantic English ids shared by all ten tables; the Chinese copy
+  // lives in zh.json like any translation and can be re-worded there without
+  // touching the call sites.
   const zhPanel = DICTS.zh.panel;
   for (const key of Object.keys(zhPanel)) {
-    assert.equal(zhPanel[key], key, "zh.panel." + key + " must repeat its key");
+    assert.match(key, /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/, "panel key " + key + " must be an area.name id");
+    assert.ok(zhPanel[key].trim().length > 0, "zh.panel." + key + " must carry text");
   }
 });
 
@@ -266,19 +268,22 @@ test("each language draws its own labels in the panel", () => {
     assert.equal(uiLang(), code, code + ": the panel must follow the translator's langCode");
     assert.equal(aiLang(), code === "zh" || code === "zh-hant" ? "zh" : "en", code + ": aiLang()");
     assert.ok(text.length > 40, code + ": the panel must actually paint something");
-    const table = code === "zh" ? null : DICTS[code].panel;
-    for (const label of LABELS) {
-      const expected = table ? (table[label] ?? DICTS.en.panel[label]) : label;
-      assert.ok(text.includes(expected), code + ": " + label + " should render as " + JSON.stringify(expected));
+    const table = DICTS[code].panel;
+    const zhTable = DICTS.zh.panel;
+    for (const key of LABELS) {
+      const expected = table[key] ?? DICTS.en.panel[key];
+      assert.ok(expected, code + ": " + key + " must have a translation");
+      assert.ok(text.includes(expected), code + ": " + key + " should render as " + JSON.stringify(expected));
       if (code !== "zh") {
-// Traditional Chinese writes some labels with the characters the simplified key
-// already uses (the favorites and sort keys), so an identical substring proves
-// nothing there; what proves the table was read is T() answering from it.
-        if (code !== "zh-hant") {
-          assert.ok(!text.includes(label), code + ": " + label + " must not fall back to Chinese");
+// Traditional Chinese writes some labels with the characters the simplified
+// translation already uses (the favorites and sort labels), so an identical
+// substring proves nothing there; what proves the table was read is T() answering
+// from it.
+        if (code !== "zh-hant" && zhTable[key] !== expected) {
+          assert.ok(!text.includes(zhTable[key]), code + ": " + key + " must not show the Chinese copy");
         }
-        assert.equal(T(label), expected, code + ": T() reads the same table the render did");
       }
+      assert.equal(T(key), expected, code + ": T() reads the same table the render did");
     }
   }
   assert.equal(new Set(rendered.values()).size, LANGS.length, "each language must produce a different panel");
@@ -288,9 +293,10 @@ test("each language draws its own labels in the panel", () => {
 });
 
 test("a translated panel leaves no Chinese sentence behind", () => {
-  // A long Han run is the signature of a missed lookup: T() falls back to the
-  // Chinese key, which is a sentence-length string. Punctuation alone is not a
-  // sentence and must not be flagged.
+  // A long Han run would be the signature of a missed lookup in the old
+  // Chinese-key scheme. Keys are ASCII semantic ids now, so T() cannot fall back
+  // to Chinese: any long Han run outside this language's translations means copy
+  // that bypassed T(). Punctuation alone is not a sentence and must not be flagged.
   assert.deepEqual(hanRuns("这是一整句没有翻译的中文", 4), ["这是一整句没有翻译的中文"], "detector sanity");
   assert.deepEqual(hanRuns("、，。 · ", 4), [], "punctuation alone is allowed");
   // English is the reference language and shares no characters with Chinese:
@@ -307,7 +313,7 @@ test("a translated panel leaves no Chinese sentence behind", () => {
       .map((key) => DICTS[code].settings?.[key])
       .filter((value) => typeof value === "string" && value.length > 0);
     // A run is accounted for only when it is part of a translation in this
-    // language's table — a Chinese key is not, because no translation quotes it.
+    // language's table — a semantic key is ASCII and never quotes a Han run.
     const leaked = hanRuns(text, 4).filter(
       (run) => !translated.some((value) => value.includes(run)) && !hostNames.includes(run),
     );

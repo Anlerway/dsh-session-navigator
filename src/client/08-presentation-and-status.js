@@ -2,12 +2,12 @@
     // The host names its fixed nodes for the API; the chrome labels them the way the prototype does, because
     // these entries are the app's own navigation, not data.
     const FIXED_META = {
-      [FIXED.root]: { get label() { return T("根目录"); }, icon: "folder", tone: "default" },
-      [FIXED.all]: { get label() { return T("所有会话"); }, icon: "details", tone: "default" },
-      [FIXED.ungrouped]: { get label() { return T("未分组"); }, icon: "chat", tone: "default" },
-      [FIXED.trash]: { get label() { return T("回收站"); }, icon: "trash", tone: "default" },
-      [FIXED.todos]: { get label() { return T("待办"); }, icon: "todo", tone: "default" },
-      [FIXED.favorites]: { get label() { return T("收藏"); }, icon: "star", tone: "default" },
+      [FIXED.root]: { get label() { return T("common.root"); }, icon: "folder", tone: "default" },
+      [FIXED.all]: { get label() { return T("common.allSessions"); }, icon: "details", tone: "default" },
+      [FIXED.ungrouped]: { get label() { return T("common.ungrouped"); }, icon: "chat", tone: "default" },
+      [FIXED.trash]: { get label() { return T("common.trash"); }, icon: "trash", tone: "default" },
+      [FIXED.todos]: { get label() { return T("common.toDo"); }, icon: "todo", tone: "default" },
+      [FIXED.favorites]: { get label() { return T("common.favorites"); }, icon: "star", tone: "default" },
     };
 
     /** Icon per node `kind`, mirroring the prototype's tree glyphs. `session` is not a node kind, but a
@@ -33,15 +33,15 @@
      * @returns {string} */
     function nodeLabel(node, tree, sessionOf) {
       if (!node) return "";
-      if (node.id === FIXED.root) return T("根目录");
-      if (node.id === FIXED.all) return T("所有会话");
+      if (node.id === FIXED.root) return T("common.root");
+      if (node.id === FIXED.all) return T("common.allSessions");
       if (node.kind === "shortcut") {
         if (node.name) return node.name;
         const target = shortcutTarget(node, tree);
         if (target) return nodeLabel(target, tree, sessionOf);
         const session =
           node.shortcutKind === "session" && typeof sessionOf === "function" ? sessionOf(node.targetId) : null;
-        return session ? session.displayTitle ?? session.id : T("失效的快捷方式");
+        return session ? session.displayTitle ?? session.id : T("presentation.brokenShortcut");
       }
       // A fixed entry's name arrives from the host in one language (it is an identifier there, not a title
       // anyone typed), so the label comes from the table above rather than from the wire.
@@ -49,7 +49,7 @@
       if (node.fixed && fixed) return fixed.label;
       // The default workspace's label is synthetic too: the registry calls it "default-workspace", while the row
       // reads `workspace.default`. A renamed workspace carries the user's own name — hence the flag, not the string.
-      if (node.default === true) return T("默认工作区");
+      if (node.default === true) return T("presentation.defaultWorkspace");
       return node.name ?? node.path ?? node.id;
     }
 
@@ -143,12 +143,12 @@
     }
 
     const COLUMNS = {
-      name: { get label() { return T("名称"); }, cls: "col-name" },
-      tags: { get label() { return T("标签"); }, cls: "col-tags" },
-      note: { get label() { return T("备注"); }, cls: "col-note" },
-      updated: { get label() { return T("上次对话"); }, cls: "col-date" },
-      size: { get label() { return T("大小"); }, cls: "col-size" },
-      status: { get label() { return T("状态"); }, cls: "col-status" },
+      name: { get label() { return T("presentation.name"); }, cls: "col-name" },
+      tags: { get label() { return T("common.tags"); }, cls: "col-tags" },
+      note: { get label() { return T("common.note"); }, cls: "col-note" },
+      updated: { get label() { return T("common.lastActivity"); }, cls: "col-date" },
+      size: { get label() { return T("common.size"); }, cls: "col-size" },
+      status: { get label() { return T("common.status"); }, cls: "col-status" },
     };
     const COL_ORDER = ["name", "tags", "note", "updated", "size", "status"];
 
@@ -161,9 +161,9 @@
     /** DSH's pending-interaction kinds and the copy it draws for each. Getters, not plain strings, for the
      * reason `FIXED_META` uses them: a string would freeze at the language the module loaded in. */
     const PENDING_LABEL = {
-      get approval() { return T("等待审批"); },
-      get "plan-review"() { return T("计划待审"); },
-      get question() { return T("等待回答"); },
+      get approval() { return T("presentation.waitingApproval"); },
+      get "plan-review"() { return T("presentation.planAwaitingReview"); },
+      get question() { return T("presentation.waitingAnswer"); },
     };
 
     /** The kind of one pending interaction, as DSH's tree names it.
@@ -298,7 +298,7 @@
       const id = session.id;
       // A trashed session cannot be running — its process stopped before the payload moved, and idle would
       // imply it is ready to open.
-      if (session.trashed) return { cls: "", text: T("已删除") };
+      if (session.trashed) return { cls: "", text: T("presentation.deleted") };
       const dsh = session.dsh ?? null;
       const pending = dsh?.pending ? PENDING_LABEL[dsh.pending] : null;
       if (pending) return { cls: "warn", text: pending };
@@ -314,19 +314,19 @@
       // Live next: DSH's in-memory answer wins; the plugin's own `running` (the host's
       // `agents.get(id)?.status === 'running'`) is the fallback without the UI service.
       const pageRunning = dsh?.running;
-      if (pageRunning ?? session.running === true) return { cls: "run", text: T("进行中") };
+      if (pageRunning ?? session.running === true) return { cls: "run", text: T("presentation.running") };
       const subagents = dsh?.subagents ?? 0;
-      if (subagents > 0) return { cls: "run", text: T("{n} 个子智能体运行中", { n: subagents }) };
-      if (dsh?.completed) return { cls: "done", text: T("已完成") };
-      return { cls: "", text: T("空闲") };
+      if (subagents > 0) return { cls: "run", text: T("presentation.subagentsRunning", { n: subagents }) };
+      if (dsh?.completed) return { cls: "done", text: T("presentation.completed") };
+      return { cls: "", text: T("presentation.idle") };
     }
 
     /** The three sortable fields, in the order the menu lists them. Tags and notes are free text with no
      * natural order, and the status badge reads as a filter, not a sort key — offering it gave dead headers. */
     const SORT_FIELDS = Object.freeze([
-      { key: "name", get label() { return T("名称"); } },
-      { key: "updated", get label() { return T("会话日期"); } },
-      { key: "size", get label() { return T("大小"); } },
+      { key: "name", get label() { return T("presentation.name"); } },
+      { key: "updated", get label() { return T("presentation.sessionDate"); } },
+      { key: "size", get label() { return T("common.size"); } },
     ]);
 
     /** Default direction per field: names read A→Z, dates and sizes newest/biggest first. */
