@@ -33,7 +33,7 @@ function context(overrides = {}) {
 
 test("the services the panel needs are declared, so 0.3.0 hands them over", () => {
   const { bundle } = loadClientBundle();
-  for (const name of ["slots", "locale", "uiWorkspace", "uiSession"]) {
+  for (const name of ["slots", "locale", "uiWorkspace", "uiSession", "uiSession.sessionStatus"]) {
     assert.ok(bundle.inject.includes(name), "inject must name " + name);
   }
 });
