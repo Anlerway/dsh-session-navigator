@@ -188,9 +188,17 @@
       return times.get(id) ?? 0;
     }
 
-    // The host menu target one row describes, or null for a row no host menu knows (a folder
-    // this plugin made is not a Workspace on disk). The same object feeds the right-click binding
-    // and the More button, so a row never offers two menus that disagree.
+    // A folder is a plugin-owned container, so its menu is a public contribution to DSH's own
+    // context-menu registry. The tree keeps using the host trigger and button for it: the popup,
+    // placement, icons, keyboard navigation and dismissal all stay native.
+    const SIDEBAR_FOLDER_MENU_KIND = "session-navigator.folder";
+    const sidebarFolderRenameHandlers = new Set();
+
+    const isSidebarFolderRow = (row) => Boolean(row) && row.type === "node" && row.kind === "folder" && row.shortcut !== true && row.fixed !== true && typeof row.id === "string" && row.id.length > 0;
+
+    // The host menu target one row describes: sessions and Workspaces use the host's built-ins,
+    // real folders its menu plus this plugin's rename contribution. References have no target of
+    // their own. The same object feeds the right-click binding and the More button.
         /**
      * @param {object} row
      * @returns {{ kind: string, value: object } | null}
@@ -202,7 +210,54 @@
       if (row.workspaceId) {
         return { kind: "workspace", value: { workspaceId: row.workspaceId, path: row.path, displayTitle: row.title } };
       }
+      if (isSidebarFolderRow(row)) {
+        return { kind: SIDEBAR_FOLDER_MENU_KIND, value: { folderId: row.id, displayTitle: row.title } };
+      }
       return null;
+    }
+
+    /** Only a real Workspace row (not a shortcut that merely points at one) owns the host's rename/delete actions. */
+    function isWorkspaceRow(row) {
+      return Boolean(row) && row.type === "node" && row.kind === "workspace" && row.shortcut !== true && typeof row.workspaceId === "string" && row.workspaceId.length > 0;
+    }
+
+    /**
+     * Recognize the native Rename/Delete entries of an OPEN Workspace context menu. DSH's public
+     * menu service can contribute entries but cannot replace its built-ins; their handlers write to
+     * the private request store of the WorkspaceBrowser this plugin shadows. Its public names are
+     * already on screen, so match the released item against a fresh resolution by BOTH its visible
+     * label and its semantic icon key. An unknown/reworded/duplicate item is never intercepted.
+     * @returns {{ action: "rename" | "delete", workspace: { workspaceId: string, title: string } } | null}
+     */
+    function nativeWorkspaceMenuAction(contextMenus, event) {
+      try {
+        const active = contextMenus?.active?.getSnapshot?.();
+        if (!active || active.kind !== "workspace") return null;
+        const origin = event?.target;
+        if (!origin || typeof origin.closest !== "function") return null;
+        const item = origin.closest('[data-context-menu] [role="menuitem"]');
+        if (!item) return null;
+        const label = String(item.textContent ?? "").trim();
+        const workspace = active.value;
+        const workspaceId = workspace?.workspaceId;
+        if (!label || typeof workspaceId !== "string" || !workspaceId) return null;
+        const occurrence = contextMenus.resolve(active);
+        let views = [];
+        try {
+          views = occurrence?.source?.getSnapshot?.() ?? [];
+        } finally {
+          occurrence?.dispose?.();
+        }
+        const matches = views.filter((view) => String(view?.label ?? "").trim() === label);
+        if (matches.length !== 1) return null;
+        const view = matches[0];
+        const icon = view?.icon?.key;
+        if (view.children !== undefined || (icon !== "workspace.rename" && icon !== "workspace.delete")) return null;
+        const title = String(workspace.displayTitle ?? workspace.title ?? "");
+        return { action: icon === "workspace.rename" ? "rename" : "delete", workspace: { workspaceId, title } };
+      } catch {
+        return null;
+      }
     }
 
     // ── dragging and search ─────────────────────────────────────────────────────────
@@ -284,28 +339,33 @@
       const mark = (dropReady ? " is-drop" : "") + (dragSource ? " is-drag-source" : "");
       // One opener per row is what lets the host mark the row while its menu is up.
       const menu = typeof trigger === "function" ? trigger(row) : null;
-      if (row.type === "session") {
-        const isActive = row.id === activeId;
+      // A session shortcut uses this same row face, dot, time and row verbs as a real session.
+      // Only its identity stays `s-…`: opening, pinning and archiving act on the target session.
+      const sessionFace = row.type === "session" || (row.shortcut === true && row.shortcutKind === "session");
+      if (sessionFace) {
+        const sessionId = row.type === "session" ? row.id : String(row.targetId ?? "");
+        const isActive = sessionId === activeId;
         return h("div", {
           className: "se-sbtree-row se-sbtree-session"
             + (isActive ? " is-active" : "")
             + (row.archived ? " is-archived" : "")
             + mark,
           style: indent,
-          title: row.title,
+          // The preview card replaces the browser's own title tooltip on rows that have one.
+          title: row.preview ? undefined : row.title,
           role: "treeitem",
           tabIndex: 0,
           "aria-selected": isActive ? "true" : undefined,
           "aria-current": isActive ? "true" : undefined,
           ...press,
           ...(menu ?? null),
-          onClick: () => onOpen(row.id),
+          onClick: () => onOpen(sessionId),
         },
-        // The dot keeps the host's 16px leading slot either way, so titles line up.
+        // The slot keeps titles aligned; its dot is the shared StateDot geometry and clock.
         h("span", {
           className: "se-sbtree-dot" + (row.dot ? " is-" + row.dot : ""),
           "aria-hidden": "true",
-        }),
+        }, row.dot ? sidebarHoverDot(row.dot) : null),
         h("span", { className: "se-sbtree-name" }, row.title),
         // The time is the host's resting trailing cell: it yields to the actions on hover.
         row.time ? h("span", { className: "se-sbtree-time" }, row.time) : null,
@@ -342,14 +402,14 @@
       const expandable = !row.shortcut && (row.count > 0 || row.hasChildren);
       return h("div", {
         className: "se-sbtree-row se-sbtree-node"
-          + (row.kind === "workspace" ? " is-workspace" : "")
+          + ((row.presentationKind ?? row.kind) === "workspace" ? " is-workspace" : "")
           + (row.shortcut ? " is-shortcut" : "")
           + (flashed ? " is-flash" : "")
           + (inPath ? " is-in-path" : "")
           + (dropGuide ? " is-drop-guide" : "")
           + mark,
         style: indent,
-        title: row.title,
+        title: row.preview ? undefined : row.title,
         role: "treeitem",
         tabIndex: 0,
         "aria-expanded": expandable ? open : undefined,
@@ -366,7 +426,7 @@
           if (row.reveal === true && typeof onReveal === "function") return onReveal(row.id);
           if (!row.shortcut) return onToggle(row.id);
           if (row.shortcutKind === "session") return onOpen(row.targetId);
-          return onReveal(row.targetId);
+          return onReveal(row.revealId || row.targetId);
         },
       },
       expandable
@@ -377,10 +437,25 @@
       h("span", { className: "se-sbtree-glyph" },
         // A shortcut wears its target's glyph, so the row still reads as "a conversation".
         h(Icon, { name: row.glyph ?? glyphOf(row.kind), size: 15 })),
-      h("span", { className: "se-sbtree-name" }, row.title),
-      // The one word that says "this row is a pointer": without it a shortcut and its target are
-      // two identical lines.
-      row.shortcut ? h("span", { className: "se-sbtree-tag" }, T("common.shortcut")) : null,
+      // A container's aggregate status hugs the end of its title. Keeping the name shrinkable
+      // inside this group lets a long title ellipsize without ever pushing the dot out of reach.
+      // Orange pending outranks green completed, which outranks the spinning running ring.
+      // A container shortcut uses the same title group even while idle: its only extra mark is
+      // the small jump icon after the title. It wears the target's normal glyph and typography,
+      // so a workspace shortcut looks like a workspace and a folder shortcut like a folder.
+      row.status || row.shortcut
+        ? h("span", { className: "se-sbtree-label" },
+          h("span", { className: "se-sbtree-name" }, row.title),
+          row.status ? h("span", {
+            className: "se-sbtree-dot se-sbtree-rollup is-" + row.status,
+            role: "img",
+            "aria-label": (row.preview?.statuses ?? []).map((status) => status.label).join(" · "),
+          }, sidebarHoverDot(row.status)) : null,
+          row.shortcut
+            ? h("span", { className: "se-sbtree-jump", role: "img", "aria-label": T("common.shortcut") },
+              h(Icon, { name: "external", size: 11 }))
+            : null)
+        : h("span", { className: "se-sbtree-name" }, row.title),
       row.count > 0 ? h("span", { className: "se-sbtree-count" }, "(" + row.count + ")") : null,
       // The newest Session under this folder / Workspace, where the host's rows put their time.
       row.time ? h("span", { className: "se-sbtree-time" }, row.time) : null,
@@ -416,20 +491,17 @@
       // hand it to the panel's own resolver (src/client/08-presentation-and-status.js).
       const sessionById = new Map(sessions.map((session) => [session.id, session]));
       const sessionOf = (sid) => sessionById.get(sid) ?? null;
+      // Workspace creation stamps live on the raw registry entries, not tree nodes: join them
+      // here for the hover preview without changing the domain tree shape or its snapshots.
+      const workspaceList = Array.isArray(data?.workspaces) ? data.workspaces : Array.isArray(data?.workspaces?.workspaces) ? data.workspaces.workspaces : [];
+      const workspaceById = new Map(workspaceList.map((workspace) => [workspace.id, workspace]));
       const tree = { nodes, children };
       const needle = String(query ?? "").trim().toLowerCase();
-      const byHome = new Map();
-      for (const session of sessions) {
-        if (session?.blank === true || session?.isSubagent === true) continue;
-        // the View menu's archive filter — the host's three states, applied where rows are built so both
-        // layouts and the container counts agree.
-        if (archive === "hide" && session?.archived === true) continue;
-        if (archive === "only" && session?.archived !== true) continue;
-        const home = session.home ?? "";
-        if (!byHome.has(home)) byHome.set(home, []);
+      // The normal session face: a real session row and a shortcut to that session both use it.
+      const sessionPresentationOf = (session) => {
         const title = session.displayTitle ?? session.title ?? session.id;
         const at = activityAtOf(session);
-        byHome.get(home).push({
+        return {
           type: "session",
           id: session.id,
           title,
@@ -440,7 +512,22 @@
           // registry's pinnedSessionIds / archivedSessionIds): the row reads them, never a copy.
           pinned: session.pinned === true,
           archived: session.archived === true,
-          matches: needle === "" || String(title).toLowerCase().includes(needle),
+          preview: sidebarHoverPreviewOfSession(session),
+        };
+      };
+      const byHome = new Map();
+      for (const session of sessions) {
+        if (session?.blank === true || session?.isSubagent === true) continue;
+        // the View menu's archive filter — the host's three states, applied where rows are built so both
+        // layouts and the container counts agree.
+        if (archive === "hide" && session?.archived === true) continue;
+        if (archive === "only" && session?.archived !== true) continue;
+        const home = session.home ?? "";
+        if (!byHome.has(home)) byHome.set(home, []);
+        const presentation = sessionPresentationOf(session);
+        byHome.get(home).push({
+          ...presentation,
+          matches: needle === "" || String(presentation.title).toLowerCase().includes(needle),
         });
       }
       // pin sorts first inside its own container, as the host's list ranks: a pin is an
@@ -451,6 +538,30 @@
       // Counts come from the rows that survived the filter: the host's tree counts archived
       // sessions too, and a folder that says 4 while drawing two rows is a visible lie.
       const visibleCounts = new Map();
+      // Reference rows count as one visible row inside their container, just as the domain tree
+      // counts them (src/domain/tree.js:290-305). Favorites and To-dos are not session homes:
+      // their effective sessions exist only through these pointers. Fold a session pointer's
+      // target facts into the same maps as a home session so those fixed folders do not draw a
+      // confident "0 sessions / no activity / no status" beside a list of live conversations.
+      const shortcutRows = Object.values(nodes).filter((node) => node?.kind === "shortcut" && typeof node.parent === "string" && Boolean(nodes[node.parent]));
+      const effectiveSessionShortcuts = [];
+      for (const node of shortcutRows) {
+        if (node.shortcutKind !== "session") continue;
+        const session = sessionOf(String(node.targetId ?? ""));
+        if (!session || session.blank === true || session.isSubagent === true) continue;
+        if (archive === "hide" && session.archived === true) continue;
+        if (archive === "only" && session.archived !== true) continue;
+        effectiveSessionShortcuts.push({ node, presentation: sessionPresentationOf(session) });
+      }
+      for (const node of shortcutRows) {
+        let cursor = node.parent;
+        const seen = new Set();
+        while (cursor && nodes[cursor] && !seen.has(cursor)) {
+          seen.add(cursor);
+          visibleCounts.set(cursor, (visibleCounts.get(cursor) ?? 0) + 1);
+          cursor = nodes[cursor].parent ?? "";
+        }
+      }
       for (const [home, list] of byHome) {
         if (!home || list.length === 0) continue;
         let cursor = home;
@@ -458,6 +569,35 @@
         while (cursor && nodes[cursor] && !seen.has(cursor)) {
           seen.add(cursor);
           visibleCounts.set(cursor, (visibleCounts.get(cursor) ?? 0) + list.length);
+          cursor = nodes[cursor].parent ?? "";
+        }
+      }
+      // The payloads behind the same visible rows feed the container status rollup. Unlike the
+      // count, a shortcut only mirrors the target's aggregate on its own hover preview below.
+      const visiblePreviews = new Map();
+      for (const [home, list] of byHome) {
+        if (!home || list.length === 0) continue;
+        let cursor = home;
+        const seen = new Set();
+        while (cursor && nodes[cursor] && !seen.has(cursor)) {
+          seen.add(cursor);
+          if (!visiblePreviews.has(cursor)) visiblePreviews.set(cursor, []);
+          for (const row of list) visiblePreviews.get(cursor).push(row.preview);
+          cursor = nodes[cursor].parent ?? "";
+        }
+      }
+      const shortcutTimes = new Map();
+      for (const { node, presentation } of effectiveSessionShortcuts) {
+        const at = Number(presentation.at);
+        let cursor = node.parent;
+        const seen = new Set();
+        while (cursor && nodes[cursor] && !seen.has(cursor)) {
+          seen.add(cursor);
+          if (presentation.preview) {
+            if (!visiblePreviews.has(cursor)) visiblePreviews.set(cursor, []);
+            visiblePreviews.get(cursor).push(presentation.preview);
+          }
+          if (Number.isFinite(at) && at > 0 && at > (shortcutTimes.get(cursor) ?? 0)) shortcutTimes.set(cursor, at);
           cursor = nodes[cursor].parent ?? "";
         }
       }
@@ -473,6 +613,7 @@
         return visibleCounts.get(id) ?? 0;
       };
       const latestAt = latestTimesOf(byHome, nodes);
+      for (const [id, at] of shortcutTimes) if (at > (latestAt.get(id) ?? 0)) latestAt.set(id, at);
       const sessionAt = (sid) => {
         const session = sessionOf(sid);
         return session ? activityAtOf(session) : 0;
@@ -482,21 +623,85 @@
       const sidebarRowOf = (id, depth, reveal = false) => {
         const node = nodes[id];
         const nested = Array.isArray(children[id]) ? children[id] : [];
+        const title = nodeLabel(node, tree, sessionOf);
+        const shortcut = node?.kind === "shortcut";
+        const shortcutKind = shortcut ? String(node.shortcutKind ?? "") : "";
+        const targetId = shortcut ? String(node.targetId ?? "") : "";
+        // A session shortcut is a pointer, not another kind of conversation: present the live
+        // target with its real dot, time, pin/archive state and hover card. Identity stays the
+        // shortcut node so it keeps its own key and drag rules.
+        if (shortcut && shortcutKind === "session") {
+          const targetSession = sessionOf(targetId);
+          const base = targetSession
+            ? sessionPresentationOf(targetSession)
+            : { type: "session", id: targetId, title, dot: "", at: 0, time: "", pinned: false, archived: false, preview: null };
+          return {
+            ...base,
+            type: "node",
+            id,
+            title,
+            // Like container pointers, a renamed alias is what the row and its card both say.
+            preview: base.preview ? { ...base.preview, title } : null,
+            shortcut: true,
+            shortcutKind,
+            targetId,
+            kind: "shortcut",
+            fixed: false,
+            workspaceId: "",
+            path: "",
+            depth,
+          };
+        }
+        // Container shortcuts wear their target node's face: workspace glyph and accent for a
+        // Workspace, quiet folder glyph for a folder, including the fixed Favorites/To-dos views.
+        // Follow refs first, then the raw stored target (Workspace ids need the host's w- prefix).
+        let targetNode = null;
+        if (shortcut && shortcutKind !== "session") {
+          targetNode = shortcutTarget(node, tree) ?? nodes[targetId] ?? nodes["w-" + targetId] ?? null;
+          const followed = new Set([id]);
+          while (targetNode?.kind === "shortcut" && !followed.has(targetNode.id)) {
+            followed.add(targetNode.id);
+            const hop = String(targetNode.targetId ?? "");
+            targetNode = shortcutTarget(targetNode, tree) ?? nodes[hop] ?? nodes["w-" + hop] ?? null;
+          }
+          if (targetNode?.kind === "shortcut") targetNode = null;
+        }
+        const previewNode = shortcut ? targetNode : node;
+        const count = countOf(id);
+        // The newest Session anywhere under this row, including through a shortcut.
+        const at = containerAt(id, nodes, latestAt, sessionAt);
+        let containerPreview = previewNode?.kind === "workspace"
+          ? sidebarHoverPreviewOfWorkspace(previewNode, workspaceById.get(previewNode.workspaceId))
+          : previewNode
+            ? sidebarHoverPreviewOfFolder(previewNode, { count, at })
+              ?? sidebarHoverPreviewOfSpecialFolder(previewNode, { count, at, title })
+            : null;
+        if (containerPreview && shortcut) containerPreview = { ...containerPreview, title };
+        // A shortcut mirrors its target's rollup; real containers aggregate their own visible
+        // descendants. Fixed folders are described by the same helpers as plugin/Workspace rows.
+        const rollupKey = shortcut ? targetNode?.id ?? "" : id;
+        const preview = containerPreview
+          ? { ...containerPreview, statuses: sidebarAggregateStatusesOf(rollupKey ? visiblePreviews.get(rollupKey) ?? [] : []) }
+          : null;
+        const status = preview ? sidebarRollupKindOf(preview.statuses) : "";
         return {
           type: "node",
           id,
           // A shortcut stores no name of its own (src/domain/shortcuts.js): it draws the
           // target's label through the tree pane's resolver, and `node.name ?? id` is what
           // put a raw `s-…` on the rail for every shortcut.
-          title: nodeLabel(node, tree, sessionOf),
+          title,
           glyph: iconOfNode(node, tree),
-          shortcut: node.kind === "shortcut",
-          shortcutKind: node.shortcutKind ?? "",
-          targetId: node.targetId ?? "",
+          shortcut,
+          shortcutKind,
+          targetId,
           kind: node.kind ?? "folder",
-          count: countOf(id),
-          // The newest Session anywhere under this row, including through a shortcut.
-          time: timeLabelOf(containerAt(id, nodes, latestAt, sessionAt), now),
+          // Visual face only; `kind` stays "shortcut" so drag rules keep treating it as a pointer.
+          presentationKind: previewNode?.kind === "workspace" ? "workspace" : containerPreview?.kind === "folder" ? "folder" : "",
+          // The actual row a container shortcut unfolds and flashes in the tree.
+          revealId: shortcut ? targetNode?.id ?? "" : "",
+          count,
+          time: timeLabelOf(at, now),
           hasChildren: nested.length > 0,
           accepts: node.accepts ?? {},
           fixed: node.fixed === true,
@@ -508,6 +713,8 @@
           draftable: Boolean(node.homeWorkspaceId),
           path: node.path ?? "",
           depth,
+          ...(status ? { status } : {}),
+          ...(preview ? { preview } : {}),
           ...(reveal ? { reveal: true } : {}),
         };
       };
@@ -611,7 +818,8 @@
     // translator, but every string here is a key in this plugin's dictionary, so `T()` resolves it.
     function SidebarTree(props) {
       const [boot, setBoot] = useState({ data: null, error: "", busy: false });
-      const [openIds, setOpenIds] = useState(() => new Set([FIXED.root]));
+      // Seeded from the live record: a remount in this page restores branches before the first paint.
+      const [openIds, setOpenIds] = useState(() => sidebarExpansion.snapshot());
       const [activeId, setActiveId] = useState("");
       const [query, setQuery] = useState("");
       const [dropId, setDropId] = useState("");
@@ -641,9 +849,18 @@
       const [layout, setLayout] = useState("tree");
       const [archive, setArchive] = useState("hide");
       const [viewMenu, setViewMenu] = useState(false);
+      const treeRef = useRef(null);
+      // One warm-up group per mounted tree: after the first preview is shown, sibling rows
+      // open immediately; the active card owns the grace while the pointer crosses the gap.
+      const hoverGroupRef = useRef(null);
+      if (hoverGroupRef.current === null) hoverGroupRef.current = createSidebarHoverGroup();
       // Relative times age while the page is open; a tick a minute keeps "5 minutes" honest.
       const [now, setNow] = useState(() => Date.now());
       const dialogs = useDialogs();
+      // The native menu is drawn by DSH, outside this tree's React node. These refs let its
+      // public menu contribution and its click land in the latest mounted tree.
+      const sidebarWorkspaceActionRef = useRef(null);
+      const sidebarFolderRenameRef = useRef(null);
       // DSH's client status is what its own rows draw; reading the service keeps the rail's dots
       // in step with the panel's.
       const dshStatuses = useDshSessionStatus();
@@ -668,6 +885,23 @@
         })();
         return () => {
           alive = false;
+        };
+      }, []);
+
+      // Folded/expanded branches are a host preference, so a fresh port restores them too. The first
+      // mount of a page reads the record; subsequent mounts already have the live copy and need no wait.
+      // A failed write stays dirty and reports through the tree's hint; the next gesture or mount retries.
+      useEffect(() => {
+        const receive = (next) => setOpenIds(next);
+        const failed = (message) => setHint(message);
+        sidebarExpansion.listeners.add(receive);
+        sidebarExpansion.errorListeners.add(failed);
+        if (sidebarExpansion.lastError) setHint(sidebarExpansion.lastError);
+        void sidebarExpansion.hydrate();
+        sidebarExpansion.retry();
+        return () => {
+          sidebarExpansion.listeners.delete(receive);
+          sidebarExpansion.errorListeners.delete(failed);
         };
       }, []);
 
@@ -699,6 +933,7 @@
           document.removeEventListener("keydown", onKey);
         };
       }, [viewMenu]);
+
 
       const load = useCallback(async (refresh) => {
         setBoot((previous) => ({ ...previous, busy: true }));
@@ -900,6 +1135,118 @@
         }
       };
 
+      // Right-click and More on a Workspace now stay entirely native. Its built-in Rename/Delete
+      // write to the replaced WorkspaceBrowser's private dialog store, so catch only those two
+      // native selections in the capture phase before the overlay's own onClick can select them.
+      // Closing the overlay first frees the keyboard and pointer for the plugin's dialog channel.
+      useEffect(() => {
+        if (typeof document?.addEventListener !== "function") return;
+        const onClick = (event) => {
+          const contextMenus = serviceOf("contextMenus");
+          const hit = nativeWorkspaceMenuAction(contextMenus, event);
+          if (!hit) return;
+          event.preventDefault?.();
+          event.stopPropagation?.();
+          event.stopImmediatePropagation?.();
+          try {
+            contextMenus.close?.();
+          } catch {
+            /* the request below still reaches the host if the overlay was already closing */
+          }
+          void sidebarWorkspaceActionRef.current?.(hit);
+        };
+        document.addEventListener("click", onClick, true);
+        return () => document.removeEventListener("click", onClick, true);
+      }, []);
+
+      // DSH's registry owns the menu. This contribution supplies only the folder action and calls
+      // back into the mounted tree, keeping that tree out of application-global state.
+      useEffect(() => {
+        const handler = (folder) => {
+          if (typeof sidebarFolderRenameRef.current !== "function") return false;
+          void sidebarFolderRenameRef.current(folder);
+          return true;
+        };
+        sidebarFolderRenameHandlers.add(handler);
+        return () => {
+          sidebarFolderRenameHandlers.delete(handler);
+        };
+      }, []);
+
+      // The native dialogs lived in the replaced browser. These two prompts use the plugin's dialog
+      // channel and the host routes, which own the registry writes and invalidate the sidebar.
+      const renameWorkspace = async (workspace) => {
+        const name = await dialogs.ask({
+          title: T("menu.renameWorkspace"),
+          placeholder: T("common.workspace"),
+          value: workspace.title,
+          confirmLabel: T("common.rename"),
+          cancelLabel: T("common.cancel"),
+          maxLength: 64,
+          validate: (text) => Boolean(String(text ?? "").trim()) || T("dialogs.invalidInput"),
+        });
+        if (name === null) return;
+        const trimmed = String(name).trim();
+        if (!trimmed || trimmed === String(workspace.title ?? "").trim()) return;
+        try {
+          const result = await apiSend("POST", "/workspaces/" + encodeURIComponent(workspace.workspaceId) + "/rename", { title: trimmed });
+          const stored = typeof result?.title === "string" && result.title ? result.title : trimmed;
+          setHint(T("rename.workspaceRenamed", [stored]));
+          await load(true);
+        } catch (error) {
+          setHint(String(error?.message ?? error));
+        }
+      };
+
+      const deleteWorkspace = async (workspace) => {
+        const confirmed = await dialogs.confirm({
+          title: T("common.deleteWorkspace"),
+          message: T("export.removeWorkspaceRegistrationFolderSessionsStayReturn", [workspace.title]),
+          confirmLabel: T("common.delete"),
+          cancelLabel: T("common.cancel"),
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await apiSend("POST", "/workspaces/" + encodeURIComponent(workspace.workspaceId) + "/delete", {});
+          setHint(T("export.workspaceRemovedSessionsUngrouped"));
+          await load(true);
+        } catch (error) {
+          setHint(String(error?.message ?? error));
+        }
+      };
+
+      // A real folder belongs to this plugin's tree. Its contribution is rendered by DSH's native
+      // context menu for both right-click and More, and PATCH validates the name and revision.
+      const renameFolder = async (folder) => {
+        const folderId = String(folder?.folderId ?? "");
+        if (!folderId) return;
+        const current = String(folder?.displayTitle ?? "");
+        const name = await dialogs.ask({
+          title: T("menu.renameFolder"),
+          placeholder: T("common.folder"),
+          value: current,
+          confirmLabel: T("common.rename"),
+          cancelLabel: T("common.cancel"),
+          maxLength: 64,
+          validate: (text) => Boolean(String(text ?? "").trim()) || T("dialogs.invalidInput"),
+        });
+        if (name === null) return;
+        const trimmed = String(name).trim();
+        if (!trimmed || trimmed === current.trim()) return;
+        try {
+          const result = await apiSend("PATCH", "/folders/" + encodeURIComponent(folderId), { name: trimmed });
+          setHint(T("rename.renamed"));
+          await load(true);
+        } catch (error) {
+          setHint(String(error?.message ?? error));
+        }
+      };
+
+      sidebarWorkspaceActionRef.current = (hit) => (hit.action === "delete" ? deleteWorkspace(hit.workspace) : renameWorkspace(hit.workspace));
+      sidebarFolderRenameRef.current = renameFolder;
+
+
       // new workspace is the host's flow in the host's order: pick a directory, then register it. A
       // Workspace is a real folder on disk — the one thing this rail cannot mint itself.
       const newWorkspace = async () => {
@@ -945,7 +1292,7 @@
         // A press that became a drag is not a click: toggling would close the branch the user
         // just carried something out of.
         if (Date.now() - lastDragAt < CLICK_AFTER_DRAG_MS) return;
-        setOpenIds((previous) => {
+        sidebarExpansion.change((previous) => {
           const next = new Set(previous);
           if (next.has(id)) next.delete(id);
           else next.add(id);
@@ -968,11 +1315,15 @@
       };
 
       const pinSessionRow = (row) => {
-        void runSessionAction(row.id, row.pinned ? "unpin" : "pin", row.pinned ? T("common.unpin") : T("common.pinned"));
+        const id = row.type === "session" ? row.id : String(row.targetId ?? "");
+        if (!id) return;
+        void runSessionAction(id, row.pinned ? "unpin" : "pin", row.pinned ? T("common.unpin") : T("common.pinned"));
       };
 
       const archiveSessionRow = (row) => {
-        void runSessionAction(row.id, row.archived ? "unarchive" : "archive", row.archived ? T("common.unarchive") : T("common.archived"));
+        const id = row.type === "session" ? row.id : String(row.targetId ?? "");
+        if (!id) return;
+        void runSessionAction(id, row.archived ? "unarchive" : "archive", row.archived ? T("common.unarchive") : T("common.archived"));
       };
 
       const openSession = (id) => {
@@ -993,8 +1344,10 @@
       // unfolded an empty branch and read as a dead row.
       const revealNode = (id) => {
         if (Date.now() - lastDragAt < CLICK_AFTER_DRAG_MS) return;
-        const target = String(id ?? "");
-        if (!target || !nodes[target]) return;
+        const requested = String(id ?? "");
+        // A workspace reference stores the host's registry id; its tree node owns the `w-` prefix.
+        const target = nodes[requested] ? requested : nodes["w-" + requested] ? "w-" + requested : "";
+        if (!target) return;
         // The flat list draws one row per match and no branches: revealing a container there means
         // showing it in the tree. The choice is not saved, so the View setting stays as it was.
         if (layout === "list") setLayout("tree");
@@ -1006,7 +1359,7 @@
           chain.push(cursor);
           cursor = nodes[cursor]?.parent ?? "";
         }
-        setOpenIds((previous) => {
+        sidebarExpansion.change((previous) => {
           const next = new Set(previous);
           next.add(FIXED.root);
           for (const key of chain) next.add(key);
@@ -1296,7 +1649,7 @@
         h("span", { className: "se-sbtree-menu-check" }, checked ? h(Icon, { name: "check", size: 14 }) : null),
         h("span", { className: "se-sbtree-menu-label" }, label));
 
-      return h("div", { className: "se-sbtree" },
+      return h("div", { className: "se-sbtree", ref: treeRef },
         h("div", { className: "se-sbtree-head" + (searchOpen ? " is-searching" : "") },
           // session tree, not sidebar: it replaces the host's workspace list and the name should say what
           // is inside.
@@ -1363,7 +1716,10 @@
             "aria-haspopup": "menu",
             "aria-expanded": viewMenu ? "true" : "false",
             "data-se-viewmenu": "1",
-            onClick: () => setViewMenu((open) => !open),
+            onClick: () => {
+              setWorkspaceMenu(null);
+              setViewMenu((open) => !open);
+            },
           }, h(Icon, { name: "filter", size: 16 })),
           h("button", {
             type: "button",
@@ -1403,30 +1759,36 @@
               "data-se-rootzone": "1",
             },
               rows.map((row) =>
-                h(SidebarRow, {
+                h(SidebarHoverCard, {
                   key: row.type + ":" + row.id,
-                  row,
-                  depth: row.depth,
-                  open: openIds.has(row.id),
-                  onToggle: toggle,
-                  onOpen: openSession,
-                  activeId,
-                  menuButton: menuButtonFor(row),
-                  onNewSession: startSession,
-                  onPin: pinSessionRow,
-                  onArchive: archiveSessionRow,
-                  onReveal: revealNode,
-                  flashed: flashId === row.id,
-                  onDragStart: beginPointerDrag,
-                  onDragOver: dragOverNode,
-                  onDragLeave: dragLeaveNode,
-                  onDrop: dropOnNode,
-                  dropReady: dropId === row.id,
-                  dropGuide: Boolean(drag) && dropReadyFor(row, sidebarDrag),
-                  dragSource: Boolean(drag) && drag.ids.includes(row.id),
-                  inPath: pathIds.has(row.id),
-                  trigger: triggerFor,
-                }),
+                  preview: row.preview ?? null,
+                  now,
+                  group: hoverGroupRef.current,
+                  disabled: Boolean(drag),
+                },
+                  h(SidebarRow, {
+                    row,
+                    depth: row.depth,
+                    open: openIds.has(row.id),
+                    onToggle: toggle,
+                    onOpen: openSession,
+                    activeId,
+                    menuButton: menuButtonFor(row),
+                    onNewSession: startSession,
+                    onPin: pinSessionRow,
+                    onArchive: archiveSessionRow,
+                    onReveal: revealNode,
+                    flashed: flashId === row.id,
+                    onDragStart: beginPointerDrag,
+                    onDragOver: dragOverNode,
+                    onDragLeave: dragLeaveNode,
+                    onDrop: dropOnNode,
+                    dropReady: dropId === row.id,
+                    dropGuide: Boolean(drag) && dropReadyFor(row, sidebarDrag),
+                    dragSource: Boolean(drag) && drag.ids.includes(row.id),
+                    inPath: pathIds.has(row.id),
+                    trigger: triggerFor,
+                  })),
               )),
         // The root is a target, not a row: it appears while a container is carried. It hangs
         // below the scrolling list on purpose — inside it, a long tree pushed the only "move it
@@ -1516,6 +1878,37 @@
     function installSidebarSwap(ctx) {
       ctx.effect?.(() => {
         let dispose = null;
+        let disposeFolderMenu = null;
+        // A real folder has no native menu target of its own. Contribute Rename under a private
+        // target kind through DSH's public registry; its own trigger, button factory and overlay
+        // then draw the native menu. Missing service (or a host refusal) simply leaves folders
+        // without this extra action rather than breaking the rail.
+        try {
+          const contextMenus = serviceOf("contextMenus");
+          if (contextMenus && typeof contextMenus.register === "function") {
+            disposeFolderMenu = contextMenus.register({
+              id: "folder-rename",
+              target: SIDEBAR_FOLDER_MENU_KIND,
+              order: 100,
+              resolve(value, signal) {
+                if (signal?.aborted || typeof value?.folderId !== "string" || !value.folderId) return [];
+                const folder = { folderId: value.folderId, displayTitle: String(value.displayTitle ?? "") };
+                return [{
+                  id: "rename",
+                  label: T("menu.renameFolder"),
+                  icon: { key: "workspace.rename" },
+                  run: () => {
+                    for (const handler of [...sidebarFolderRenameHandlers]) {
+                      if (handler(folder) === true) return;
+                    }
+                  },
+                }];
+              },
+            }) ?? null;
+          }
+        } catch {
+          disposeFolderMenu = null;
+        }
         // Read before drawing: a boot with tree saved must come up in the tree, not DSH's list.
         // The store starts native so nothing is shadowed on a host that cannot answer.
         void refreshSidebarMode();
@@ -1554,6 +1947,12 @@
           unsubscribe();
           if (dispose) dispose();
           dispose = null;
+          try {
+            disposeFolderMenu?.();
+          } catch {
+            /* the host may already have disposed its registry */
+          }
+          disposeFolderMenu = null;
         };
       }, "session-navigator: sidebar swap");
     }

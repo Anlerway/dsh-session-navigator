@@ -213,6 +213,9 @@
     "setStripLimit": "Onglets affichés",
     "setStripLimitHint": "Combien des sessions les plus récentes la rangée dessine (3–20).",
     "stripClose": "Fermer cet onglet",
+    "stripCloseLeft": "Fermer les onglets à gauche",
+    "stripCloseOthers": "Fermer les autres onglets",
+    "stripCloseRight": "Fermer les onglets à droite",
     "stripLabel": "Sessions",
     "stripRefresh": "Actualiser la liste des sessions",
     "stripUntitled": "Session sans titre",
@@ -920,6 +923,16 @@
     "sidebar.newWorkspace": "Nouvel espace de travail",
     "sidebar.folderCreatedTopLevelDragAnywhereElse": "Le dossier est créé au niveau supérieur ; faites-le glisser ailleurs pour le déplacer.",
     "sidebar.dshBuildCannotAddWorkspaces": "Cette version de DSH ne permet pas d'ajouter d'espace de travail.",
-    "misc.dshCannotStartNewSession": "Cette version de DSH ne peut pas démarrer de nouvelle session ici."
+    "misc.dshCannotStartNewSession": "Cette version de DSH ne peut pas démarrer de nouvelle session ici.",
+    "hover.justNow": "à l'instant",
+    "hover.minute": "{n} min",
+    "hover.hour": "{n} h",
+    "hover.day": "{n} j",
+    "hover.month": "{n} mois",
+    "hover.year": "{n} an",
+    "hover.ago": "il y a {t}",
+    "hover.created": "Créé le {time}",
+    "hover.copied": "Copié",
+    "hover.unread": "Non lu"
   }
 }

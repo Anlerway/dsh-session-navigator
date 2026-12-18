@@ -1238,7 +1238,7 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
 .se-usage-head{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
 .se-usage-total{font-variant-numeric:tabular-nums}
 .se-usage-runtime{--se-usage-color:var(--dsw-alias-state-business-primary, #4f8df7)}
-.se-usage-cache{--se-usage-color:var(--dsw-alias-state-warning-primary, #e5a23c)}
+.se-usage-cache{--se-usage-color:var(--dsw-alias-state-warn-primary,#f59e0b)}
 .se-usage-essential{--se-usage-color:var(--dsw-alias-state-success-primary, #35b78a)}
 .se-usage-trash{--se-usage-color:var(--dsw-alias-state-error-primary, #e56168)}
 .se-usage-wallpaper{--se-usage-color:color-mix(in oklab, var(--dsw-alias-state-business-primary, #4f8df7) 40%, var(--dsw-alias-state-error-primary, #e56168))}
@@ -1348,28 +1348,17 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
    accent on the glyph is what separates the two at a glance. */
 .se-sbtree-glyph{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-secondary,currentColor)}
 .se-sbtree-row.is-workspace .se-sbtree-glyph{color:var(--se-accent)}
-/* A shortcut row: the glyph takes the accent because the row is a reference,
-   not a place, and a 快捷方式 tag hugs the name. The name gives up its flex so
-   the tag sits beside it — parked at the row's right edge it would read as part
-   of the count. */
-.se-sbtree-row.is-shortcut .se-sbtree-glyph{color:var(--se-accent);opacity:.85}
-.se-sbtree-row.is-shortcut .se-sbtree-name{flex:0 1 auto;margin-right:4px}
-.se-sbtree-tag{flex:none;margin-right:auto;font-size:10px;line-height:1;padding:1px 4px;border-radius:3px;background:color-mix(in oklab, var(--se-accent) 14%, transparent);color:var(--se-accent);white-space:nowrap;letter-spacing:.02em}
+/* A container shortcut keeps its target's normal glyph colour, title, count and time. The
+   only extra mark is a quiet accent-coloured jump arrow inside the title group, immediately
+   after the name and optional rollup dot; it never steals the trailing time/count cells. */
+.se-sbtree-jump{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--se-accent);opacity:.82}
+.se-sbtree-jump svg{display:block}
 .se-sbtree-dot{position:relative;flex:none;width:16px;height:20px;display:inline-flex;align-items:center;justify-content:center}
-.se-sbtree-dot::after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;corner-shape:round;background:transparent}
-/* A running Session is the green the host's own rows draw; amber is the host's
-   warning step, and the unread reminder keeps the business accent, so the three
-   states never read as one dot at a glance. */
-/* The host's running state is a 14px ring in the tertiary label colour: a
- * faint track behind one arc turning once per 1.5s (StateDot's OngoingLoader).
- * Green is the done state, not the running one. */
-.se-sbtree-dot.is-run{color:var(--dsw-alias-label-tertiary,inherit)}
-.se-sbtree-dot.is-run::after{content:"";width:14px;height:14px;border:1.1667px solid transparent;border-top-color:currentColor;border-right-color:currentColor;border-radius:50%;corner-shape:round;background:transparent;animation:se-sbtree-spin 1.5s linear infinite}
-.se-sbtree-dot.is-run::before{content:"";position:absolute;width:14px;height:14px;border:1.1667px solid currentColor;border-radius:50%;corner-shape:round;opacity:.25}
-@keyframes se-sbtree-spin{to{transform:rotate(360deg)}}
-.se-sbtree-dot.is-warn::after{background:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary,#e0a15a))}
-.se-sbtree-dot.is-done::after{background:var(--dsw-alias-state-success-primary,var(--se-accent))}
+/* This is only the status cell. Session, rollup and hover-card indicators all render the
+   same .se-sbhover-dot primitive below: one core/ring, one set of turning animations. */
 .se-sbtree-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:12px}
+.se-sbtree-label{flex:1;min-width:0;display:flex;align-items:center;gap:var(--dsh-sidebar-label-gap,8px);margin-right:12px}
+.se-sbtree-label .se-sbtree-name{flex:0 1 auto;margin-right:0}
 .se-sbtree-time{flex:none;font-size:10px;line-height:16px;color:var(--dsw-alias-label-tertiary,inherit);margin-inline-end:-1px}
 /* The trailing strip is hover-only and the time is what it replaces, exactly as
    in the host's rows: one trailing cell, two occupants. Keyboard focus reveals it
@@ -1464,13 +1453,60 @@ body.se-sbtree-dragging,body.se-sbtree-dragging .se-sbtree-row{cursor:grabbing}
 .se-sbtree-menu-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .se-sbtree-hint{padding:6px 8px;font-size:11.5px;line-height:1.45;color:var(--dsw-alias-state-error-primary,#f25a5a)}
 
+/* 悬停预览: DSH's compact HoverCard, portalled beside a Session, Workspace or plugin Folder row. The native
+   browser unmounts with the swap, so these are its surface, label and StateDot tokens rather
+   than colours borrowed from the surrounding theme. The card is always dark, and its click
+   activation copies the full title (or Workspace directory). */
+.se-sbhover-anchor{position:relative;display:block;width:100%}
+.se-sbhover-card{position:fixed;z-index:100;box-sizing:border-box;width:244px;display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:12px 16px;border:0;border-radius:var(--dsw-radius-lg,8px);background:var(--dsw-alias-hovercard-bg,#202739);color:var(--dsw-alias-hovercard-label-primary,#f1f5fb);box-shadow:var(--dsw-shadow-lv3,0 8px 24px rgb(0 0 0 / 32%));font-family:inherit;font-size:14px;font-weight:400;line-height:20px;text-align:left;letter-spacing:normal;text-transform:none;white-space:normal;pointer-events:auto;user-select:text;-webkit-user-drag:none}
+.se-sbhover-title{font-size:14px;line-height:20px;color:var(--dsw-alias-hovercard-label-primary,#f1f5fb);overflow-wrap:break-word}
+.se-sbhover-path,.se-sbhover-time,.se-sbhover-meta{font-size:12px;line-height:16px;color:var(--dsw-alias-hovercard-label-secondary,#aebcd1);word-break:break-word;overflow-wrap:anywhere}
+.se-sbhover-status{display:flex;align-items:center;gap:8px;font-size:12px;line-height:20px;color:var(--dsw-alias-hovercard-label-tertiary,#93a4bc)}
+.se-sbhover-status.is-archived svg{display:block;flex:none;margin:0 -4px}
+.se-sbhover-status-label{min-width:0}
+.se-sbhover-status-count{flex:none;margin-left:auto;padding-left:8px;color:var(--dsw-alias-hovercard-label-secondary,#aebcd1);font-variant-numeric:tabular-nums}
+ .se-sbhover-dot{position:relative;display:inline-block;flex:none;width:10px;height:10px;color:var(--dsw-alias-state-idle-primary,#9aa7bc)}
+ .se-sbhover-dot:not(.is-run)::after{content:"";position:absolute;inset:20%;border-radius:50%;corner-shape:round;background:currentColor}
+ .se-sbhover-dot.is-done{color:var(--dsw-alias-state-success-primary,#42c58b)}
+ .se-sbhover-dot.is-warn{color:var(--dsw-alias-state-warn-primary,#f0b23f)}
+ .se-sbhover-dot.is-error{color:var(--dsw-alias-state-error-primary,#f26b6b)}
+ /* Ongoing: DSH StateDot dimensions at edge 14 — 7/6px stroke, 7/8px inset; two half-ring
+    clip windows breathe against a quarter-strength track while the rotor turns every 1.5s. */
+ .se-sbhover-dot.is-run{width:14px;height:14px;color:var(--dsw-alias-label-tertiary,#93a4bc)}
+ /* DSH styles its rounded rectangles with squircle corners. Rings and solid dots must opt back
+    into Euclidean circles, as native StateDot does, or the 14px ring reads as a rounded square. */
+ .se-sbhover-spinner-track,.se-sbhover-spinner-arc{position:absolute;box-sizing:border-box;border:1.1667px solid currentColor;border-radius:50%;corner-shape:round}
+ .se-sbhover-spinner-track{inset:0.875px;opacity:.25}
+ .se-sbhover-spinner-rotor{position:absolute;inset:0;animation:se-sbhover-rotate 1.5s linear infinite;animation-delay:var(--se-sbhover-phase,0ms);will-change:transform}
+ .se-sbhover-spinner-clip{position:absolute;top:0;width:50%;height:100%;overflow:hidden}
+ .se-sbhover-spinner-clip[data-side="left"]{left:0}
+ .se-sbhover-spinner-clip[data-side="right"]{right:0}
+ .se-sbhover-spinner-arc{top:0.875px;width:calc(200% - 1.75px);height:calc(100% - 1.75px);forced-color-adjust:none;will-change:transform}
+ .se-sbhover-spinner-clip[data-side="left"] .se-sbhover-spinner-arc{left:0.875px;border-color:currentColor transparent transparent currentColor;transform:rotate(81deg);animation:se-sbhover-breathe-left 1.5s ease-in-out infinite;animation-delay:var(--se-sbhover-phase,0ms)}
+ .se-sbhover-spinner-clip[data-side="right"] .se-sbhover-spinner-arc{right:0.875px;border-color:currentColor currentColor transparent transparent;transform:rotate(-81deg);animation:se-sbhover-breathe-right 1.5s ease-in-out infinite;animation-delay:var(--se-sbhover-phase,0ms)}
+ @keyframes se-sbhover-rotate{to{transform:rotate(360deg)}}
+ @keyframes se-sbhover-breathe-left{0%,100%{transform:rotate(99deg)}50%{transform:rotate(62.5deg)}}
+ @keyframes se-sbhover-breathe-right{0%,100%{transform:rotate(-99deg)}50%{transform:rotate(-62.5deg)}}
+ @media (forced-colors:active){.se-sbhover-spinner-clip[data-side="left"] .se-sbhover-spinner-arc{border-color:CanvasText transparent transparent CanvasText}.se-sbhover-spinner-clip[data-side="right"] .se-sbhover-spinner-arc{border-color:CanvasText CanvasText transparent transparent}}
+.se-sbhover-card.is-copyable{cursor:pointer}
+.se-sbhover-card.is-copyable:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4176e6));outline-offset:2px}
+.se-sbhover-card.is-copied{align-items:center;justify-content:center}
+.se-sbhover-copied{font-size:14px;line-height:20px;text-align:center;color:var(--dsw-alias-hovercard-label-primary,#f1f5fb)}
+.se-sbhover-live{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+ @media (prefers-reduced-motion:reduce){.se-sbhover-spinner-rotor,.se-sbhover-spinner-clip .se-sbhover-spinner-arc{animation:none;will-change:auto}}
+
 /* The two rows this plugin adds to the host's 更多 menu. The menu draws its own
    padding and hover for its own rows; these match a row height and nothing else. */
 
 /* 切换侧边栏, drawn in the host's 工作区 header. The seat is a span inside the
    header's action row; the button copies the host's own icon-button size so the
    four of them read as one row. */
-.se-hdr-seat{display:inline-flex;align-items:center}
+/* The native header reserves this seat like one of its own actions. When its inline
+   search opens, the host collapses and hides its action cluster so the pill can take
+   the whole strip; the injected toggle has to yield in the same beat, or it keeps a
+   28px notch at the end of the otherwise full-width search pill. */
+.se-hdr-seat{display:inline-flex;align-items:center;flex:none;min-width:0;width:24px;max-width:24px;overflow:hidden;opacity:1;visibility:visible;transition:max-width 180ms var(--ds-ease-in-out, ease-in-out),opacity 120ms var(--ds-ease-in-out, ease-in-out),visibility 0s linear}
+[data-sidebar-workspace-header]:has(input[type="text"][tabindex="0"]) > .se-hdr-seat{max-width:0;opacity:0;visibility:hidden;pointer-events:none;transition-delay:0s,0s,180ms}
 .se-hdr-toggle{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:5px;background:none;color:inherit;opacity:.72;cursor:pointer}
 .se-hdr-toggle:hover{opacity:1;background:color-mix(in oklab, currentColor 10%, transparent)}
 
@@ -1632,7 +1668,7 @@ header:has(.se-recent-strip):has([class*="titleRow" i] nav) :is([class*="headerL
 .se-recent-tab{flex:1 1 auto;min-width:0;max-width:none;height:30px;display:flex;align-items:center;gap:6px;
   padding:0 10px;border:1px solid transparent;border-radius:7px;background:transparent;
   font:inherit;font-size:12px;line-height:1;
-  color:var(--dsw-alias-label-secondary,#a9aeb4);cursor:pointer;
+  color:var(--dsw-alias-label-secondary,#a9aeb4);cursor:pointer;user-select:none;-webkit-user-select:none;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .se-recent-tab:hover{background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,#f5f6f7)}
 /* The open session wears the browser's own tell: filled chip, hairline border and an accent underline. */
@@ -1641,27 +1677,32 @@ header:has(.se-recent-strip):has([class*="titleRow" i] nav) :is([class*="headerL
   color:var(--dsw-alias-label-primary,#f5f6f7);
   border-color:var(--dsw-alias-border-l2,rgba(127,127,127,.28));
   box-shadow:inset 0 -2px 0 var(--dsw-alias-state-business-primary,#4d6bfe)}
-.se-recent-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-tertiary,#8a9099)}
-.se-recent-tab.is-current .se-recent-dot{background:var(--dsw-alias-state-business-primary,#4d6bfe)}
-/* A tab reports the session's state the way DSH's sidebar does: a slow pulse while a turn runs, a fast orange one
-   while the session waits on a person (approval, plan review or a question). Reduced motion keeps the colour and
-   drops the pulse, so the state still reads without movement. */
-.se-recent-tab.is-done .se-recent-dot{background:var(--dsw-alias-state-success-primary,#3fb950)}
+/* The status dot uses a literal neutral grey for idle tabs. Do not use label-tertiary or the selection accent here:
+   a DSH theme may tint those tokens with its accent (the wallpaper theme resolves label-tertiary to cyan), which
+   turns an idle dot into a bright activity light. The current tab is already marked by its fill, border and
+   underline; its dot reports status only, so a selected tab that is idle stays grey too. */
+.se-recent-dot{flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:#8a9099}
+/* Activity has its own vocabulary: a finished turn nobody has opened is success green; a running turn breathes in
+   the live theme accent; a session waiting on a person (approval, plan review or a question) flashes fast in the
+   native warning amber. Its DSH token is warn-primary (not warning-primary), and the literal fallback
+   keeps the dot orange when a detached window has not received that token yet. Reduced motion does not stop these
+   small status pulses, so they keep the pulse and still separate working from waiting. */
+.se-recent-tab.is-done .se-recent-dot{background:var(--dsw-alias-state-success-primary,#22c55e)}
 .se-recent-tab.is-running .se-recent-dot{background:var(--dsw-alias-state-business-primary,#4d6bfe);animation:se-recent-pulse-slow 2.4s ease-in-out infinite}
-.se-recent-tab.is-pending .se-recent-dot{background:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary,#e0a15a));animation:se-recent-pulse-fast .9s ease-in-out infinite}
+.se-recent-tab.is-pending .se-recent-dot{background:var(--dsw-alias-state-warn-primary,#f59e0b);animation:se-recent-pulse-fast .9s ease-in-out infinite}
 @keyframes se-recent-pulse-slow{0%,100%{opacity:1}50%{opacity:.28}}
 @keyframes se-recent-pulse-fast{0%,100%{opacity:1}45%{opacity:.12}}
 /* These two dots are the only place the strip reports a run or a wait, so they keep their pulse even when the
    machine asks for reduced motion (Windows "Animation effects" off turns that query on): a 6px disc fading in
-   place is not travel across the screen, and without it the row shows one colour and no difference between
-   "working" and "done". The rest of the panel still honours the setting. */
+   place is not travel across the screen, and the pulse still separates working and waiting at a glance. The
+   rest of the panel still honours the setting. */
 .se-recent-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* A tab and its close button share one item, so the separator logic still counts tabs. The × rides on top of
    the chip rather than sitting beside it: taken out of the flow, it no longer narrows the chip, so the current
    tab's fill and accent underline run edge to edge and the × lands in that highlight instead of eating into it.
    The chip keeps a 26px trailing inset while the × is there, so a long title ellipsises before the glyph. */
 .se-recent-item{flex:0 0 148px;width:148px;display:flex;align-items:center;min-width:0;position:relative}
-.se-recent-item.has-close .se-recent-tab{padding-right:26px}
+.se-recent-item.has-close .se-recent-tab,.se-recent-ghost.has-close{padding-right:26px}
 .se-recent-close{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:20px;height:20px;display:flex;align-items:center;justify-content:center;
   border:0;border-radius:5px;background:transparent;font:inherit;font-size:13px;line-height:1;cursor:pointer;
   color:var(--dsw-alias-label-tertiary,#8a9099)}
@@ -1671,6 +1712,33 @@ header:has(.se-recent-strip):has([class*="titleRow" i] nav) :is([class*="headerL
   border:0;background:transparent;border-radius:6px;font-size:14px;cursor:pointer;
   color:var(--dsw-alias-label-tertiary,#8a9099)}
 .se-recent-refresh:hover{background:var(--dsw-alias-bg-layer-2,rgba(127,127,127,.12));color:var(--dsw-alias-label-primary,#f5f6f7)}
+
+/* Opened mode is the person's own row. An ordinary tab keeps the pointer; only once a press has travelled
+   past the drag threshold does the strip enter its reordering mode. The body cursor keeps the grab closed
+   even when the pointer leaves the strip, and the transparent source slot stays behind as the landing place.
+   The ghost is portalled out of the scrolling row, so it is never clipped by the header while travelling. */
+.se-recent-item.is-dragging .se-recent-tab,.se-recent-item.is-dragging .se-recent-close{opacity:0}
+.se-recent-strip.is-reordering .se-recent-item{pointer-events:none}
+.se-recent-strip.is-reordering .se-recent-tab,.se-recent-strip.is-reordering .se-recent-close{cursor:grabbing}
+.se-recent-strip.is-reordering .se-recent-item:not(.is-dragging){transition:transform 180ms cubic-bezier(.2,.8,.2,1);will-change:transform}
+.se-recent-ghost{position:fixed;z-index:130;box-sizing:border-box;margin:0;pointer-events:none;cursor:grabbing;
+   color:var(--dsw-alias-label-primary,#f5f6f7);background:var(--dsw-alias-bg-layer-2,#303238);
+   border-color:var(--dsw-alias-border-l2,rgba(127,127,127,.28));
+   box-shadow:0 10px 24px rgb(0 0 0/.28),0 2px 6px rgb(0 0 0/.2);will-change:transform;overflow:hidden;user-select:none}
+.se-recent-ghost .se-recent-close{cursor:grabbing}
+body.se-rtab-dragging,body.se-rtab-dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+@media (prefers-reduced-motion:reduce){
+  .se-recent-strip.is-reordering .se-recent-item:not(.is-dragging){transition:none;will-change:auto}
+  .se-recent-ghost{transition:none!important}
+}
+/* The tab context menu is portalled into the overlay root (which is pointer-events:none) at the pointer's
+   viewport coordinates. It uses DSH's popover surface and label tokens in both themes; unavailable directions
+   stay visible but disabled, so the menu never changes its shape as tabs are added or removed. */
+.se-recent-menu{position:fixed;z-index:120;box-sizing:border-box;min-width:188px;max-width:min(300px,calc(100vw - 16px));padding:4px;display:flex;flex-direction:column;gap:1px;border:1px solid color-mix(in oklab,var(--dsw-alias-label-primary,#f5f6f7) 12%,transparent);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-popover,var(--dsw-alias-bg-primary,#1c1c1f));color:var(--dsw-alias-label-primary,#f5f6f7);box-shadow:var(--dsw-shadow-lv3,0 8px 24px rgb(0 0 0 / 32%));font:inherit;font-size:13px;font-weight:400;line-height:18px;text-align:left;letter-spacing:normal;white-space:nowrap;pointer-events:auto}
+.se-recent-menu-item{box-sizing:border-box;width:100%;height:30px;padding:0 10px;border:0;border-radius:var(--dsw-radius-sm,4px);background:transparent;color:inherit;font:inherit;text-align:left;white-space:nowrap;cursor:pointer}
+.se-recent-menu-item:hover:not(:disabled),.se-recent-menu-item:focus-visible:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,color-mix(in oklab,currentColor 10%,transparent));outline:none}
+.se-recent-menu-item:focus-visible:not(:disabled){box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--dsw-alias-state-business-primary,#4176e6) 65%,transparent)}
+.se-recent-menu-item:disabled{opacity:.42;cursor:default}
 
 /* Wallpaper Engine choice bar: a paged gallery, four posters across and three rows to a page.
    The note line says what the detached window is doing right now; the accent outline marks the

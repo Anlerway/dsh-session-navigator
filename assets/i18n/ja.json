@@ -213,6 +213,9 @@
     "setStripLimit": "表示するタブ数",
     "setStripLimitHint": "最近のセッションを何個まで並べるか（3〜20）。",
     "stripClose": "このタブを閉じる",
+    "stripCloseLeft": "左側のタブを閉じる",
+    "stripCloseOthers": "他のタブを閉じる",
+    "stripCloseRight": "右側のタブを閉じる",
     "stripLabel": "セッション",
     "stripRefresh": "セッション一覧を更新",
     "stripUntitled": "無題のセッション",
@@ -920,6 +923,16 @@
     "sidebar.newWorkspace": "新しいワークスペース",
     "sidebar.folderCreatedTopLevelDragAnywhereElse": "フォルダーは最上位に作成されます。ドラッグすれば別の場所へ移動できます。",
     "sidebar.dshBuildCannotAddWorkspaces": "この DSH の版ではワークスペースを追加できません。",
-    "misc.dshCannotStartNewSession": "この DSH では新しいセッションを作成できません"
+    "misc.dshCannotStartNewSession": "この DSH では新しいセッションを作成できません",
+    "hover.justNow": "たった今",
+    "hover.minute": "{n}分",
+    "hover.hour": "{n}時間",
+    "hover.day": "{n}日",
+    "hover.month": "{n}か月",
+    "hover.year": "{n}年",
+    "hover.ago": "{t}前",
+    "hover.created": "作成日時 {time}",
+    "hover.copied": "コピーしました",
+    "hover.unread": "未読"
   }
 }

@@ -213,6 +213,9 @@
     "setStripLimit": "Tabs to show",
     "setStripLimitHint": "How many of the most recent sessions the row draws (3–20).",
     "stripClose": "Close this tab",
+    "stripCloseLeft": "Close tabs to the left",
+    "stripCloseOthers": "Close other tabs",
+    "stripCloseRight": "Close tabs to the right",
     "stripLabel": "Sessions",
     "stripRefresh": "Refresh the session list",
     "stripUntitled": "Untitled session",
@@ -920,6 +923,16 @@
     "sidebar.newWorkspace": "New workspace",
     "sidebar.folderCreatedTopLevelDragAnywhereElse": "The folder is created at the top level; drag it anywhere else to move it.",
     "sidebar.dshBuildCannotAddWorkspaces": "This DSH build cannot add workspaces.",
-    "misc.dshCannotStartNewSession": "This DSH build cannot start a new session here."
+    "misc.dshCannotStartNewSession": "This DSH build cannot start a new session here.",
+    "hover.justNow": "just now",
+    "hover.minute": "{n} min",
+    "hover.hour": "{n} h",
+    "hover.day": "{n} d",
+    "hover.month": "{n} mo",
+    "hover.year": "{n} y",
+    "hover.ago": "{t} ago",
+    "hover.created": "Created {time}",
+    "hover.copied": "Copied",
+    "hover.unread": "Unread"
   }
 }

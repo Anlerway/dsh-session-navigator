@@ -80,7 +80,7 @@
       "--dsw-alias-state-error-primary",
       "--dsw-alias-interactive-bg-hover",
       "--dsw-alias-state-success-primary",
-      "--dsw-alias-state-warning-primary",
+      "--dsw-alias-state-warn-primary",
     ]);
     const LAYOUT_KEY = "dsh-session-navigator/layout.v1";
 

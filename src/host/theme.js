@@ -19,7 +19,7 @@ export const THEME_TOKENS = Object.freeze([
   "--dsw-alias-state-error-primary",
   "--dsw-alias-interactive-bg-hover",
   "--dsw-alias-state-success-primary",
-  "--dsw-alias-state-warning-primary",
+  "--dsw-alias-state-warn-primary",
 ]);
 
 /** Longest accepted token value: a colour or a small colour-mix expression. */

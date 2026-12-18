@@ -22,7 +22,7 @@
      * @param {string} method
      * @param {string} path
      * @param {any} [body]
-     * @param {{ ifMatch?: boolean }} [options] */
+     * @param {{ ifMatch?: boolean, keepalive?: boolean }} [options] */
     async function apiSend(method, path, body, options = {}) {
       /** @type {Record<string, string>} */
       const headers = { accept: "application/json", "content-type": "application/json; charset=utf-8" };
@@ -33,6 +33,9 @@
         credentials: "same-origin",
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
+        // A small preference write may outlive the click that started it (closing the panel/tab). Other
+        // callers keep the default, so a large import is never refused for exceeding the keepalive cap.
+        ...(options.keepalive === true ? { keepalive: true } : {}),
       });
       let payload = null;
       try {

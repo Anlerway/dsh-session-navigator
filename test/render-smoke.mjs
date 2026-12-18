@@ -1645,7 +1645,7 @@ const headTitles = sidebarClass("se-sbtree-btn").map((button) => button.props.ti
 if (headTitles !== "搜索侧边栏,新建工作区,新建文件夹,筛选会话,回到原生侧边栏") throw new Error("the head must offer 搜索, 新建工作区, 新建文件夹, 视图 和 回到原生侧边栏");
 const searchBox = sidebarClass("se-sbtree-searchinput")[0] ?? null; if (!searchBox || searchBox.props.placeholder !== "搜索侧边栏" || !textOf(sidebarTree).includes("还没有工作区")) throw new Error("search is the header's inline control and the empty line is honest");
 const sessionRow = render({ type: SidebarRow, props: { row: { type: "session", id: "s1", title: "会话", dot: "run", time: "5分钟" }, depth: 1, activeId: "s1", onDragStart() {}, trigger: () => ({ onContextMenu() {} }), menuButton: { type: "button", props: { className: "menu" } } } });
-if (findAll(sessionRow, (cls) => cls.split(" ").includes("is-run")).length !== 1) throw new Error("a running Session draws its dot");
+if (findAll(sessionRow, (cls) => cls === "se-sbhover-dot is-run").length !== 1 || findAll(sessionRow, (cls) => cls === "se-sbhover-spinner-rotor").length !== 1) throw new Error("a running Session draws the shared spinner dot");
 if (!textOf(sessionRow).includes("5分钟") || findAll(sessionRow, (cls) => cls.split(" ").includes("se-sbtree-actions")).length !== 1) throw new Error("a Session row prints its time and carries the host menu button");
 if (typeof (findAll(sessionRow, (cls) => cls.split(" ").includes("se-sbtree-session"))[0]?.props.onContextMenu) !== "function") throw new Error("a Session row binds the host menu");
 const folderRow = render({ type: SidebarRow, props: { row: { type: "node", id: "f1", title: "文件夹", kind: "folder", count: 2, time: "3小时" }, depth: 0, onToggle() {}, trigger: () => null } });

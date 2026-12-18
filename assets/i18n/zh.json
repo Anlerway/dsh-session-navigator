@@ -213,6 +213,9 @@
     "setStripLimit": "最近会话显示数量上限",
     "setStripLimitHint": "最近模式最多存在几个标签（3–20）。",
     "stripClose": "关闭这个标签",
+    "stripCloseLeft": "关闭左侧标签页",
+    "stripCloseOthers": "关闭其他标签页",
+    "stripCloseRight": "关闭右侧标签页",
     "stripLabel": "会话",
     "stripRefresh": "刷新会话列表",
     "stripUntitled": "未命名会话",
@@ -920,6 +923,16 @@
     "sidebar.newWorkspace": "新建工作区",
     "sidebar.folderCreatedTopLevelDragAnywhereElse": "文件夹建在根目录，拖到别处即可归位。",
     "sidebar.dshBuildCannotAddWorkspaces": "这版 DSH 不支持新建工作区",
-    "misc.dshCannotStartNewSession": "这版 DSH 不支持新建会话"
+    "misc.dshCannotStartNewSession": "这版 DSH 不支持新建会话",
+    "hover.justNow": "刚刚",
+    "hover.minute": "{n}分钟",
+    "hover.hour": "{n}小时",
+    "hover.day": "{n}天",
+    "hover.month": "{n}个月",
+    "hover.year": "{n}年",
+    "hover.ago": "{t}前",
+    "hover.created": "创建于 {time}",
+    "hover.copied": "已复制",
+    "hover.unread": "未读"
   }
 }

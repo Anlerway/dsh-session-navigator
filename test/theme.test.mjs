@@ -5,6 +5,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { createThemeStore, isSafeTokenValue, THEME_TOKENS } from "../src/host/theme.js";
 
@@ -97,4 +98,26 @@ test("THEME_TOKENS is a fixed, frozen list of CSS custom properties", () => {
   assert.ok(THEME_TOKENS.length >= 8);
   for (const name of THEME_TOKENS) assert.ok(name.startsWith("--dsw-alias-"), name);
   assert.equal(new Set(THEME_TOKENS).size, THEME_TOKENS.length, "no duplicates");
+});
+
+test("the live palette forwards DSH's native warn and success tokens, not a misspelled alias", () => {
+  for (const name of ["--dsw-alias-state-business-primary", "--dsw-alias-state-warn-primary", "--dsw-alias-state-success-primary"]) {
+    assert.ok(THEME_TOKENS.includes(name), "host whitelists " + name);
+  }
+  assert.equal(THEME_TOKENS.includes("--dsw-alias-state-warning-primary"), false, "DSH names amber warn-primary; warning-primary reads as empty and silently falls back");
+  const store = createThemeStore();
+  store.record({ mode: "dark", tokens: {
+    "--dsw-alias-state-business-primary": "color-mix(in srgb, #67DCE7 100%, #ffffff)",
+    "--dsw-alias-state-warn-primary": "#f59e0b",
+    "--dsw-alias-state-success-primary": "#22c55e",
+  } });
+  assert.deepEqual(store.snapshot().tokens, {
+    "--dsw-alias-state-business-primary": "color-mix(in srgb, #67DCE7 100%, #ffffff)",
+    "--dsw-alias-state-warn-primary": "#f59e0b",
+    "--dsw-alias-state-success-primary": "#22c55e",
+  });
+  const client = readFileSync(new URL("../src/client/01-boot-helpers.js", import.meta.url), "utf8");
+  for (const name of ["--dsw-alias-state-warn-primary", "--dsw-alias-state-success-primary"]) {
+    assert.ok(client.includes(JSON.stringify(name)), "the panel reports " + name);
+  }
 });

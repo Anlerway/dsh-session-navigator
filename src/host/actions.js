@@ -12,6 +12,7 @@ import { codedError } from "../store/sidecar.js";
 import { dropShortcutsTo, liftShortcutsFrom } from "../domain/shortcuts.js";
 import { trashTargetDir } from "../domain/trash.js";
 import { revealNatively } from "./native-reveal.js";
+import { flushSessionProjection } from "./projection.js";
 import { revealWithAgent } from "./reveal-agent.js";
 import { FIXED_NODES } from "../constants.js";
 
@@ -57,23 +58,6 @@ function refresh(api) {
 }
 
 /**
- * Flush the L1 projection cache for one session, if this build has one; best effort on purpose, since the rename already succeeded and a stale *cache* beats a failed request.
- * @param {any} ctx
- * @param {string} sessionId
- */
-async function flushProjection(ctx, sessionId) {
-  try {
-    const cache = getService(ctx, "sessionProjectionCache");
-    const sessions = getService(ctx, "sessions");
-    const session = sessions && typeof sessions.get === "function" ? sessions.get(sessionId) : null;
-    if (!cache || typeof cache.write !== "function" || !session) return;
-    await cache.write(session);
-  } catch {
-    /* see above: a stale cache is a cosmetic delay, not a failure */
-  }
-}
-
-/**
  * Rename a session by appending a user-authored `session/title` event, which DSH treats as authoritative:
  * it supersedes automatic title generation, so the name sticks across later turns.
  * @param {any} api
@@ -87,7 +71,7 @@ export async function renameSession(api, sessionId, title) {
     throw codedError("capability-missing", "this DSH build cannot rename sessions");
   }
   const result = await controller.rename({ sessionId, title });
-  await flushProjection(api.ctx, sessionId);
+  await flushSessionProjection(api.ctx, sessionId);
   refresh(api);
   return { sessionId, title: result?.title ?? title, seq: result?.seq ?? -1 };
 }

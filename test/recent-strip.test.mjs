@@ -167,7 +167,7 @@ test("a tab opens its session through the host's workspace surface", () => {
   assert.deepEqual(opened, ["a"]);
 });
 
-test("a tab's dot reports a running turn and a pending approval, and nothing else", () => {
+test("a tab's dot reports running, pending and finished-unread on DSH's state ladder", () => {
   const { api } = load();
   assert.equal(api.stripStateOf(session("a"), null), "", "no snapshot, no claim");
   assert.equal(api.stripStateOf(session("a", { running: true }), null), "running", "the host's own running flag");
@@ -188,7 +188,7 @@ test("a tab's dot reports a running turn and a pending approval, and nothing els
   assert.equal(
     api.stripStateOf(session("a"), new Map([["a", { completionUnread: true }]])),
     "done",
-    "a finished turn nobody opened stays lit",
+    "a finished turn nobody opened remains done, and earns the finished green dot",
   );
   assert.equal(
     api.stripStateOf(session("a"), new Map([["a", { completionUnread: true, pendingInteraction: "question" }]])),
@@ -213,6 +213,31 @@ test("the state rides on the tab as a class, so the stylesheet can pulse it", ()
   const pending = api.stripTab(t, session("a"), "a", "pending", null);
   assert.match(chip(pending).props.className, /is-pending/);
   assert.match(chip(pending).props.className, /is-current/);
+});
+
+test("tab dots separate idle grey, running accent, warning orange and finished green", () => {
+  const css = readFileSync(new URL("../assets/panel.css", import.meta.url), "utf8");
+  const ruleOf = (selector) => {
+    const start = css.indexOf("." + selector + "{");
+    assert.ok(start >= 0, "found the rule for " + selector);
+    return css.slice(start, css.indexOf("}", start) + 1);
+  };
+  const idle = ruleOf("se-recent-dot");
+  assert.ok(idle.includes("background:#8a9099"), "idle dots paint a literal neutral grey");
+  for (const forbidden of ["var(", "color-mix", "currentColor", "animation:"]) {
+    assert.equal(idle.includes(forbidden), false, "an idle dot is steady and independent of accent-tinted theme tokens");
+  }
+  assert.equal(/\.se-recent-tab\.is-current \.se-recent-dot\{/.test(css), false, "selection never turns an idle status dot into an activity colour");
+  const done = ruleOf("se-recent-tab.is-done .se-recent-dot");
+  assert.ok(done.includes("background:var(--dsw-alias-state-success-primary,#22c55e)"), "a finished turn is green");
+  assert.equal(done.includes("animation:"), false, "a finished dot is steady");
+  const running = ruleOf("se-recent-tab.is-running .se-recent-dot");
+  assert.ok(running.includes("background:var(--dsw-alias-state-business-primary,#4d6bfe)"), "running keeps the live theme accent");
+  assert.ok(running.includes("animation:se-recent-pulse-slow "), "running breathes slowly");
+  const pending = ruleOf("se-recent-tab.is-pending .se-recent-dot");
+  assert.ok(pending.includes("background:var(--dsw-alias-state-warn-primary,#f59e0b)"), "waiting for approval, plan review or an answer is orange, never error red");
+  assert.ok(pending.includes("animation:se-recent-pulse-fast "), "waiting for a person flashes faster than running");
+  assert.ok(css.includes("@keyframes se-recent-pulse-slow{") && css.includes("@keyframes se-recent-pulse-fast{"));
 });
 
 test("opened mode appends each session on the right, in the order it was opened", () => {

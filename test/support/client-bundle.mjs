@@ -32,7 +32,7 @@ const React = {
  * The client's own `fetch` is the parameter of the bundle function, so this can
  * stand in for the network without touching `globalThis`.
  *
- * @param {(call: { url: string, method: string, headers: Record<string, string>, body: unknown }) => any} [respond]
+ * @param {(call: { url: string, method: string, headers: Record<string, string>, body: unknown, keepalive: boolean }) => any} [respond]
  */
 export function recordingFetch(respond = () => ({ ok: true, result: {} })) {
   const calls = [];
@@ -42,6 +42,7 @@ export function recordingFetch(respond = () => ({ ok: true, result: {} })) {
       method: String(init.method ?? "GET").toUpperCase(),
       headers: { ...(init.headers ?? {}) },
       body: init.body === undefined ? undefined : JSON.parse(String(init.body)),
+      keepalive: init.keepalive === true,
     };
     calls.push(call);
 // `await` on purpose: a responder may hold its answer open, which is how a test tells "the second write waited" from "the second write raced".
@@ -53,7 +54,7 @@ export function recordingFetch(respond = () => ({ ok: true, result: {} })) {
 }
 
 /**
- * @param {{ fetch?: any, expose?: string[], document?: any, react?: any }} [options]
+ * @param {{ fetch?: any, expose?: string[], document?: any, react?: any, navigator?: any }} [options]
  *   `document` and `react` let a test supply a surface the default stubs cannot
  *   describe — a settings modal that opens, a component tree that re-renders.
  * @returns {{ bundle: any, test: Record<string, any>, fetch: any }}
@@ -62,6 +63,7 @@ export function loadClientBundle(options = {}) {
   const fetchImpl = options.fetch ?? recordingFetch();
   const expose = options.expose ?? [];
   const react = options.react ?? React;
+  const navigator = options.navigator ?? { clipboard: { writeText: async () => {} } };
   const storage = new Map();
 
   globalThis.window = {
@@ -101,7 +103,7 @@ export function loadClientBundle(options = {}) {
   new Function("window", "document", "navigator", "fetch", patched)(
     globalThis.window,
     globalThis.document,
-    { clipboard: { writeText: async () => {} } },
+    navigator,
     fetchImpl,
   );
 

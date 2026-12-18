@@ -152,6 +152,14 @@
     "note": "`右侧栏`: the docked host — the tab registration, the tab body, the single close, and `mountPanel` for a container a companion plugin owns."
   },
   {
+    "file": "24c-sidebar-hover.js",
+    "note": "`侧边栏行悬停预览`: the compact preview portalled beside session and workspace rows, with dwell, grouped hand-off, pointer grace, placement and click-to-copy."
+  },
+  {
+    "file": "24c2-sidebar-expansion.js",
+    "note": "`侧边栏展开记录`: the page-live expansion set, its bounded settings list and serialised preference writes, split out to keep the rail fragment within the line budget."
+  },
+  {
     "file": "24d-sidebar-swap.js",
     "note": "`侧边栏` (issue #2): the tree drawn in DSH's own left rail — the slot shadow, the rows, and the footer button that hands the rail back."
   },

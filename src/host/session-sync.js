@@ -8,10 +8,11 @@
 const DEBOUNCE_MS = 300;
 
 /** The session events this module listens to and what each implies: content (read the row again through the cache) unless it says `cosmetic`; `turn/start` is cosmetic because the log tail has not settled yet.
- * @type {Readonly<Record<string, { reason: string, cosmetic?: boolean }>>}
+ * A title is written to DSH's projection cache behind its event log (write-behind), so its notification must wait for that write and reload without the host's 1.5s header cache. It changes no session set: `structural` stays false.
+ * @type {Readonly<Record<string, { reason: string, cosmetic?: boolean, refresh?: boolean, invalidate?: boolean, projection?: boolean }>>}
  */
 const SESSION_EVENT_RULES = Object.freeze({
-  "session/title": { reason: "title" },
+  "session/title": { reason: "title", refresh: true, invalidate: true, projection: true },
   "turn/start": { reason: "turn", cosmetic: true },
   "turn/end": { reason: "turn" },
   "user/message": { reason: "message" },
@@ -26,6 +27,8 @@ const SESSION_EVENT_RULES = Object.freeze({
  * @param {any} [options.reader] the snapshot reader, for `invalidate()`
  * @param {() => Set<string>} [options.runningIds] the live running set
  * @param {number} [options.debounceMs]
+  * @param {(sessionId: string, session: any) => Promise<void> | void} [options.flushProjection]
+  *   write-behind flush for a renamed session before announcing its title (best effort)
  * @param {(level: string, message: string) => void} [options.log]
  */
 export function createSessionSync(options = {}) {
@@ -36,20 +39,21 @@ export function createSessionSync(options = {}) {
   const disposers = [];
   /** @type {NodeJS.Timeout | number | null} */
   let timer = null;
-  /** @type {{ reason: string, reasons: Set<string>, refresh: boolean, structural: boolean, cosmetic: boolean } | null} */
+  /** @type {{ reason: string, reasons: Set<string>, refresh: boolean, structural: boolean, invalidate: boolean, cosmetic: boolean } | null} */
   let pending = null;
   let disposed = false;
 
   /** Record one event; the first reason in a batch names it, because that is the event the user caused.
    * @param {string} reason
-   * @param {{ refresh?: boolean, structural?: boolean, cosmetic?: boolean }} [effect]
+   * @param {{ refresh?: boolean, structural?: boolean, invalidate?: boolean, cosmetic?: boolean }} [effect]
    */
   function mark(reason, effect = {}) {
     if (disposed) return;
-    if (!pending) pending = { reason, reasons: new Set(), refresh: false, structural: false, cosmetic: true };
+    if (!pending) pending = { reason, reasons: new Set(), refresh: false, structural: false, invalidate: false, cosmetic: true };
     pending.reasons.add(reason);
     pending.refresh = pending.refresh || effect.refresh === true;
     pending.structural = pending.structural || effect.structural === true;
+    pending.invalidate = pending.invalidate || effect.invalidate === true;
     // One content event in the batch makes the whole batch worth reading.
     pending.cosmetic = pending.cosmetic && effect.cosmetic === true;
     if (timer) return;
@@ -72,9 +76,10 @@ export function createSessionSync(options = {}) {
     pending = null;
     if (!batch || disposed) return null;
 
-    // Only a changed session set drops the header cache: a title or a finished turn lives
-    // in the log and projection cache, both keyed by size+mtime, so the walk is still right.
-    if (batch.structural) {
+    // A changed session set (or a title, whose projection snapshot this module just flushed)
+    // drops the reader's short-lived header/projection cache. A finished turn does not: its
+    // log and projection cache are keyed by size+mtime, so the walk is still right.
+    if (batch.structural || batch.invalidate) {
       try {
         reader?.invalidate?.();
       } catch (error) {
@@ -151,7 +156,23 @@ export function createSessionSync(options = {}) {
   on("session/event", (session, event) => {
     const rule = SESSION_EVENT_RULES[event?.type];
     if (!rule) return;
-    mark(rule.reason, { refresh: rule.refresh, cosmetic: rule.cosmetic });
+    const effect = { refresh: rule.refresh, invalidate: rule.invalidate, cosmetic: rule.cosmetic };
+    if (rule.projection && typeof options.flushProjection === "function") {
+      try {
+        const writing = options.flushProjection(session?.id, session);
+        if (writing && typeof writing.then === "function") {
+          // The title is already in the log. Hold only its announcement until DSH has
+          // materialised it; a failed write still announces the reload so the row can catch up.
+          void Promise.resolve(writing).catch((error) => {
+            log?.("warn", "session sync: title projection flush failed: " + (error?.message ?? error));
+          }).then(() => mark(rule.reason, effect));
+          return;
+        }
+      } catch (error) {
+        log?.("warn", "session sync: title projection flush failed: " + (error?.message ?? error));
+      }
+    }
+    mark(rule.reason, effect);
   });
 
   return {

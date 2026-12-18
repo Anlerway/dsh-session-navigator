@@ -213,6 +213,9 @@
     "setStripLimit": "Abas visíveis",
     "setStripLimitHint": "Quantas das sessões mais recentes a linha desenha (3–20).",
     "stripClose": "Fechar esta aba",
+    "stripCloseLeft": "Fechar abas à esquerda",
+    "stripCloseOthers": "Fechar outras abas",
+    "stripCloseRight": "Fechar abas à direita",
     "stripLabel": "Sessões",
     "stripRefresh": "Atualizar a lista de sessões",
     "stripUntitled": "Sessão sem título",
@@ -920,6 +923,16 @@
     "sidebar.newWorkspace": "Novo espaço de trabalho",
     "sidebar.folderCreatedTopLevelDragAnywhereElse": "A pasta é criada no nível superior; arraste-a para outro lugar para movê-la.",
     "sidebar.dshBuildCannotAddWorkspaces": "Esta versão do DSH não permite adicionar espaços de trabalho.",
-    "misc.dshCannotStartNewSession": "Esta versão do DSH não consegue iniciar uma nova sessão aqui."
+    "misc.dshCannotStartNewSession": "Esta versão do DSH não consegue iniciar uma nova sessão aqui.",
+    "hover.justNow": "agora mesmo",
+    "hover.minute": "{n} min",
+    "hover.hour": "{n} h",
+    "hover.day": "{n} d",
+    "hover.month": "{n} meses",
+    "hover.year": "{n} anos",
+    "hover.ago": "há {t}",
+    "hover.created": "Criado em {time}",
+    "hover.copied": "Copiado",
+    "hover.unread": "Não lido"
   }
 }

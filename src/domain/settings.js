@@ -85,6 +85,30 @@ export const SIDEBAR_LAYOUTS = Object.freeze(["tree", "list"]);
 export const SIDEBAR_ARCHIVE_FILTERS = Object.freeze(["hide", "all", "only"]);
 
 /**
+ * Expanded rows in the tree sidebar. The list is a snapshot of the branches the user left open, kept on
+ * the host so it follows them to another window or a fresh port (localStorage is partitioned per origin).
+ * Bounds stop a corrupt or hand-edited document from turning every render into unbounded work.
+ */
+export const SIDEBAR_EXPANDED_MAX = 256;
+export const SIDEBAR_EXPANDED_ID_MAX = 200;
+
+/** Keep the first valid, distinct row ids in their original order; anything malformed is dropped. */
+export function normalizeSidebarExpanded(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of value) {
+    if (typeof raw !== "string" || raw.length === 0 || raw.length > SIDEBAR_EXPANDED_ID_MAX) continue;
+    const id = raw.trim();
+    if (id !== raw || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= SIDEBAR_EXPANDED_MAX) break;
+  }
+  return out;
+}
+
+/**
  * How the five buttons in DSH's conversation header are labelled: `auto` is icon + word while the
  * header is wide enough, `icon` alone at every width, `off` leaves DSH its own actions. Every style
  * but off keeps the label as `title`/`aria-label`, so a glyph is never the only name a screen reader
@@ -165,7 +189,8 @@ export function defaultSettings() {
       open: { mode: "panel" },
       // Sidebar — native until the user asks for the tree (see SIDEBAR_MODES); "layout"/"archive" are what
       // the tree's view menu was last set to: the session tree and hide-archived.
-      sidebar: { mode: "native", layout: "tree", archive: "hide", entry: true },
+      // `expanded` is the row ids last left unfolded; a missing list means no record yet (only the root).
+      sidebar: { mode: "native", layout: "tree", archive: "hide", entry: true, expanded: [] },
       // Session header button style — words until the strip runs out of room (HEADER_STYLES); `hidden` names
       // the buttons turned off one by one (HEADER_ACTION_KEYS).
       header: { style: "auto", hidden: [] },
@@ -289,7 +314,8 @@ export function mergeSettings(current, patch) {
     }
     if (incoming.shell.sidebar && typeof incoming.shell.sidebar === "object") {
       // Sidebar — merged, not replaced: the settings page writes only "mode", and a replace would reset the
-      // user's view choice on every save.
+      // user's view choice on every save. `expanded` is the one snapshot field: a newer list replaces the
+      // whole older list, while a write about mode/layout leaves it untouched.
       shell.sidebar = {
         ...(shell.sidebar && typeof shell.sidebar === "object" ? shell.sidebar : {}),
         ...incoming.shell.sidebar,
@@ -433,6 +459,7 @@ export function normalizeSettings(raw) {
   if (SIDEBAR_ARCHIVE_FILTERS.includes(sidebar.archive)) out.shell.sidebar.archive = sidebar.archive;
   // Tree sidebar entry — whether the host's workspace header carries the switch button.
   if (typeof sidebar.entry === "boolean") out.shell.sidebar.entry = sidebar.entry;
+  out.shell.sidebar.expanded = normalizeSidebarExpanded(sidebar.expanded);
 
   const header = shell.header && typeof shell.header === "object" ? shell.header : {};
   if (HEADER_STYLES.includes(header.style)) out.shell.header.style = header.style;

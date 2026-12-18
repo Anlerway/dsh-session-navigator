@@ -213,6 +213,9 @@
     "setStripLimit": "Сколько вкладок",
     "setStripLimitHint": "Сколько последних сеансов рисует строка (3–20).",
     "stripClose": "Закрыть эту вкладку",
+    "stripCloseLeft": "Закрыть вкладки слева",
+    "stripCloseOthers": "Закрыть другие вкладки",
+    "stripCloseRight": "Закрыть вкладки справа",
     "stripLabel": "Сеансы",
     "stripRefresh": "Обновить список сеансов",
     "stripUntitled": "Сеанс без названия",
@@ -920,6 +923,16 @@
     "sidebar.newWorkspace": "Новое рабочее пространство",
     "sidebar.folderCreatedTopLevelDragAnywhereElse": "Папка создаётся на верхнем уровне; перетащите её, чтобы переместить.",
     "sidebar.dshBuildCannotAddWorkspaces": "Эта версия DSH не умеет добавлять рабочие пространства.",
-    "misc.dshCannotStartNewSession": "Эта сборка DSH не может создать новую сессию."
+    "misc.dshCannotStartNewSession": "Эта сборка DSH не может создать новую сессию.",
+    "hover.justNow": "только что",
+    "hover.minute": "{n} мин",
+    "hover.hour": "{n} ч",
+    "hover.day": "{n} дн.",
+    "hover.month": "{n} мес.",
+    "hover.year": "{n} г.",
+    "hover.ago": "{t} назад",
+    "hover.created": "Создано {time}",
+    "hover.copied": "Скопировано",
+    "hover.unread": "Не прочитано"
   }
 }

@@ -213,6 +213,9 @@
     "setStripLimit": "표시할 탭 수",
     "setStripLimitHint": "최근 세션을 몇 개까지 그릴지(3–20).",
     "stripClose": "이 탭 닫기",
+    "stripCloseLeft": "왼쪽 탭 닫기",
+    "stripCloseOthers": "다른 탭 닫기",
+    "stripCloseRight": "오른쪽 탭 닫기",
     "stripLabel": "세션",
     "stripRefresh": "세션 목록 새로 고침",
     "stripUntitled": "제목 없는 세션",
@@ -920,6 +923,16 @@
     "sidebar.newWorkspace": "새 작업 공간",
     "sidebar.folderCreatedTopLevelDragAnywhereElse": "폴더는 최상위에 만들어집니다. 끌어서 다른 곳으로 옮길 수 있습니다.",
     "sidebar.dshBuildCannotAddWorkspaces": "이 DSH 버전에서는 작업 공간을 추가할 수 없습니다.",
-    "misc.dshCannotStartNewSession": "이 DSH 에서는 새 세션을 만들 수 없습니다"
+    "misc.dshCannotStartNewSession": "이 DSH 에서는 새 세션을 만들 수 없습니다",
+    "hover.justNow": "방금",
+    "hover.minute": "{n}분",
+    "hover.hour": "{n}시간",
+    "hover.day": "{n}일",
+    "hover.month": "{n}개월",
+    "hover.year": "{n}년",
+    "hover.ago": "{t} 전",
+    "hover.created": "생성 {time}",
+    "hover.copied": "복사됨",
+    "hover.unread": "읽지 않음"
   }
 }

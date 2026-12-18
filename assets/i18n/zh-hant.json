@@ -213,6 +213,9 @@
     "setStripLimit": "顯示數量",
     "setStripLimitHint": "最近模式最多畫幾個標籤（3–20）。",
     "stripClose": "關閉這個標籤",
+    "stripCloseLeft": "關閉左側標籤",
+    "stripCloseOthers": "關閉其他標籤",
+    "stripCloseRight": "關閉右側標籤",
     "stripLabel": "工作階段",
     "stripRefresh": "重新整理工作階段清單",
     "stripUntitled": "未命名工作階段",
@@ -920,6 +923,16 @@
     "sidebar.newWorkspace": "新增工作區",
     "sidebar.folderCreatedTopLevelDragAnywhereElse": "資料夾建立在最上層，拖到別處即可歸位。",
     "sidebar.dshBuildCannotAddWorkspaces": "這版 DSH 不支援新增工作區。",
-    "misc.dshCannotStartNewSession": "這版 DSH 不支援新建會話"
+    "misc.dshCannotStartNewSession": "這版 DSH 不支援新建會話",
+    "hover.justNow": "剛剛",
+    "hover.minute": "{n} 分鐘",
+    "hover.hour": "{n} 小時",
+    "hover.day": "{n} 天",
+    "hover.month": "{n} 個月",
+    "hover.year": "{n} 年",
+    "hover.ago": "{t}前",
+    "hover.created": "建立於 {time}",
+    "hover.copied": "已複製",
+    "hover.unread": "未讀"
   }
 }

@@ -213,6 +213,9 @@
     "setStripLimit": "Anzahl der Tabs",
     "setStripLimitHint": "Wie viele der neuesten Sitzungen die Zeile zeichnet (3–20).",
     "stripClose": "Diesen Tab schließen",
+    "stripCloseLeft": "Tabs links schließen",
+    "stripCloseOthers": "Andere Tabs schließen",
+    "stripCloseRight": "Tabs rechts schließen",
     "stripLabel": "Sitzungen",
     "stripRefresh": "Sitzungsliste aktualisieren",
     "stripUntitled": "Sitzung ohne Titel",
@@ -920,6 +923,16 @@
     "sidebar.newWorkspace": "Neuer Arbeitsbereich",
     "sidebar.folderCreatedTopLevelDragAnywhereElse": "Der Ordner entsteht auf der obersten Ebene; ziehen Sie ihn woandershin, um ihn zu verschieben.",
     "sidebar.dshBuildCannotAddWorkspaces": "Diese DSH-Version kann keine Arbeitsbereiche hinzufügen.",
-    "misc.dshCannotStartNewSession": "Diese DSH-Version kann hier keine neue Sitzung starten."
+    "misc.dshCannotStartNewSession": "Diese DSH-Version kann hier keine neue Sitzung starten.",
+    "hover.justNow": "gerade eben",
+    "hover.minute": "{n} Min.",
+    "hover.hour": "{n} Std.",
+    "hover.day": "{n} T.",
+    "hover.month": "{n} Mon.",
+    "hover.year": "{n} J.",
+    "hover.ago": "vor {t}",
+    "hover.created": "Erstellt {time}",
+    "hover.copied": "Kopiert",
+    "hover.unread": "Ungelesen"
   }
 }

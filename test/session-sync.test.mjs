@@ -230,15 +230,110 @@ test("a structural batch always asks for the walk, whatever else is in it", () =
   assert.equal(reader.invalidations, 1);
 });
 
-test("a title is reloaded but changes no session set", () => {
+test("a title reloads uncached after the projection write and changes no session set", () => {
   const { ctx, reader, sync } = start();
   ctx.emit("session/event", {}, { type: "session/title" });
   const result = sync.flush();
   assert.equal(result.reason, "title");
-  // The title lives in the projection cache, keyed by the file's size+mtime.
+  // The title lives in DSH's write-behind projection cache. Without dropping the
+  // reader's short-lived header cache a forced reload still returns the old title.
   assert.equal(result.cosmetic, false);
-  assert.equal(result.refresh, false);
+  assert.equal(result.refresh, true);
   assert.equal(result.structural, false);
+  assert.equal(reader.invalidations, 1);
+});
+
+/** A projection write the test settles explicitly, like DSH's write-behind timer. */
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+test("a native rename is not announced until its projection snapshot has been written", async () => {
+  const flush = deferred();
+  const calls = [];
+  const session = { id: "session-live", title: "Renamed in DSH" };
+  const { ctx, bridge, reader, sync } = start({
+    flushProjection: (id, snapshot) => {
+      calls.push([id, snapshot]);
+      return flush.promise;
+    },
+  });
+  ctx.emit("session/event", session, { type: "session/title", seq: 7 });
+  assert.deepEqual(calls, [["session-live", session]]);
+  assert.equal(sync.pending, null, "the title is not queued for an early reply");
+  assert.equal(sync.flush(), null);
+  assert.equal(bridge.published.length, 0);
+  assert.equal(reader.invalidations, 0);
+
+  flush.resolve();
+  await flush.promise;
+  await Promise.resolve();
+  const result = sync.flush();
+  assert.equal(result.reason, "title");
+  assert.equal(result.refresh, true);
+  assert.equal(result.structural, false);
+  assert.equal(result.cosmetic, false);
+  assert.equal(reader.invalidations, 1);
+  assert.equal(bridge.published.length, 1);
+  sync.dispose();
+});
+
+test("other events do not wait on a title projection write", async () => {
+  const flush = deferred();
+  const { ctx, bridge, reader, sync } = start({ flushProjection: () => flush.promise });
+  ctx.emit("session/event", { id: "session-live" }, { type: "session/title" });
+  ctx.emit("session/event", {}, { type: "turn/end" });
+  const settled = sync.flush();
+  assert.equal(settled.reason, "turn");
+  assert.equal(settled.refresh, false);
+  assert.equal(bridge.published.length, 1);
+  assert.equal(reader.invalidations, 0);
+
+  flush.resolve();
+  await flush.promise;
+  await Promise.resolve();
+  const title = sync.flush();
+  assert.equal(title.reason, "title");
+  assert.equal(title.refresh, true);
+  assert.equal(bridge.published.length, 2);
+  assert.equal(reader.invalidations, 1);
+  sync.dispose();
+});
+
+test("a failed projection write is logged and still announces the committed title", async () => {
+  const lines = [];
+  const { ctx, bridge, reader, sync } = start({
+    flushProjection: () => Promise.reject(new Error("disk full")),
+    log: (level, message) => lines.push([level, message]),
+  });
+  ctx.emit("session/event", { id: "session-live" }, { type: "session/title" });
+  await new Promise((done) => setImmediate(done));
+  const result = sync.flush();
+  assert.equal(result.reason, "title");
+  assert.equal(result.refresh, true);
+  assert.equal(result.published, true);
+  assert.equal(reader.invalidations, 1);
+  assert.equal(bridge.published.length, 1);
+  assert.deepEqual(lines, [["warn", "session sync: title projection flush failed: disk full"]]);
+  sync.dispose();
+});
+
+test("a title write that settles after dispose publishes nothing", async () => {
+  const flush = deferred();
+  const { ctx, bridge, reader, sync } = start({ flushProjection: () => flush.promise });
+  ctx.emit("session/event", { id: "session-live" }, { type: "session/title" });
+  sync.dispose();
+  flush.resolve();
+  await flush.promise;
+  await Promise.resolve();
+  assert.equal(sync.flush(), null);
+  assert.equal(bridge.published.length, 0);
   assert.equal(reader.invalidations, 0);
 });
 

@@ -18,6 +18,7 @@ import { migrateFlagsToShortcuts } from "./host/flags.js";
 import { reconcileMoves } from "./host/move.js";
 import { readNotesSeen } from "./host/notes-seen.js";
 import { createPendingDrafts } from "./host/pending-drafts.js";
+import { flushSessionProjection } from "./host/projection.js";
 import { createSessionSync } from "./host/session-sync.js";
 import { createStatusBoard } from "./host/status-board.js";
 import { createStartupEnhance } from "./host/startup-enhance.js";
@@ -276,6 +277,7 @@ export function apply(ctx) {
     bridge,
     reader: api.reader,
     runningIds: () => runningSessionIds(ctx),
+    flushProjection: (sessionId, session) => flushSessionProjection(ctx, sessionId, session),
     log: (level, message) => log(ctx, level === "warn" ? "warn" : "info", message),
   });
   ctx.effect?.(() => () => sync.dispose(), "session-navigator: session sync");

@@ -23,6 +23,8 @@ import {
   DEFAULT_WALLPAPER_FPS,
   OPEN_MODES,
   SIDEBAR_ARCHIVE_FILTERS,
+  SIDEBAR_EXPANDED_ID_MAX,
+  SIDEBAR_EXPANDED_MAX,
   SIDEBAR_LAYOUTS,
   SIDEBAR_MODES,
   SIZE_FORMATS,
@@ -36,6 +38,7 @@ import {
   MODAL_FREE_MIN,
   normalizeBounds,
   normalizeFreeRect,
+  normalizeSidebarExpanded,
   normalizeWallpaperFps,
   normalizeSettings,
 } from "../src/domain/settings.js";
@@ -113,8 +116,36 @@ test("侧边栏 is 原生 unless the document asks for the tree", () => {
   // settings page still writes only `mode` — a replace would reset the view choice every time
   // that page was saved, so the merge keeps what it had.
   const merged = mergeSettings(defaultSettings(), { shell: { sidebar: { mode: "tree" } } });
-  assert.deepEqual(merged.shell.sidebar, { mode: "tree", layout: "tree", archive: "hide", entry: true });
+  assert.deepEqual(merged.shell.sidebar, { mode: "tree", layout: "tree", archive: "hide", entry: true, expanded: [] });
   assert.equal(merged.shell.open.mode, "panel", "the launch mode is untouched");
+});
+
+test("侧边栏 展开记录：bounded, deduplicated ids; other sidebar writes leave the list alone", () => {
+  assert.deepEqual(defaultSettings().shell.sidebar.expanded, []);
+  assert.deepEqual(normalizeSettings({}).shell.sidebar.expanded, []);
+  assert.deepEqual(SIDEBAR_EXPANDED_MAX, 256);
+  assert.deepEqual(SIDEBAR_EXPANDED_ID_MAX, 200);
+  const kept = normalizeSidebarExpanded(["w-ws-1", "n-f-notes", "w-ws-1", 7, null, "", " w-ws-2", "w-ws-2 ", "n-" + "x".repeat(200), "n-ok"]);
+  assert.deepEqual(kept, ["w-ws-1", "n-f-notes", "n-ok"]);
+  for (const bad of [null, undefined, "w-ws-1", { 0: "w-ws-1", length: 1 }, true]) {
+    assert.deepEqual(normalizeSidebarExpanded(bad), []);
+    assert.deepEqual(normalizeSettings({ shell: { sidebar: { expanded: bad } } }).shell.sidebar.expanded, []);
+  }
+  const many = Array.from({ length: SIDEBAR_EXPANDED_MAX + 20 }, (_, index) => "node-" + index);
+  const bounded = normalizeSettings({ shell: { sidebar: { expanded: many } } }).shell.sidebar.expanded;
+  assert.equal(bounded.length, SIDEBAR_EXPANDED_MAX);
+  assert.equal(bounded[0], "node-0");
+  assert.equal(bounded.at(-1), "node-" + (SIDEBAR_EXPANDED_MAX - 1));
+  // Selecting a new layout/mode must not close the user's branches; saving branches must not change the view.
+  const remembered = mergeSettings(defaultSettings(), { shell: { sidebar: { expanded: ["w-ws-1", "n-f-notes"] } } });
+  const viewed = mergeSettings(remembered, { shell: { sidebar: { layout: "list", mode: "tree" } } });
+  assert.deepEqual(viewed.shell.sidebar.expanded, ["w-ws-1", "n-f-notes"]);
+  assert.equal(viewed.shell.sidebar.layout, "list");
+  const collapsed = mergeSettings(remembered, { shell: { sidebar: { expanded: [] } } });
+  assert.deepEqual(collapsed.shell.sidebar.expanded, []);
+  assert.equal(collapsed.shell.sidebar.layout, "tree");
+  assert.equal(collapsed.shell.sidebar.mode, "native");
+  assert.deepEqual(normalizeSettings(remembered).shell.sidebar.expanded, ["w-ws-1", "n-f-notes"]);
 });
 
 test("侧边栏的 视图 选择：按会话树 + 隐藏已归档, and a closed vocabulary", () => {
