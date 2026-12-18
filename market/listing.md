@@ -6,11 +6,11 @@
 | 项目 | 内容 |
 | --- | --- |
 | 包名 | `dsh-session-navigator`（npm） |
-| 版本 | 1.4.0 |
+| 版本 | 1.4.1 |
 | 仓库 | https://github.com/Anlerway/dsh-session-navigator |
 | 发行包 | [Releases 最新版](https://github.com/Anlerway/dsh-session-navigator/releases/latest) |
 | 许可 | MIT |
-| 运行要求 | Node `^22.15.0 \|\| >=24.0.0`；DSH 版本不限 |
+| 运行要求 | Node `^22.15.0 \|\| >=24.0.0`；DSH `>=0.3.0-rc.1` |
 
 ## 能做什么
 
@@ -43,14 +43,15 @@
 </p>
 <p align="center"><em>独立窗口：真正像资源管理器，树、列表、详情一起铺开</em></p>
 
-## 本版更新（1.4.0）
+## 本版更新（1.4.1）
 
-- 新增「会话标签页」（默认关闭）：会话上方出现一条标签栏，按最近会话或本窗口打开过的会话展示，并显示运行中、等待批准、已完成状态；首次使用引导也新增「会话标签页」步骤
-- 浮窗面板可拖动边框与四角缩放、拖动标题栏移动，支持标题栏按钮最大化与双击还原；旧的固定尺寸预设改为自由矩形
-- 侧边栏搜索支持文件夹、工作区与快捷方式，会话命中时保留上级目录；文件夹和工作区行显示其下最新会话的时间
-- 壁纸新增 Wallpaper Engine 本地壁纸源（视频、场景、网页），不再依赖额外插件；壁纸开关默认关闭，首次使用引导会询问是否启用；独立窗口支持启动增强、FPS 上限、电池模式自动暂停与可选 WebWallGL 运行时
-- 「占用空间」新增按类型着色的分段条和图例；独立窗口开着时也能结束 Electron 进程清理缓存，数据目录迁移与回滚更稳
-- 修复打开浮窗时的位置大小校正闪动、迁移因 Chromium 占用 Cookies 等文件报 EBUSY，以及迁移失败残留半份副本
+- 修复会话状态显示在 DSH 0.3.0 版本失效的问题
+- 会话标签页支持右键批量关闭，并可拖动调整顺序
+- 新增会话、工作区和文件夹的悬停预览卡片
+- 修复侧边栏重命名同步等问题
+- 优化会话运行状态显示，父目录可汇总显示其下会话的运行状态
+- 侧边栏记住你展开的分支
+- 优化侧边栏快捷方式的显示效果与跳转
 
 ## 安装
 
@@ -77,18 +78,12 @@ Session Navigator manages DSH sessions the way Windows Explorer manages files: a
 per workspace, tags, notes, favourites and a recycle bin on top of the native session store.
 The "All sessions" view is cut into one band per workspace, each caption foldable.
 Session files never move — all state lives in `~/.dsh-session-navigator/`, a sibling of `~/.dsh`,
-so uninstalling means deleting one folder. Version 1.4.0 puts a Sessions strip above the conversation,
-off by default, showing recent sessions or the ones opened in this window with running, waiting and
-finished indicators. The Overlay panel can be resized from any edge or corner, moved by its titlebar
-and maximized with one click, and the old fixed-size presets are gone. Sidebar search now finds
-folders, Workspaces and shortcuts, and folder and Workspace rows show the time of their newest
-session. Wallpapers gain a built-in Wallpaper Engine source for video, scene and web wallpapers,
-and the wallpaper switch now starts off until you enable it in the first-run tour. The detached
-window also gets Startup enhancement, a frame-rate limit, pause-on-battery and an optional WebWallGL
-runtime. Size on disk gains a color-coded category bar and legend, cache cleanup can stop Electron
-while the detached window is open, and data migration and rollback are more reliable. Opening the
-panel no longer flickers, and EBUSY migration rollbacks and half-copied rollback leftovers are fixed.
-Zero runtime dependencies, no build step, MIT.
+so uninstalling means deleting one folder. Version 1.4.1 fixes session status display on DSH 0.3.0
+and adds hover preview cards for sessions, Workspaces and folders. Opened session tabs can be
+bulk-closed from the right-click menu and reordered by dragging. Sidebar rename synchronization is
+fixed, parent folders can summarize the running status of their sessions, and the sidebar remembers
+which branches you expand. Sidebar shortcuts are now displayed and navigated more reliably.
+Zero runtime dependencies, MIT.
 
 ```bash
 dsh plugin --profile web add dsh-session-navigator
