@@ -35,7 +35,7 @@ An index lives in `~/.dsh-session-navigator/` — folders, names, tags, notes.
 * Three ways to open it: the floating panel, the detached window, or the right sidebar
 * Sessions strip: switch between sessions like browser tabs, and see whether a session is running, waiting for approval or finished
 * Third-party sidebar: replace DSH's workspace list with the plugin's own session tree; search covers folders, workspaces and shortcuts, and you can switch between the native list and the plugin's tree at any time
-* The detached window can render the current wallpaper of the local Wallpaper Engine application as its background
+* The detached window supports changing the wallpaper: follow the current Wallpaper Engine wallpaper on this PC, pin one from your wallpaper library, or upload your own pictures
 
 
 
@@ -67,8 +67,6 @@ Open the Sessions strip and the third-party sidebar in the DSH main window:
 
 <p align="center"><em>Settings</em></p>
 
-The floating panel can be resized from its edges or corners and moved by its title bar.
-
 Floating panel too small, too cramped, not enough? Don't worry — there is also the detached window, a real Explorer.
 
 <p align="center">
@@ -89,10 +87,10 @@ Of course, it also works split across one screen, or spread over several.
 
 ### Quick start (recommended)
 
-DSH plugin page → "添加插件" (add plugin) → type `dsh-session-navigator` → install → restart DSH.
+DSH plugin page → "Add plugin" → enter the package name `dsh-session-navigator` → install → restart DSH.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Anlerway/dsh-session-navigator/main/assets/screenshots/install.png" width="560" alt="The DSH add-plugin dialog with dsh-session-navigator typed in, ready to install">
+  <img src="https://raw.githubusercontent.com/Anlerway/dsh-session-navigator/main/assets/screenshots/install.png" width="560" alt="DSH Add plugin dialog with dsh-session-navigator entered, ready to install">
 </p>
 
 ### From the command line
@@ -125,7 +123,7 @@ dsh plugin --profile desktop add github:Anlerway/dsh-session-navigator
 
 ### From a local file
 
-Download the package: [latest release](https://github.com/Anlerway/dsh-session-navigator/releases/latest)
+Download the installer: [latest release](https://github.com/Anlerway/dsh-session-navigator/releases/latest)
 
 ```powershell
 dsh plugin --profile web add '<path to the .tgz>'
@@ -189,6 +187,18 @@ Requires Node.js `^22.15.0 || >=24.0.0`.
 |Change workspace|Cut / paste across workspaces; the session moves as it is|
 |Export|Detail pane and row menu; export as Markdown or JSONL, including user and assistant dialogue, tool calls and outputs, with compacted history kept verbatim|
 |AI summary|A model writes a **title, description and tags** for a session: one click in the "AI fields" section of the detail pane|
+
+### Changing the wallpaper
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Anlerway/dsh-session-navigator/main/assets/screenshots/wallpaper.png" width="560" alt="Change the wallpaper: Wallpaper Engine wallpaper library, follow or pin a wallpaper, custom upload and picture controls">
+</p>
+
+<p align="center"><em>Change the wallpaper: pin a wallpaper from your local Wallpaper Engine library, or switch to following the current wallpaper</em></p>
+
+In "Settings → Session Navigator → Detached window", click "Download" first to get the WebWallGL runtime ready, then turn on Wallpaper Engine wallpapers. Click "Follow current" to sync the wallpaper currently shown by Wallpaper Engine; you can also click a thumbnail from the library synced from your local Wallpaper Engine to pin that wallpaper, and click "Refresh" to reload the library. Thumbnail badges distinguish "Scene", "Web" and "Video" wallpapers, and below you can upload your own image or video as a custom wallpaper. Picture blur, panel frost, wallpaper dim and the frame-rate limit can all be adjusted with sliders; once the wallpaper changes, the detached window picks it up within seconds.
+
+
 
 ## Settings
 

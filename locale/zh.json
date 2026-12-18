@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "会话资源管理器",
-    "description": "虚拟文件夹、标签、备注、回收站，以及跨工作区的会话浏览。"
+    "description": "虚拟文件夹、标签、备注、回收站，会话管理增强，侧边栏增强，会话标签页。",
+    "detail": "docs/DETAIL.zh.md"
   }
 }

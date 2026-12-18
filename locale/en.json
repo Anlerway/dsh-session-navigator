@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Session Navigator",
-    "description": "Virtual folders, tags, notes, trash and multi-workspace session browsing."
+    "description": "Virtual folders, tags, notes, trash and multi-workspace session browsing.",
+    "detail": "docs/DETAIL.en.md"
   }
 }
