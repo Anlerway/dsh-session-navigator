@@ -832,7 +832,8 @@
       // The scrolling box: revealing a shortcut's target must bring a row that may still be
       // folded away into view.
       const rowsBoxRef = useRef(null);
-      const [hint, setHint] = useState("");
+      // Sidebar notices (including failed writes) use the theme accent and clear after three seconds.
+      const [hint, setHint] = useTransientText();
       // The row a reveal just uncovered, flashed so "jumped there" and "nothing happened" differ.
       const [flashId, setFlashId] = useState("");
       // Search is a control in the header, not a box above the tree: the host's header is one

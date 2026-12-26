@@ -1,4 +1,31 @@
     // ── summary progress ───────────────────────────────────────────────────────────
+    /** How long a sidebar notice or status-bar error stays visible before clearing itself. */
+    const ERROR_LOG_LINGER_MS = 3000;
+
+    /** A transient line of text that clears itself after lingerMs (three seconds by default). Every
+     * write advances the sequence, so writing the same sentence again restarts the clock and an
+     * older timer can never clear a newer message. Clearing or unmounting cancels the pending timer.
+     * @param {number} [lingerMs] how long the text stays after its latest write
+     * @returns {[string, (value: string | ((previous: string) => string)) => void]} the line and its setter */
+    function useTransientText(lingerMs = ERROR_LOG_LINGER_MS) {
+      const [entry, setEntry] = useState({ text: "", seq: 0 });
+      const write = useCallback((value) => {
+        setEntry((previous) => {
+          const next = typeof value === "function" ? value(previous.text) : value;
+          return { text: next == null ? "" : String(next), seq: previous.seq + 1 };
+        });
+      }, []);
+      useEffect(() => {
+        if (!entry.text) return undefined;
+        const seq = entry.seq;
+        const timer = setTimeout(() => {
+          setEntry((previous) => (previous.seq === seq ? { text: "", seq: previous.seq + 1 } : previous));
+        }, lingerMs);
+        return () => clearTimeout(timer);
+      }, [entry.text, entry.seq, lingerMs]);
+      return [entry.text, write];
+    }
+
     // The AI summary run, as one progress bar. It subscribes on its own: a running batch emits once
     // per finished session, and a panel holding that subscription repainted every row, the tree and
     // the detail pane for a bar 156px wide. `useSummaries` also keeps the poller alive while open.
@@ -216,9 +243,9 @@
       }));
       const [hint, setHint] = useState(peekLaunchHint);
       // Failures get their own line, not the 2.6s hint: there a refused move flashes an English
-      // sentence and vanishes, which reads as "nothing happened". This one stays until the next
-      // successful action or a click.
-      const [errorText, setErrorText] = useState("");
+      // sentence and vanishes, which reads as "nothing happened". This one is click-dismissable,
+      // clears itself after ERROR_LOG_LINGER_MS, and any write restarts that clock.
+      const [errorText, setErrorText] = useTransientText();
       React.useEffect(() => {
         // One launch, one message: the panel has shown it now.
         clearLaunchHint();

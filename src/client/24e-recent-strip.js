@@ -326,6 +326,8 @@
      * In opened mode a sixth `arrange` argument supplies the pointer-down, activation and context-menu bindings;
      * the chip, not the item or its ×, starts a drag so a press on close still only closes. Without it a tab
      * renders exactly as before, which is also what recent mode (a read-only ranking) uses.
+     * When `onClose` is present a middle click on the chip closes the tab just like its ×; the `auxclick`
+     * default is prevented so the browser does not start autoscroll on the same press.
      * @param {"" | "running" | "pending" | "done"} state the dot's answer, from `stripStateOf` */
     function stripTab(t, session, currentId, state, onClose, arrange = null) {
       const current = session.id === currentId;
@@ -339,6 +341,13 @@
           "aria-current": current ? "true" : undefined,
           onClick: arrange?.onClick ?? (() => openSessionFromStrip(session.id)),
           onPointerDown: arrange?.onPointerDown,
+          onAuxClick: onClose
+            ? (event) => {
+                if (event.button !== 1) return;
+                event.preventDefault();
+                onClose();
+              }
+            : undefined,
         },
         h("span", { className: "se-recent-dot", "aria-hidden": "true" }),
         h("span", { className: "se-recent-title" }, label),

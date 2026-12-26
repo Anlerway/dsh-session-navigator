@@ -129,10 +129,12 @@ test("only an opened row of several tabs arms the press gesture; the chip and it
     assert.equal(item.props.onPointerDown, undefined, "the gesture belongs to the tab button, not the wider item wrapper");
     assert.equal(typeof item.children[0].props.onPointerDown, "function");
     assert.equal(item.children[0].props.draggable, undefined, "no native HTML drag ghost is exposed");
+    assert.equal(typeof item.children[0].props.onAuxClick, "function", "a middle click on the tab closes it");
     assert.equal(item.children[1].props.draggable, undefined, "the close button is never a drag handle");
     assert.equal(item.children[1].props.onPointerDown, undefined);
     assert.equal(typeof item.children[1].props.onClick, "function", "a plain press on × still closes the tab");
     assert.equal(item.children[1].props.onContextMenu, undefined, "it does not own the menu either");
+    assert.equal(item.children[1].props.onAuxClick, undefined, "the × only needs its ordinary click");
   }
 
   api.stripPrefs.set({ enabled: true, mode: "recent" });
@@ -142,6 +144,7 @@ test("only an opened row of several tabs arms the press gesture; the chip and it
     assert.equal(item.props["data-se-tab-id"], undefined);
     assert.equal(item.children[0].props.draggable, undefined);
     assert.equal(item.children[0].props.onPointerDown, undefined, "recent mode is a ranking and cannot be rearranged");
+    assert.equal(item.children[0].props.onAuxClick, undefined, "recent mode is read-only, so a middle click does nothing");
     assert.equal(item.children.length, 1, "and it still has no close button");
   }
 });
@@ -155,7 +158,47 @@ test("a lone opened tab has neither a drag gesture nor close button, but still o
   assert.equal(item.children[0].props.draggable, undefined);
   assert.equal(item.children[0].props.onDragStart, undefined);
   assert.equal(item.children[0].props.onPointerDown, undefined);
+  assert.equal(item.children[0].props.onAuxClick, undefined, "a lone tab has no close action for the middle button");
   assert.equal(typeof item.props.onContextMenu, "function", "right-click still opens the popup so all three unavailable commands can be discovered");
+});
+
+test("a middle click closes an opened tab through its close handler and opens the left neighbour first for the current one", () => {
+  const { api, opened } = loadInteractive();
+  const { list } = openInOrder(api, ["a", "b", "c", "d"], "c");
+  const render = () => tabNodes(api.RecentStrip({ t: (key) => key, useSessions: () => list, useWorkspaces: () => ({}) }));
+  const sessions = Object.keys(list.byId);
+  const [first] = render();
+  for (const button of [0, 2]) {
+    const press = event({ button, currentTarget: first, target: first });
+    first.props.onAuxClick(press);
+    assert.equal(press.defaultPrevented, false, `button ${button} is not a middle click`);
+  }
+  assert.deepEqual(api.openedTabs.ids, ["a", "b", "c", "d"], "only the middle button closes a tab");
+  assert.deepEqual(opened, [], "a primary click would have navigated, but the middle button does not activate the tab");
+
+  const background = event({ button: 1, currentTarget: first, target: first });
+  first.props.onAuxClick(background);
+  assert.equal(background.defaultPrevented, true, "the middle press must not start autoscroll");
+  assert.deepEqual(api.openedTabs.ids, ["b", "c", "d"], "the background tab leaves the strip");
+  assert.deepEqual(opened, [], "closing a background tab leaves the current session alone");
+  assert.deepEqual(Object.keys(list.byId), sessions, "closing a tab never deletes its session");
+
+  const current = render().find((tab) => tab.props["aria-current"] === "true");
+  assert.ok(current, "the current session still has its tab marked");
+  const onCurrent = event({ button: 1, currentTarget: current, target: current });
+  current.props.onAuxClick(onCurrent);
+  assert.equal(onCurrent.defaultPrevented, true);
+  assert.deepEqual(api.openedTabs.ids, ["b", "d"], "the current tab closes after its neighbour has taken over");
+  assert.deepEqual(opened, ["b"], "the left neighbour is opened first so the screen is never blank");
+  assert.deepEqual(Object.keys(list.byId), sessions, "even the current session survives in the list");
+
+  const rightward = loadInteractive();
+  const { list: otherList } = openInOrder(rightward.api, ["w", "x"], "w");
+  const [leftmost] = tabNodes(rightward.api.RecentStrip({ t: (key) => key, useSessions: () => otherList, useWorkspaces: () => ({}) }));
+  assert.equal(leftmost.props["aria-current"], "true");
+  leftmost.props.onAuxClick(event({ button: 1, currentTarget: leftmost, target: leftmost }));
+  assert.deepEqual(rightward.opened, ["x"], "with nothing on the left the right neighbour takes over");
+  assert.deepEqual(rightward.api.openedTabs.ids, ["x"]);
 });
 
 // ── stateful strip driver ──────────────────────────────────────────────────────────────────────────────────

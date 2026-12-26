@@ -357,3 +357,33 @@ test("a failed save keeps the branch state visible, warns the user, and a remoun
   assert.deepEqual(backend.state.expanded, [ROOT, WORKSPACE_KEY]);
   assert.equal(page.hint(second), "", "the warning is withdrawn once the retry succeeds");
 });
+
+test("a native sidebar warning clears after three seconds and a repeated failure restarts its clock", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const backend = createBackend([WORKSPACE_KEY, FOLDER_KEY]);
+  backend.state.failWrites = 2;
+  const page = createClient(t, backend);
+  const mounted = page.mount();
+  await tick();
+  let folder = page.row(mounted, FOLDER_KEY);
+  folder.onToggle(folder.row.id);
+  await tick();
+  assert.match(page.hint(mounted), /settings disk full/);
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.match(page.hint(mounted), /settings disk full/, "the warning stays through its first two seconds");
+  folder = page.row(mounted, FOLDER_KEY);
+  folder.onToggle(folder.row.id);
+  await tick();
+  assert.match(page.hint(mounted), /settings disk full/);
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.match(page.hint(mounted), /settings disk full/, "the repeated warning gets a fresh three seconds");
+  t.mock.timers.tick(999);
+  await tick();
+  assert.match(page.hint(mounted), /settings disk full/, "still readable just before the restarted timer ends");
+  t.mock.timers.tick(1);
+  await tick();
+  assert.equal(page.hint(mounted), "", "the native sidebar warning clears itself");
+  mounted.unmount();
+});
