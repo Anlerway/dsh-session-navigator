@@ -83,6 +83,8 @@ export const SIDEBAR_MODES = Object.freeze(["native", "tree"]);
  */
 export const SIDEBAR_LAYOUTS = Object.freeze(["tree", "list"]);
 export const SIDEBAR_ARCHIVE_FILTERS = Object.freeze(["hide", "all", "only"]);
+/** Ordering offered beside layout/archive: default activity, name, creation time, or the manual drag order. */
+export const SIDEBAR_SORTS = Object.freeze(["default", "name", "created", "custom"]);
 
 /**
  * Expanded rows in the tree sidebar. The list is a snapshot of the branches the user left open, kept on
@@ -190,7 +192,7 @@ export function defaultSettings() {
       // Sidebar — native until the user asks for the tree (see SIDEBAR_MODES); "layout"/"archive" are what
       // the tree's view menu was last set to: the session tree and hide-archived.
       // `expanded` is the row ids last left unfolded; a missing list means no record yet (only the root).
-      sidebar: { mode: "native", layout: "tree", archive: "hide", entry: true, expanded: [] },
+      sidebar: { mode: "native", layout: "tree", archive: "hide", sort: "default", entry: true, expanded: [] },
       // Session header button style — words until the strip runs out of room (HEADER_STYLES); `hidden` names
       // the buttons turned off one by one (HEADER_ACTION_KEYS).
       header: { style: "auto", hidden: [] },
@@ -457,6 +459,7 @@ export function normalizeSettings(raw) {
   if (SIDEBAR_MODES.includes(sidebar.mode)) out.shell.sidebar.mode = sidebar.mode;
   if (SIDEBAR_LAYOUTS.includes(sidebar.layout)) out.shell.sidebar.layout = sidebar.layout;
   if (SIDEBAR_ARCHIVE_FILTERS.includes(sidebar.archive)) out.shell.sidebar.archive = sidebar.archive;
+  if (SIDEBAR_SORTS.includes(sidebar.sort)) out.shell.sidebar.sort = sidebar.sort;
   // Tree sidebar entry — whether the host's workspace header carries the switch button.
   if (typeof sidebar.entry === "boolean") out.shell.sidebar.entry = sidebar.entry;
   out.shell.sidebar.expanded = normalizeSidebarExpanded(sidebar.expanded);

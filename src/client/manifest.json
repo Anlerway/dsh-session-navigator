@@ -160,6 +160,10 @@
     "note": "`侧边栏展开记录`: the page-live expansion set, its bounded settings list and serialised preference writes, split out to keep the rail fragment within the line budget."
   },
   {
+    "file": "24d1-sidebar-sort.js",
+    "note": "`侧边栏排序与行投影`: the rail's saved row order, four display modes, and the row builder shared by the tree and drag sorting, split out to keep the rail fragment within the line budget."
+  },
+  {
     "file": "24d-sidebar-swap.js",
     "note": "`侧边栏` (issue #2): the tree drawn in DSH's own left rail — the slot shadow, the rows, and the footer button that hands the rail back."
   },

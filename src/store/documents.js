@@ -25,7 +25,7 @@ export function openDocuments(paths = dataPaths()) {
   // `shortcuts` holds shortcut nodes — references, never moves; `sessionPlacement` maps a
     // session id to the container it is *shown* in, grouping only, because DSH derives the
     // workspace from the header `cwd` and this plugin never moves a directory.
-    empty: () => ({ folders: {}, placement: {}, workspaceOrder: {}, shortcuts: {}, pins: {}, quickAccess: {}, sessionPlacement: {} }),
+    empty: () => ({ folders: {}, placement: {}, workspaceOrder: {}, shortcuts: {}, pins: {}, quickAccess: {}, sessionPlacement: {}, rowOrder: {} }),
     migrate: migrateTree,
   });
 
@@ -99,6 +99,7 @@ function migrateTree(raw) {
     // real directory still belongs to its original workspace.
     sessionPlacement:
       raw?.sessionPlacement && typeof raw.sessionPlacement === "object" ? raw.sessionPlacement : {},
+    rowOrder: raw?.rowOrder && typeof raw.rowOrder === "object" ? raw.rowOrder : {},
   };
 }
 

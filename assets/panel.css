@@ -1426,17 +1426,30 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
 .se-sbtree-row.is-drop-guide{outline:1px dashed color-mix(in oklab, var(--se-accent) 45%, transparent);outline-offset:-2px}
 .se-sbtree-row.is-drop{outline:1.5px dashed var(--se-accent);outline-offset:-2px;background:color-mix(in oklab, var(--se-accent) 14%, transparent)}
 .se-sbtree-row.is-drag-source{opacity:.45}
-/* 根目录 is a target without a row: while a container is in the air the list
-   itself wears the guide, and the space below the last row carries a 根目录
-   strip that becomes the box the release lands in. */
-.se-sbtree-rows.is-root-guide{outline:1px dashed color-mix(in oklab, var(--se-accent) 45%, transparent);outline-offset:-2px}
-.se-sbtree-rows.is-root-drop{outline:1.5px dashed var(--se-accent);outline-offset:-2px;background:color-mix(in oklab, var(--se-accent) 8%, transparent)}
-.se-sbtree-rootzone{flex:none;display:flex;align-items:center;gap:6px;margin:0 6px 6px;padding:5px 8px;font-size:11.5px;line-height:16px;border:1px dashed color-mix(in oklab, var(--se-accent) 45%, transparent);border-radius:var(--dsw-radius-md,6px);corner-shape:round;color:var(--dsw-alias-label-tertiary,inherit)}
-.se-sbtree-rootzone.is-hot{border-color:var(--se-accent);color:var(--se-accent);background:color-mix(in oklab, var(--se-accent) 12%, transparent)}
-/* The chip stays on screen while a container is in the air even when this one
+/* Sorting affordance: an edge drop draws the insertion line in the accent, indented
+   to the depth of the row it sits beside, without shifting any row out of place. */
+.se-sbtree-slot{position:relative;flex:none}
+.se-sbtree-insert{position:absolute;left:calc(var(--dsh-sidebar-row-padding,8px) + var(--se-depth,0) * var(--dsh-workspace-indent,12px) + 4px);right:8px;height:2px;border-radius:2px;background:var(--se-accent);pointer-events:none;z-index:3}
+.se-sbtree-insert::before{content:"";position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--se-accent)}
+.se-sbtree-insert.is-before{top:-2px}
+.se-sbtree-insert.is-after{bottom:-2px}
+/* 根目录 is a target without a row: while a container is in the air a side-hung
+   action card sits OUTSIDE the sidebar rail, so the scrolling tree never decides
+   whether the way back to the top level is visible or reachable. It is mounted
+   on body, so it carries the host accent itself instead of inheriting the tree. */
+.se-sbtree-rootcard{--se-accent:var(--dsw-alias-state-business-primary,var(--dsw-alias-brand-primary,#4176e6));--se-root-surface:var(--dsw-alias-bg-popover,var(--dsw-alias-bg-primary,#1c1c1f));--se-root-ink:color-mix(in oklab, var(--se-accent) 74%, var(--dsw-alias-label-primary,#fff));position:fixed;z-index:2147482990;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:224px;max-width:calc(100vw - 16px);min-height:78px;padding:10px 14px 10px 15px;border:1px solid color-mix(in oklab, var(--se-accent) 58%, transparent);border-radius:13px;background:linear-gradient(135deg,color-mix(in oklab, var(--se-accent) 10%, var(--se-root-surface)) 0%,var(--se-root-surface) 62%,color-mix(in oklab, var(--se-accent) 4%, var(--se-root-surface)) 100%);color:var(--dsw-alias-label-tertiary,inherit);box-shadow:0 12px 28px rgb(0 0 0 / 26%),0 0 0 1px color-mix(in oklab, var(--se-accent) 9%, transparent),0 0 20px color-mix(in oklab, var(--se-accent) 12%, transparent);pointer-events:auto;transition:opacity .14s ease,border-color .14s ease,box-shadow .14s ease}
+.se-sbtree-rootcard-port{position:absolute;z-index:-1;left:-11px;top:50%;width:16px;height:32px;margin-top:-16px;border-radius:8px 0 0 8px;background:linear-gradient(180deg,color-mix(in oklab, var(--se-accent) 78%, var(--dsw-alias-label-primary,#fff)),var(--se-accent));box-shadow:0 0 14px color-mix(in oklab, var(--se-accent) 50%, transparent);pointer-events:none}
+.se-sbtree-rootcard-icon{display:grid;place-items:center;width:40px;height:40px;flex:none;border:1px solid color-mix(in oklab, var(--se-accent) 38%, transparent);border-radius:11px;background:linear-gradient(145deg,color-mix(in oklab, var(--se-accent) 23%, transparent),color-mix(in oklab, var(--se-accent) 6%, var(--se-root-surface)));color:var(--se-root-ink);box-shadow:inset 0 1px 0 color-mix(in oklab, var(--dsw-alias-label-primary,#fff) 10%, transparent);pointer-events:none}
+.se-sbtree-rootcard-copy{display:flex;flex-direction:column;gap:3px;min-width:0;pointer-events:none}
+.se-sbtree-rootcard-title{display:block;color:var(--dsw-alias-label-primary,inherit);font-size:15px;line-height:21px;font-weight:650;letter-spacing:.15px;overflow-wrap:anywhere}
+.se-sbtree-rootcard-note{display:block;color:var(--dsw-alias-label-tertiary,inherit);font-size:11.5px;line-height:16px;overflow-wrap:anywhere}
+/* The card stays on screen while a container is in the air even when this one
    has nowhere to go (it already sits at the root): a target that vanishes reads
    as a broken gesture, a dim one reads as "not this one". */
-.se-sbtree-rootzone.is-muted{opacity:.55;border-color:color-mix(in oklab, var(--dsw-alias-label-tertiary, #8a8a8a) 45%, transparent)}
+.se-sbtree-rootcard.is-hot{border-color:var(--se-accent);background:linear-gradient(135deg,color-mix(in oklab, var(--se-accent) 17%, var(--se-root-surface)) 0%,var(--se-root-surface) 64%,color-mix(in oklab, var(--se-accent) 8%, var(--se-root-surface)) 100%);box-shadow:0 0 0 2.5px color-mix(in oklab, var(--se-accent) 20%, transparent),0 15px 32px rgb(0 0 0 / 30%),0 0 26px color-mix(in oklab, var(--se-accent) 21%, transparent)}
+.se-sbtree-rootcard.is-hot .se-sbtree-rootcard-icon{border-color:color-mix(in oklab, var(--se-accent) 54%, transparent);background:linear-gradient(145deg,color-mix(in oklab, var(--se-accent) 30%, transparent),color-mix(in oklab, var(--se-accent) 10%, var(--se-root-surface)));box-shadow:inset 0 1px 0 color-mix(in oklab, var(--dsw-alias-label-primary,#fff) 16%, transparent),0 4px 11px color-mix(in oklab, var(--se-accent) 22%, transparent)}
+.se-sbtree-rootcard.is-hot .se-sbtree-rootcard-port{box-shadow:0 0 18px color-mix(in oklab, var(--se-accent) 64%, transparent)}
+.se-sbtree-rootcard.is-muted{opacity:.52;box-shadow:0 10px 22px rgb(0 0 0 / 20%),0 0 0 1px color-mix(in oklab, var(--se-accent) 6%, transparent),0 0 10px color-mix(in oklab, var(--se-accent) 6%, transparent)}
 body.se-sbtree-dragging,body.se-sbtree-dragging .se-sbtree-row{cursor:grabbing}
 /* The row being carried follows the pointer: a 32px rail row is too small to
    see on its own, and the chip is what makes the gesture legible in the air. */

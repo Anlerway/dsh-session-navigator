@@ -5,6 +5,7 @@
  */
 
 import { FIXED_NODES } from "../constants.js";
+import { normalizeSidebarOrder } from "./sidebar-order.js";
 import { normalizeShortcut } from "./shortcuts.js";
 import {
   NODE_KINDS,
@@ -375,6 +376,7 @@ export function buildTree({ registry, sessions, trashedIds, userTree, listSettin
     quickAccessNodes,
     quickAccess,
     sessionPlacement,
+    rowOrder: normalizeSidebarOrder(userTree?.rowOrder),
     // session id → the node it is shown in, resolved once so the client never replays R2.
     sessionHome,
   };

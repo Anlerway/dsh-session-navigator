@@ -582,3 +582,41 @@ test("A refused folder rename reports the host error and does not optimistically
   assert.equal(page.fetch.calls.some((call) => call.url.includes("refresh=1")), false);
   assert.equal(page.api.dialogStore.getSnapshot(), null);
 });
+
+test("The view filter button opens the menu, toggles closed, and saves a chosen view", async (t) => {
+  const page = sidebar(t);
+  await tick();
+  const filterButton = () => page.find((element) => element.props?.["data-se-viewmenu"] === "1");
+  const menu = () => page.find((element) => element.props?.role === "menu");
+  const menuItems = () => collect(menu(), (element) => element.props?.role === "menuitemradio");
+  const checked = () => menuItems().filter((item) => item.props["aria-checked"] === "true").map(textOf);
+
+  assert.equal(filterButton().props["aria-expanded"], "false");
+  assert.equal(menu(), null);
+  filterButton().props.onClick();
+  await tick();
+  assert.equal(filterButton().props["aria-expanded"], "true");
+  assert.ok(menu(), "clicking the filter button must open the view menu");
+  assert.deepEqual(checked(), [page.api.T("sidebar.groupBySessionTree"), page.api.T("sidebar.sortDefault"), page.api.T("sidebar.hideArchived")]);
+
+  filterButton().props.onClick();
+  await tick();
+  assert.equal(menu(), null, "a second click closes the view menu");
+
+  filterButton().props.onClick();
+  await tick();
+  const singleList = menuItems().find((item) => textOf(item) === page.api.T("sidebar.singleList"));
+  assert.ok(singleList);
+  singleList.props.onClick();
+  await tick();
+  assert.equal(menu(), null, "choosing a view closes the menu");
+  const puts = page.writes("PUT");
+  assert.equal(puts.length, 1);
+  assert.match(puts[0].url, /\/settings$/);
+  assert.equal(puts[0].body.shell.sidebar.layout, "list");
+  assert.equal(puts[0].body.shell.sidebar.archive, "hide", "saving one view choice preserves the other");
+  assert.equal(puts[0].body.shell.sidebar.sort, "default", "saving the layout preserves the chosen sorting mode");
+  filterButton().props.onClick();
+  await tick();
+  assert.deepEqual(checked(), [page.api.T("sidebar.singleList"), page.api.T("sidebar.sortDefault"), page.api.T("sidebar.hideArchived")]);
+});

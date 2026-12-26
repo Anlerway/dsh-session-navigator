@@ -2,11 +2,30 @@
 import { createFolder, deleteFolder, renameFolder, reorderNode } from "../domain/folders.js";
 import { applyQuickAccessOrder, isBookmarkable } from "../domain/quick-access.js";
 import { createShortcut, deleteShortcut, dropShortcutsTo } from "../domain/shortcuts.js";
+import { applySidebarRowMove } from "../domain/sidebar-order.js";
 import { badRequest, expectedRevision, newId } from "../routes/shared.js";
 import { codedError } from "../store/sidecar.js";
 import { optionalObject, requireFiniteNumber, requireIdArray, requireText } from "../validate.js";
 
 export const foldersRoutes = {
+
+  /** Atomically insert one sidebar row before/after another row under the same parent. Only the unified manual sequence moves; filing, shortcut targets and pins stay untouched. */
+  "POST /sidebar/order": async (api, req) => {
+    const expected = expectedRevision(req, api);
+    const snapshot = await api.reader.snapshot({});
+    if (typeof expected === "number" && snapshot.tree.revision !== expected) {
+      throw codedError("revision-conflict", `tree is at revision ${snapshot.tree.revision}, request expected ${expected}`);
+    }
+    /** @type {any} */
+    let moved = null;
+    const document = await api.documents.tree.mutate(
+      (draft) => {
+        moved = applySidebarRowMove(draft, req.body ?? {}, snapshot.tree, snapshot.sessions);
+      },
+      expected,
+    );
+    return { ...moved, revision: document.revision };
+  },
 
   /** Create a folder. */
   "POST /folders": async (api, req) => {

@@ -116,7 +116,7 @@ test("侧边栏 is 原生 unless the document asks for the tree", () => {
   // settings page still writes only `mode` — a replace would reset the view choice every time
   // that page was saved, so the merge keeps what it had.
   const merged = mergeSettings(defaultSettings(), { shell: { sidebar: { mode: "tree" } } });
-  assert.deepEqual(merged.shell.sidebar, { mode: "tree", layout: "tree", archive: "hide", entry: true, expanded: [] });
+  assert.deepEqual(merged.shell.sidebar, { mode: "tree", layout: "tree", archive: "hide", sort: "default", entry: true, expanded: [] });
   assert.equal(merged.shell.open.mode, "panel", "the launch mode is untouched");
 });
 

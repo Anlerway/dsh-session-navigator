@@ -67,6 +67,7 @@ export async function readOverlay(documents) {
       pins: tree.pins ?? {},
       quickAccess: tree.quickAccess ?? {},
       sessionPlacement: tree.sessionPlacement ?? {},
+      rowOrder: tree.rowOrder ?? {},
     },
     trashedIds: new Set(Object.keys(trash.entries ?? {})),
     annotations: annotations.sessions ?? {},
