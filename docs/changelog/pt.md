@@ -9,3 +9,4 @@ Principais mudanças
 * Corrigido o problema do botão de filtro da barra lateral que não abria
 * A compatibilidade com versões do DSH anteriores à 0.3.0 foi removida e os testes de compatibilidade com a 0.4.0 foram aprovados
 * Corrigidos erros ao mover sessões entre áreas de trabalho
+* A forma de escrever os pedidos HOST foi alterada

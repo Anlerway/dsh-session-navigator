@@ -9,3 +9,4 @@ Wichtigste Änderungen
 * Ein Fehler wurde behoben, durch den sich die Filterschaltfläche der Seitenleiste nicht öffnen ließ
 * Die Kompatibilität mit DSH-Versionen vor 0.3.0 wurde entfernt; der Kompatibilitätstest mit 0.4.0 wurde bestanden
 * Fehler beim Verschieben von Sitzungen zwischen Arbeitsbereichen wurden behoben
+* Die Art und Weise, HOST-Anfragen zu schreiben, wurde geändert

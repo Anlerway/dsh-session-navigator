@@ -6,7 +6,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFile, chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,168 +18,19 @@ import {
   readArtifact,
   inheritedCutOf,
   isContiguousLog,
-  retargetDeliveryMarkers,
 } from "../src/sources/artifact.js";
 import { moveSessions, reconcileMoves } from "../src/host/move.js";
 import { recordMove, journalPath } from "../src/host/move-journal.js";
 import { dataPaths } from "../src/paths.js";
-import { canonicalRoot } from "./support/tmp-root.mjs";
-
-const LOG = "session.v4.jsonl.zstd";
-
-/** Write a session log with a real header frame and one event frame.
- * @param {{ cwd?: string, events?: object[], origin?: string, parentSession?: string, delegationDepth?: number }} [extra]
- * @returns {Promise<{ dir: string, log: string }>} */
-async function writeSession(home, project, sessionId, extra = {}) {
-  const dir = join(home, "sessions", project, sessionId);
-  await mkdir(dir, { recursive: true });
-  const header = {
-    type: "session",
-    version: 4,
-    id: sessionId,
-    createdAt: 1_700_000_000_000,
-    cwd: extra.cwd ?? "C:\\work\\source",
-    ...(extra.origin ? { origin: extra.origin } : {}),
-    ...(extra.parentSession ? { parentSession: extra.parentSession } : {}),
-    ...(typeof extra.delegationDepth === "number" ? { delegationDepth: extra.delegationDepth } : {}),
-  };
-  const events = extra.events ?? [
-    { seq: 0, type: "turn/start", time: 1, data: { turn: 1 } },
-    { seq: 1, type: "turn/end", time: 2, data: { turn: 1 } },
-  ];
-  const headerFrame = zstdCompressSync(Buffer.from(JSON.stringify(header) + "\n"));
-  const bodyFrame = zstdCompressSync(Buffer.from(events.map((event) => JSON.stringify(event)).join("\n") + "\n"));
-  const log = join(dir, LOG);
-  await writeFile(log, Buffer.concat([headerFrame, bodyFrame]));
-  return { dir, log };
-}
-
-/** A registry with the two methods the move path actually uses.
- * @param {Array<{ id: string, title: string, path: string, sessionIds: string[] }>} workspaces */
-function fakeRegistry(workspaces) {
-  const entities = workspaces.map((record) => ({
-    id: record.id,
-    title: record.title,
-    path: record.path,
-    record,
-    async attachSession(sessionId) {
-      if (!record.sessionIds.includes(sessionId)) record.sessionIds.unshift(sessionId);
-    },
-    async detachSession(sessionId) {
-      record.sessionIds = record.sessionIds.filter((id) => id !== sessionId);
-    },
-    // `attachSession` ends in this call (entity.ts:160-162), so a move that
-    // bypasses the validation step still writes through the official path.
-    async mutate(change) {
-      const next = change(record);
-      if (next !== record) Object.assign(record, next);
-      return next;
-    },
-  }));
-  return {
-    entities,
-    headers: new Map(),
-    invalidSessionPaths: new Set(),
-    missingSessionPaths: new Set(),
-    host: {
-      sessionPaths: new Map(),
-      rememberSessionPath(id, path) { this.sessionPaths.set(id, path); },
-    },
-    failAttach: false,
-    list: () => entities,
-    // `indexHeader(header, cwd)` is private in the host and needs a resolved cwd
-    // (`cwd.status`); the plugin has no business calling it. Reaching for it fails
-    // the move here instead of only on a machine whose host is that shape.
-    async indexHeader() {
-      throw new TypeError("indexHeader is private; the list API is the one to call");
-    },
-    async listStoredHeaders() {
-      return [...this.headers.values()];
-    },
-    async replaceHeaderIndex(headers) {
-      this.headers = new Map(headers.map((entry) => [entry.id, entry]));
-    },
-    async enqueueOperation(operation) {
-      return operation();
-    },
-    find(id) {
-      return entities.find((entity) => entity.id === id);
-    },
-  };
-}
-
-
-/** A DSH 0.4 registry: workspaces have no `path`, the directory lives on `environments`.
- * @param {Array<{ id: string, title: string, path: string, sessionIds: string[] }>} workspaces */
-function environmentRegistry(workspaces) {
-  const registry = fakeRegistry(workspaces);
-  for (const entity of registry.entities) {
-    delete entity.path;
-    entity.defaultEnvironmentId = `env-${entity.id}`;
-  }
-  registry.environments = {
-    mainDirectory(id) {
-      const workspace = workspaces.find((candidate) => `env-${candidate.id}` === id);
-      if (!workspace) throw new Error(`unknown environment ${id}`);
-      return workspace.path;
-    },
-  };
-  return registry;
-}
-
-/** A DSH 0.4 registry that refuses an attach while another workspace still accounts the session.
- * @param {Array<{ id: string, title: string, path: string, sessionIds: string[] }>} workspaces */
-function ownershipRegistry(workspaces) {
-  const registry = fakeRegistry(workspaces);
-  for (const entity of registry.entities) {
-    const attach = entity.attachSession.bind(entity);
-    entity.attachSession = async (sessionId) => {
-      for (const other of registry.entities) {
-        if (other.id !== entity.id && other.record.sessionIds.includes(sessionId)) {
-          throw Object.assign(
-            new Error(`cannot attach session '${sessionId}': workspace '${other.id}' already accounts it`),
-            { code: "WORKSPACE_SESSION_OWNED" },
-          );
-        }
-      }
-      return attach(sessionId);
-    };
-  }
-  return registry;
-}
-
-function fakeApi(home) {
-  return {
-    ctx: {
-      get: (name) => (name === "workspaceRegistry" ? this.registry : undefined),
-      sessions: { get: () => undefined },
-    },
-    dshHome: () => home,
-    reader: { invalidated: 0, invalidate() { this.invalidated += 1; } },
-  };
-}
-
-async function sandbox() {
-  const root = await canonicalRoot("se-move-");
-  const home = join(root, "home");
-  await mkdir(join(home, "sessions"), { recursive: true });
-  return { root, home, cleanup: () => rm(root, { recursive: true, force: true }) };
-}
-
-/** An api whose ctx resolves a specific registry.
- * @param {any} registry */
-function apiWith(home, registry) {
-  return {
-    ctx: {
-      get(name) {
-        if (name === "workspaceRegistry") return registry;
-        return this[name];
-      },
-    },
-    dshHome: () => home,
-    reader: { invalidated: 0, invalidate() { this.invalidated += 1; } },
-  };
-}
+import {
+  LOG,
+  apiWith,
+  environmentRegistry,
+  fakeRegistry,
+  ownershipRegistry,
+  sandbox,
+  writeSession,
+} from "./support/move-fixtures.mjs";
 
 // ── path encoding ───────────────────────────────────────────────────────────
 
@@ -988,120 +839,4 @@ test("a journal entry whose payload never left is dropped, not repaired", async 
   } finally {
     await box.cleanup();
   }
-});
-
-test("copying writes a second session with a fresh id and the same events", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const { log } = await writeSession(box.home, "proj", "s1");
-
-    const result = await moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } });
-    const copy = result.results[0];
-    assert.equal(copy.copied, true);
-    assert.notEqual(copy.sessionId, "s1");
-
-    const original = await readArtifact(log);
-    assert.equal(original.header.id, "s1", "the source session is untouched");
-    assert.equal(original.header.cwd, "C:\\work\\source");
-
-    const duplicated = await readArtifact(copy.artifactTo);
-    assert.equal(duplicated.header.id, copy.sessionId);
-    assert.equal(duplicated.header.cwd, targetPath);
-    // The copy is named, so the two rows can be told apart in the list without
-    // opening either: the source's history verbatim, then one session/title.
-    assert.deepEqual(
-      duplicated.events.slice(0, original.events.length),
-      original.events,
-      "the source's event stream is copied verbatim",
-    );
-    assert.equal(duplicated.events.length, original.events.length + 1, "plus a single title event");
-    const titled = duplicated.events.at(-1);
-    assert.equal(titled.type, "session/title");
-    assert.equal(titled.seq, original.events.at(-1).seq + 1, "the title continues the sequence");
-    // This stub has no snapshot, so there is no source title to build on and the
-    // fallback name is used; with a real snapshot it becomes the title plus a copy suffix.
-    assert.equal(titled.data.title, "副本", "the copy gets a name of its own");
-    assert.deepEqual(registry.find("w-target").record.sessionIds, [copy.sessionId]);
-    assert.deepEqual(registry.find("w-source").record.sessionIds, ["s1"]);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-  // A copied log carries the source's delivery markers verbatim, and each names the
-  // session it was accepted in. DSH v4 treats a current-generation marker naming
-  // another session as fatal, so a straight copy produced a session that never opened.
-test("a copy's delivery markers are retargeted to the copy", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const marker = (sessionId) => ({
-      type: "session-log-deepseek/delivery-accepted",
-      time: 3,
-      data: { sessionId, sessionFormatVersion: 4, throughSeq: 0 },
-    });
-    const { log } = await writeSession(box.home, "proj", "s1", {
-      events: [
-        { seq: 0, type: "turn/start", time: 1, data: { turn: 1 } },
-        { seq: 1, ...marker("s1") },
-      ],
-    });
-
-    const result = await moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } });
-    const copy = result.results[0];
-    assert.equal(copy.copied, true);
-
-    const duplicated = await readArtifact(copy.artifactTo);
-    const copied = duplicated.events.find((event) => event.type === "session-log-deepseek/delivery-accepted");
-    assert.equal(copied.data.sessionId, copy.sessionId, "the copy's marker names the copy");
-    assert.equal(copied.seq, 1, "the marker keeps its place in the sequence");
-    assert.equal(copied.data.sessionFormatVersion, 4, "the rest of the marker is untouched");
-    assert.equal(copied.data.throughSeq, 0);
-
-    const original = await readArtifact(log);
-    const source = original.events.find((event) => event.type === "session-log-deepseek/delivery-accepted");
-    assert.equal(source.data.sessionId, "s1", "the source session still owns its own marker");
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("retargeting leaves inherited markers, unrelated lines and the trailing newline alone", () => {
-  const marker = (seq, sessionId) =>
-    JSON.stringify({
-      type: "session-log-deepseek/delivery-accepted",
-      seq,
-      time: seq,
-      data: { sessionId, sessionFormatVersion: 4, throughSeq: seq - 1 },
-    });
-  const lines = [
-    JSON.stringify({ seq: 0, type: "turn/start", time: 1, data: { turn: 1 } }),
-    marker(1, "parent-1"),
-    marker(2, "s1"),
-    "{not a whole line",
-    "",
-  ];
-  const rewritten = retargetDeliveryMarkers(lines.join("\n"), "copy-1", 2).split("\n");
-  assert.equal(rewritten[0], lines[0], "a line without a marker is returned byte for byte");
-  assert.equal(JSON.parse(rewritten[1]).data.sessionId, "parent-1", "an inherited marker keeps its own session");
-  assert.equal(JSON.parse(rewritten[2]).data.sessionId, "copy-1", "this generation's marker follows the copy");
-  assert.equal(JSON.parse(rewritten[2]).data.throughSeq, 1, "only the id changes");
-  assert.equal(rewritten[3], lines[3], "a half-written line is left as it is");
-  assert.equal(rewritten[4], "", "the trailing newline survives");
-
-  const plain = lines[0] + "\n";
-  assert.equal(retargetDeliveryMarkers(plain, "copy-1", 0), plain, "a log with no marker comes back unchanged");
 });

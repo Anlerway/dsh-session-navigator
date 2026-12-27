@@ -9,3 +9,4 @@ Highlights
 * Fixed the sidebar filter button failing to open
 * Removed compatibility with DSH versions before 0.3.0 and passed compatibility testing on 0.4.0
 * Fixed session moves failing across workspaces
+* Changed how HOST requests are written

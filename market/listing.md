@@ -6,11 +6,11 @@
 | 项目 | 内容 |
 | --- | --- |
 | 包名 | `dsh-session-navigator`（npm） |
-| 版本 | 1.4.1 |
+| 版本 | 1.4.2 |
 | 仓库 | https://github.com/Anlerway/dsh-session-navigator |
 | 发行包 | [Releases 最新版](https://github.com/Anlerway/dsh-session-navigator/releases/latest) |
 | 许可 | MIT |
-| 运行要求 | Node `^22.15.0 \|\| >=24.0.0`；DSH `>=0.3.0` |
+| 运行要求 | Node `^22.15.0 \|\| >=24.0.0`；DSH `>=0.3.0-rc.1` |
 
 ## 能做什么
 
@@ -43,15 +43,16 @@
 </p>
 <p align="center"><em>独立窗口：真正像资源管理器，树、列表、详情一起铺开</em></p>
 
-## 本版更新（1.4.1）
+## 本版更新（1.4.2）
 
-- 修复会话状态显示在 DSH 0.3.0 版本失效的问题
-- 会话标签页支持右键批量关闭，并可拖动调整顺序
-- 新增会话、工作区和文件夹的悬停预览卡片
-- 修复侧边栏重命名同步等问题
-- 优化会话运行状态显示，父目录可汇总显示其下会话的运行状态
-- 侧边栏记住你展开的分支
-- 优化侧边栏快捷方式的显示效果与跳转
+- 调整侧边栏树形列表的鼠标指针形态
+- 浮窗最大化时，拖动顶部标题栏即可还原为普通窗口
+- 标签页支持鼠标中键关闭
+- 侧边栏支持手动排序，并优化拖动到根目录时的显示效果
+- 修复侧边栏筛选按钮打不开的问题
+- 移除对 DSH 0.3.0 以下版本的兼容，并通过 0.4.0 兼容性测试
+- 修复会话跨工作区移动的异常
+- 更改 HOST 请求写法
 
 ## 安装
 
@@ -78,11 +79,12 @@ Session Navigator manages DSH sessions the way Windows Explorer manages files: a
 per workspace, tags, notes, favourites and a recycle bin on top of the native session store.
 The "All sessions" view is cut into one band per workspace, each caption foldable.
 Session files never move — all state lives in `~/.dsh-session-navigator/`, a sibling of `~/.dsh`,
-so uninstalling means deleting one folder. Version 1.4.1 fixes session status display on DSH 0.3.0
-and adds hover preview cards for sessions, Workspaces and folders. Opened session tabs can be
-bulk-closed from the right-click menu and reordered by dragging. Sidebar rename synchronization is
-fixed, parent folders can summarize the running status of their sessions, and the sidebar remembers
-which branches you expand. Sidebar shortcuts are now displayed and navigated more reliably.
+so uninstalling means deleting one folder. Version 1.4.2 refines the mouse pointer in the sidebar
+tree and lets you restore a maximized floating window by dragging its title bar. Tabs can now be
+closed with the middle mouse button, and the sidebar supports manual sorting with improved display
+when dragging to the root directory. Fixes cover the sidebar filter failing to open and session
+moves between workspaces. Compatibility with DSH versions before 0.3.0 has been removed and
+compatibility testing on 0.4.0 passes; how HOST requests are written has changed.
 Zero runtime dependencies, MIT.
 
 ```bash

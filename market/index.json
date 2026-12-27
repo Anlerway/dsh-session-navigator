@@ -109,6 +109,13 @@
           "source": {
             "type": "npm"
           }
+        },
+        {
+          "version": "1.4.2",
+          "publishTimestamp": 1798357180,
+          "source": {
+            "type": "npm"
+          }
         }
       ]
     }
