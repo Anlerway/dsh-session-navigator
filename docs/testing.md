@@ -14,7 +14,7 @@ npm run test:render      # node test/render-smoke.mjs
 测试全部用 `node:test` + `node:assert`，没有第三方测试框架、没有 DOM 实现依赖——
 `render-smoke` 自带一个极小的假 document。
 
-## 1. 122个测试文件，各自钉住什么
+## 1. 123个测试文件，各自钉住什么
 
 | 文件 | 行数 | 钉住的东西 |
 |---|---|---|
@@ -50,7 +50,8 @@ npm run test:render      # node test/render-smoke.mjs
 | `test/subagents.test.mjs` | 80 | 子智能体绑定四问；fork 带 `parentSession` 但是独立会话 |
 | `test/trash.test.mjs` | 802 | 回收站：删除、恢复阶梯、清空、对账，以及 DSH 工作区登记——删除即解绑（拒绝解绑就搬回并撤销条目）、恢复即绑回（绑不回去不算失败）、没有 registry 的宿主照常工作，以及启动时把旧版本留下的幽灵条目从登记里清掉；DSH 投影缓存的那一行跟着 payload 一起删（兄弟会话的那行不动），否则被删掉的空会话在下次重启前一直以「无效」的样子回来；开着的会话先停（cancel → whenIdle → 摘登记行 → 冲刷 → 关写句柄）再搬，且**绝不 dispose 它的 fiber**；宿主从没打开过的冷会话删完自己补一条 `api-session/removed` |
 | `test/trash-subagent.test.mjs` | 182 | 子智能体自己进回收站：只搬它自己的 payload、父会话的日志留着、`parentSession` 记在条目上；删父会话时整条链（父 + 子 + 孙）一起走；正在跑的那一条被跳进 `skipped`，整批不因此失败 |
-| `test/move.test.mjs` | 701 | 跨 workspace 移动/复制的三件事一个事务；开着的空会话要先 cancel → whenIdle → 摘登记行 → 冲刷 → 关写句柄再搬（Windows 不许改名一个里面还有打开文件的目录），fiber 一次都不 dispose（dispose 会卸载宿主建 agent 的那个 Cordis scope，下一次新建会话报 `cannot create effect on inactive context`），目录忙时退避重试 |
+| `test/move.test.mjs` | 842 | 跨 workspace 移动以及复制到目标工作区的落盘在一个事务里完成；开着的空会话要先 cancel → whenIdle → 摘登记行 → 冲刷 → 关写句柄再搬（Windows 不许改名一个里面还有打开文件的目录），fiber 一次都不 dispose（dispose 会卸载宿主建 agent 的那个 Cordis scope，下一次新建会话报 `cannot create effect on inactive context`），目录忙时退避重试 |
+| `test/move-copy.test.mjs` | 129 | 跨 workspace 复制出的会话拿新 id 并保留原事件与标题；副本的 delivery marker 重定向到新 id；纯重定向保留 inherited marker、无关日志行和末尾换行 |
 | `test/live-session.test.mjs` | 152 | 「把会话从宿主手里拿回来」的三个约定：`stopSession` 只 cancel + 等 idle + 摘登记行，`scope.dispose` 一次都不调（有断言钉住）；`releaseWriters` 只关这个会话的写句柄、等 retirement、同一个句柄只关一次、关不动就如实报 `stillOwned` 而**不抛**；`detachSession` 优先走 carrier entry 的 `detach` 并回报有没有解绑，`announceSessionRemoved` 只在有事件总线时发 `api-session/removed`（DSH 只为活会话转发这条，冷会话没人替它发） |
 | `test/placement-move.test.mjs` | 276 | 往工作区行或工作区里的文件夹放会话：同工作区只写 placement、日志不动；跨工作区不带 `move:true` 直接 400「这个文件夹只接受它所在工作区里的会话」且一个字没写；带了就先按 /move 把 payload 搬进目标工作区再写 placement（header 的 cwd 跟着改；工作区行与文件夹都一样）；一批里有一条正在跑，那条进 `failed`、其余照摆；整批都搬不动就抛 `session-active`，revision 不动 |
 | `test/placement-pending.test.mjs` | 108 | 文件夹里新建会话的**意图**路由：工作区里的文件夹与工作区行都能 arm，带上此刻已有的会话 id 当基线；没给 parent、树里没有的节点、装不下会话的容器（根目录、工作区外的文件夹）都在 arm 之前就 400，未分组能装会话但装不进草稿，单独一句 400 |
