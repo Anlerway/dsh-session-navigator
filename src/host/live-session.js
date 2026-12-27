@@ -39,23 +39,10 @@ async function bounded(value, timeoutMs) {
   }
 }
 
-/**
- * `agents.store` holds carrier entries `{ id, agent, … }` while the accessor may answer the agent itself; unwrap both.
- * @param {any} agents
- * @param {string} id
- * @returns {any}
- */
+/** @param {any} agents @param {string} id @returns {any} */
 function agentOf(agents, id) {
   try {
-    if (typeof agents?.get === "function") {
-      const found = agents.get(id);
-      if (found) return found.agent ?? found;
-    }
-    const entry = agents?.store?.get?.(id);
-    if (entry) return entry.agent ?? entry;
-    const list = agents?.list?.();
-    if (!Array.isArray(list)) return null;
-    return list.find((agent) => agent?.id === id || agent?.sessionId === id)?.agent ?? null;
+    return agents?.get?.(id) ?? null;
   } catch {
     return null;
   }
@@ -75,24 +62,10 @@ function entryOf(agents, id) {
   }
 }
 
-/**
- * `get(id)` answers the session, `store.get(id)` a carrier entry: `detach()` hangs off the entry, and `flush()` throws on one.
- * @param {any} sessions
- * @param {string} id
- * @returns {any}
- */
+/** @param {any} sessions @param {string} id @returns {any} */
 function sessionOf(sessions, id) {
   try {
-    if (typeof sessions?.get === "function") {
-      const found = sessions.get(id);
-      if (found) return found.session ?? found;
-    }
-    const store = sessions?.store;
-    if (typeof store?.get === "function") {
-      const entry = store.get(id);
-      if (entry) return entry.session ?? entry;
-    }
-    return null;
+    return sessions?.get?.(id) ?? null;
   } catch {
     return null;
   }
@@ -112,9 +85,7 @@ export function isSessionRunning(ctx, sessionId) {
   if (!ctx || id === "") return false;
   const agent = agentOf(getService(ctx, "agents"), id);
   if (!agent) return false;
-  // Registries in the wild spell the same fact two ways: `status` on the agent
-  // record, and a boolean on an inner run. Either one claiming "running" wins.
-  return agent.status === "running" || agent.running === true;
+  return agent.status === "running";
 }
 
 /**
@@ -143,7 +114,7 @@ export async function stopSession(ctx, sessionId, options = {}) {
   const agents = getService(ctx, "agents");
   const agent = agentOf(agents, id);
   if (!agent) return { wasRunning: false, stillRunning: false, released: true };
-  const wasRunning = agent.status === "running" || agent.running === true;
+  const wasRunning = agent.status === "running";
   try {
     await agent.cancel?.({ kind: "disposed" });
   } catch {
@@ -153,8 +124,7 @@ export async function stopSession(ctx, sessionId, options = {}) {
   // suffix is appended"; it is what a dispose would have waited for anyway.
   const idle = typeof agent.whenIdle === "function" ? agent.whenIdle.bind(agent) : null;
   if (idle) await bounded(Promise.resolve().then(idle), timeoutMs);
-  // Drop the registry row, preferring the exact-identity detach; a registry without
-  // it falls back to removing the id.
+  // Drop the registry row by exact identity: a stale entry must not detach a newer agent.
   const entry = entryOf(agents, id);
   let detached = false;
   try {
@@ -163,20 +133,12 @@ export async function stopSession(ctx, sessionId, options = {}) {
       detached = true;
     }
   } catch {
-    /* an entry that is not the live row is refused; the fallback below runs */
-  }
-  if (agentOf(agents, id)) {
-    try {
-      agents?.store?.delete?.(id);
-      detached = true;
-    } catch {
-      /* older registries have no delete; detaching the session still helps */
-    }
+    /* an entry that is not the live row is refused */
   }
   const after = agentOf(agents, id);
   return {
     wasRunning,
-    stillRunning: after?.status === "running" || after?.running === true,
+    stillRunning: after?.status === "running",
     released: after === null && (detached || entry === null),
   };
 }
@@ -343,13 +305,10 @@ export async function detachSession(ctx, sessionId, options = {}) {
   const settleMs = Number.isFinite(options.settleMs) ? Number(options.settleMs) : SETTLE_MS;
   let detached = false;
   try {
-    // `detach` lives on the carrier entry, not on the session; a host that exposes it
-    // on the session itself is served by the second lookup.
+    // `detach` lives on the carrier entry, not on the session.
     const entry = sessions?.store?.get?.(id) ?? null;
-    const target = typeof entry?.detach === "function" ? entry : (sessionOf(sessions, id) ?? null);
-    const detach = target?.detach;
-    if (typeof detach === "function") {
-      detach.call(target);
+    if (typeof entry?.detach === "function") {
+      entry.detach();
       detached = true;
     }
   } catch {

@@ -10,7 +10,7 @@
 | 仓库 | https://github.com/Anlerway/dsh-session-navigator |
 | 发行包 | [Releases 最新版](https://github.com/Anlerway/dsh-session-navigator/releases/latest) |
 | 许可 | MIT |
-| 运行要求 | Node `^22.15.0 \|\| >=24.0.0`；DSH `>=0.3.0-rc.1` |
+| 运行要求 | Node `^22.15.0 \|\| >=24.0.0`；DSH `>=0.3.0` |
 
 ## 能做什么
 

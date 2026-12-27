@@ -108,6 +108,46 @@ function fakeRegistry(workspaces) {
   };
 }
 
+
+/** A DSH 0.4 registry: workspaces have no `path`, the directory lives on `environments`.
+ * @param {Array<{ id: string, title: string, path: string, sessionIds: string[] }>} workspaces */
+function environmentRegistry(workspaces) {
+  const registry = fakeRegistry(workspaces);
+  for (const entity of registry.entities) {
+    delete entity.path;
+    entity.defaultEnvironmentId = `env-${entity.id}`;
+  }
+  registry.environments = {
+    mainDirectory(id) {
+      const workspace = workspaces.find((candidate) => `env-${candidate.id}` === id);
+      if (!workspace) throw new Error(`unknown environment ${id}`);
+      return workspace.path;
+    },
+  };
+  return registry;
+}
+
+/** A DSH 0.4 registry that refuses an attach while another workspace still accounts the session.
+ * @param {Array<{ id: string, title: string, path: string, sessionIds: string[] }>} workspaces */
+function ownershipRegistry(workspaces) {
+  const registry = fakeRegistry(workspaces);
+  for (const entity of registry.entities) {
+    const attach = entity.attachSession.bind(entity);
+    entity.attachSession = async (sessionId) => {
+      for (const other of registry.entities) {
+        if (other.id !== entity.id && other.record.sessionIds.includes(sessionId)) {
+          throw Object.assign(
+            new Error(`cannot attach session '${sessionId}': workspace '${other.id}' already accounts it`),
+            { code: "WORKSPACE_SESSION_OWNED" },
+          );
+        }
+      }
+      return attach(sessionId);
+    };
+  }
+  return registry;
+}
+
 function fakeApi(home) {
   return {
     ctx: {
@@ -130,7 +170,12 @@ async function sandbox() {
  * @param {any} registry */
 function apiWith(home, registry) {
   return {
-    ctx: { get: (name) => (name === "workspaceRegistry" ? registry : undefined) },
+    ctx: {
+      get(name) {
+        if (name === "workspaceRegistry") return registry;
+        return this[name];
+      },
+    },
     dshHome: () => home,
     reader: { invalidated: 0, invalidate() { this.invalidated += 1; } },
   };
@@ -308,6 +353,30 @@ test("a failed registry attach rolls both the bytes and the accounting back", as
     assert.equal(restored.header.cwd, "C:\\work\\source", "the original header is restored");
     assert.equal(registry.headers.get("s1").cwd, "C:\\work\\source");
     assert.deepEqual(registry.find("w-source").record.sessionIds, ["s1"]);
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("a registry that refuses a second owner gets the old account released first", async () => {
+  const box = await sandbox();
+  try {
+    const targetPath = join(box.root, "target-workspace");
+    await mkdir(targetPath, { recursive: true });
+    const registry = ownershipRegistry([
+      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
+      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
+    ]);
+    const api = apiWith(box.home, registry);
+    await writeSession(box.home, "proj", "s1");
+
+    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
+
+    assert.equal(result.results[0].moved, true);
+    assert.deepEqual(registry.find("w-source").record.sessionIds, [], "the old owner is released first");
+    assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
+    const moved = await readArtifact(result.results[0].artifactTo);
+    assert.equal(moved.header.cwd, targetPath);
   } finally {
     await box.cleanup();
   }
@@ -712,6 +781,87 @@ test("copying into a workspace whose directory was deleted re-creates it too", a
   }
 });
 
+test("moving into a DSH 0.4 workspace resolves its environment and follows it", async () => {
+  const box = await sandbox();
+  try {
+    const targetPath = join(box.root, "target-env");
+    await mkdir(targetPath, { recursive: true });
+    const registry = environmentRegistry([
+      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
+      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
+    ]);
+    const api = apiWith(box.home, registry);
+    const original = [
+      { seq: 0, type: "environment/change", time: 1, data: { id: "env-w-source" } },
+      { seq: 1, type: "turn/start", time: 2, data: { turn: 1 } },
+      { seq: 2, type: "turn/end", time: 3, data: { turn: 1 } },
+    ];
+    await writeSession(box.home, "proj", "s1", { events: original });
+
+    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
+    assert.equal(result.results[0].moved, true);
+    const moved = await readArtifact(result.results[0].artifactTo);
+    assert.equal(moved.header.cwd, targetPath, "the directory came from the target environment");
+    assert.deepEqual(moved.events.slice(0, 3), original, "existing events stay untouched");
+    assert.equal(moved.events.at(-1).type, "environment/change");
+    assert.equal(moved.events.at(-1).seq, 3);
+    assert.deepEqual(moved.events.at(-1).data, { id: "env-w-target" });
+    assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("a DSH 0.4 move leaves a log with no recorded environment byte-identical", async () => {
+  const box = await sandbox();
+  try {
+    const targetPath = join(box.root, "target-adopt");
+    await mkdir(targetPath, { recursive: true });
+    const registry = environmentRegistry([
+      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
+      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
+    ]);
+    const api = apiWith(box.home, registry);
+    await writeSession(box.home, "proj", "s1");
+
+    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
+    const moved = await readArtifact(result.results[0].artifactTo);
+    assert.equal(moved.header.cwd, targetPath);
+    assert.equal(moved.events.length, 2, "no environment event is invented; DSH adopts the target default itself");
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("copying into a DSH 0.4 workspace sequences the environment event before the title", async () => {
+  const box = await sandbox();
+  try {
+    const targetPath = join(box.root, "target-copy-env");
+    await mkdir(targetPath, { recursive: true });
+    const registry = environmentRegistry([
+      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
+      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
+    ]);
+    const api = apiWith(box.home, registry);
+    await writeSession(box.home, "proj", "s1", {
+      events: [
+        { seq: 0, type: "environment/change", time: 1, data: { id: "env-w-source" } },
+        { seq: 1, type: "turn/start", time: 2, data: { turn: 1 } },
+        { seq: 2, type: "turn/end", time: 3, data: { turn: 1 } },
+      ],
+    });
+
+    const result = await moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } });
+    const duplicated = await readArtifact(result.results[0].artifactTo);
+    assert.equal(duplicated.header.cwd, targetPath);
+    assert.deepEqual(duplicated.events.slice(-2).map((event) => event.type), ["environment/change", "session/title"]);
+    assert.deepEqual(duplicated.events.slice(-2).map((event) => event.seq), [3, 4]);
+    assert.deepEqual(duplicated.events.at(-2).data, { id: "env-w-target" });
+  } finally {
+    await box.cleanup();
+  }
+});
+
 test("an unknown target workspace is refused before anything moves", async () => {
   const box = await sandbox();
   try {
@@ -773,6 +923,41 @@ test("a move interrupted after the payload arrived is finished at the next start
     assert.deepEqual(registry.entities[0].record.sessionIds, ["s1"]);
     assert.equal(registry.headers.get("s1").cwd, workspacePath);
     assert.equal(existsSync(journalPath(api.paths)), false);
+  } finally {
+    await box.cleanup();
+  }
+});
+
+test("finishing an interrupted move releases the old owner before attaching", async () => {
+  const box = await sandbox();
+  try {
+    const workspacePath = join(box.root, "target");
+    await mkdir(workspacePath, { recursive: true });
+    const registry = ownershipRegistry([
+      { id: "w-source", title: "source", path: join(box.root, "source"), sessionIds: ["s1"] },
+      { id: "w-target", title: "target", path: workspacePath, sessionIds: [] },
+    ]);
+    const api = apiWith(box.home, registry);
+    api.paths = dataPaths(join(box.root, "data"));
+    await mkdir(api.paths.dataDir, { recursive: true });
+
+    const project = projectKey(workspacePath);
+    const { dir } = await writeSession(box.home, project, "s1", { cwd: workspacePath });
+    await recordMove(api.paths, {
+      sessionId: "s1",
+      from: join(box.home, "sessions", "elsewhere"),
+      to: dir,
+      logName: LOG,
+      workspaceId: "w-target",
+      header: { id: "s1", cwd: workspacePath },
+      startedAt: Date.now(),
+    });
+
+    const result = await reconcileMoves(api);
+
+    assert.deepEqual(result.finished, ["s1"]);
+    assert.deepEqual(registry.find("w-source").record.sessionIds, [], "the old owner is released first");
+    assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
   } finally {
     await box.cleanup();
   }

@@ -449,18 +449,11 @@
           return;
         }
         const uiWorkspace = serviceOf("uiWorkspace");
-        let registry = null;
-        for (const name of ["workspaces", "workspaceRegistry"]) {
-          const service = serviceOf(name);
-          // Probed, not declared: on 0.3.0 an undeclared service is a guard whose property read
-          // throws, so `typeof service.create` would escape `apply()`.
-          const create = serviceProperty(name, "create");
-          if (service && typeof create === "function") {
-            registry = service;
-            break;
-          }
-        }
-        if (!uiWorkspace || typeof uiWorkspace.pickDirectory !== "function" || registry === null) {
+        const registry = serviceOf("workspaces");
+        // Probed, not declared: on 0.3.0 an undeclared service is a guard whose property read
+        // throws, so `typeof service.create` would escape `apply()`.
+        const create = registry ? serviceProperty("workspaces", "create") : null;
+        if (!uiWorkspace || typeof uiWorkspace.pickDirectory !== "function" || typeof create !== "function") {
           setHint(T("sidebar.dshBuildCannotAddWorkspaces"));
           return;
         }
@@ -474,7 +467,7 @@
         // A dismissed dialog is a no-op, not an error.
         if (typeof target !== "string" || target === "") return;
         try {
-          await registry.create({ path: target });
+          await create.call(registry, { path: target });
           setHint("");
           await load(true);
         } catch (error) {

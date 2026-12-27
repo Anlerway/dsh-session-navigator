@@ -2,7 +2,7 @@
     // Registered on the `settings.section` list slot; `label` is a thunk so a language switch re-renders the nav entry without re-registering, as DSH's own sections do (packages/client/ui-agent-preset).
     // Reads its own copy of the settings document instead of the panel's /bootstrap: it mounts in the settings window, which may be open while the panel is closed, and must not pay for a session scan.
 
-    // Services come as both `ctx.get(name)` and `ctx[name]`; the settings page needs `uiWorkspace` for the native directory picker and must degrade to a message, not a crash, on a build without it.
+    // Services are read through `ctx.get(name)`; the settings page needs `uiWorkspace` for the native directory picker and must degrade to a message, not a crash, on a build without it.
     let hostCtx = null;
 
     /** The panel's side of the bridge: the handler lives at module scope because the subscription is created once in `apply`, and the panel publishes these functions while mounted and clears them on unmount. A command arriving in between is acted on by *opening* the panel first, which mounts and re-publishes. */
@@ -63,18 +63,12 @@
       }
     }
 
+    /** Resolve one optional client service through `ctx.get()`; absent or not yet active answers null. */
     function serviceOf(name) {
       if (!hostCtx) return null;
       try {
-        const viaGet = typeof hostCtx.get === "function" ? hostCtx.get(name) : null;
-        if (viaGet) return viaGet;
+        return hostCtx.get?.(name) ?? null;
       } catch {
-        /* `ctx.get` is not universal; fall through to the property accessor */
-      }
-      try {
-        return hostCtx[name] ?? null;
-      } catch {
-        // A service that is declared but not yet activated throws on access.
         return null;
       }
     }

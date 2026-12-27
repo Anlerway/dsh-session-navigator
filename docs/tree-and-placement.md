@@ -114,18 +114,21 @@ const shown = listSettings?.hideBlank === false ? live : live.filter((session) =
 （`sessionsOfNode` 比的是 `placementOfNode`），工作区徽标仍然把子文件夹里的会话算在自己头上
 （`counts` 走 `sessionsUnderNode(subtreeOf)`）。
 
-例外是**跨工作区**落到工作区内的文件夹上：会话属于别的工作区时，虚拟摆放会让这一行出现在
-工作区自己的计数之外（DSH 从 header `cwd` 推导归属）。所以这种 drop 由客户端带 `move: true`，
-host 先按 `/move` 的事务把 payload 搬进文件夹所属工作区（重写 header `cwd` + 换 registry 登记），
-再写 placement——**跨工作区那一步是真的移动**，同工作区仍然只是一个树写入。搬失败的会话
-不写 placement（响应里的 `failed` 会说明原因），整批都搬不动时沿用 `/move` 的约定直接抛错。
+例外是**跨工作区**落到工作区行或工作区内的文件夹上：会话属于别的工作区时，虚拟摆放会让这一行
+出现在工作区自己的计数之外（DSH 从 header `cwd` 推导归属），`placementOverrideHolds()` 也会
+忽略它、让这一行弹回原处。所以客户端拖到这些目标时带 `move: true`，host 先按 `/move` 的事务
+把 payload 搬进目标工作区（工作区行就是该工作区，文件夹则是它所属的工作区；重写 header `cwd` +
+换 registry 登记），再写 placement——**跨工作区那一步是真的移动**，同工作区仍然只是一个树写入。
+搬失败的会话不写 placement（响应里的 `failed` 会说明原因），整批都搬不动时沿用 `/move` 的
+约定直接抛错。
 
 覆盖不是无条件的：`placementOverrideHolds()` 在解析时再核对一次归属——覆盖指向未分组、
 或指向与 `session.workspaceId` 同属一个工作区的容器（工作区节点本身，或者它下面某个文件夹，
 用 `nearestWorkspace()` 判定），才认这条覆盖；否则回落到会话真实的工作区。
 于是把文件夹拖出工作区、或者把会话的放置留在一个已经搬走的文件夹里，会话不会悬在树上
-看不见的地方。`POST /sessions/placement` 在写入时也查同一件事：工作区内的文件夹 + 跨工作区
-且没带 `move: true` 直接 400（这个文件夹只接受它所在工作区里的会话）。
+看不见的地方。`POST /sessions/placement` 在写入时也查同一件事：落点是工作区内的文件夹、
+会话来自别的工作区且没带 `move: true` 时直接 400（这个文件夹只接受它所在工作区里的会话）；
+落点是工作区行时，不带 `move: true` 的跨工作区写入仍会被接受，但覆盖不成立、不会改变可见归属。
 
 ## 5. 快捷方式
 

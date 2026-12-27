@@ -59,7 +59,7 @@ function fakeApi({ home, dataDir, sessions = [], registry = null }) {
     paths,
     // A host with no registry (the default here) is the shape every other test
     // in this file was written against; the registry tests pass one in.
-    ctx: registry ? { workspaceRegistry: registry } : undefined,
+    ctx: registry ? { get: (name) => (name === "workspaceRegistry" ? registry : undefined) } : undefined,
     documents: openDocuments(paths),
     invalidated: 0,
     reader: {
@@ -288,10 +288,18 @@ function liveHost({ stubborn = false, calls = [] } = {}) {
     agent.scope = { async dispose() { calls.push("dispose"); } };
   }
   const handle = { id: "s1", access: "write", close() { calls.push("close-writer"); } };
+  const entry = { id: "s1", agent };
+  let live = true;
   return {
     agents: {
-      get: (id) => (id === "s1" ? agent : null),
-      store: { delete: (id) => calls.push("agents.delete:" + id) },
+      get: (id) => (id === "s1" && live ? agent : null),
+      store: { get: (id) => (id === "s1" && live ? entry : null) },
+      detachEntered(target) {
+        if (stubborn) throw new Error("agent is still running");
+        if (target !== entry) throw new Error("not the live row");
+        calls.push("agents.detachEntered:" + target.id);
+        live = false;
+      },
     },
     sessionPersistence: {
       tracker: { writers: new Map([["s1", handle]]), openHandles: new Set([handle]) },
@@ -336,7 +344,7 @@ test("a session the host still holds is stopped and then trashed", async () => {
     assert.deepEqual(calls, [
       'cancel:{"kind":"disposed"}',
       "whenIdle",
-      "agents.delete:s1",
+      "agents.detachEntered:s1",
       "flush:s1",
       "close-writer",
       "detach:s1",

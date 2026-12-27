@@ -14,6 +14,7 @@ import { codedError } from "../store/sidecar.js";
 import { isSessionRunning, releaseForMove, releaseWriters, repointSession } from "./live-session.js";
 import { enqueue, holdersOf as workspacesHolding } from "./registry.js";
 import {
+  attachReleasingOwners,
   attachThroughIndex,
   attachOrExplain,
   canonicalWorkspacePath,
@@ -26,6 +27,7 @@ import { FIXED_NODES } from "../constants.js";
 import { patchAnnotation } from "../domain/annotations.js";
 import { shortcutTargetsIn } from "../domain/shortcuts.js";
 import { readAllHeaders, sessionsDir } from "../sources/heads.js";
+import { workspaceDirectory } from "../sources/workspaces.js";
 import { forgetMove, pendingMoves, recordMove } from "./move-journal.js";
 import {
   encodeArtifact,
@@ -430,7 +432,9 @@ async function moveOneOnly(api, sessionId, target) {
   await relocateReleasing(api.ctx, sessionId, relocate, sourceDir, targetDir);
 
   const newline = artifact.text.indexOf("\n");
-  const rest = artifact.text.slice(newline + 1);
+  const originalRest = artifact.text.slice(newline + 1);
+  const environmentEvent = environmentChangeFor(artifact.events, resolved.environmentId);
+  const rest = originalRest + (environmentEvent ? JSON.stringify(environmentEvent) + "\n" : "");
   try {
     await publishHeader(targetLog, header, rest, artifact.compressed);
   } catch (error) {
@@ -447,23 +451,12 @@ async function moveOneOnly(api, sessionId, target) {
   try {
     await reindex(registry, header);
     await enqueue(registry, async () => {
-      // Attach first, detach second: the other order leaves it accounted nowhere if the attach
-      // fails; this one at worst accounted twice for a moment.
       const targetEntity = registry.list().find((entity) => entity.id === resolved.id);
       if (!targetEntity) throw codedError("workspace-not-found", `workspace ${resolved.id} disappeared during the move`);
-      await attachThroughIndex(api.ctx, targetEntity, sessionId, resolved.path, header);
-      try {
-        for (const entity of registry.list()) {
-          if (entity.id === resolved.id) continue;
-          const raw = Array.isArray(entity?.record?.sessionIds) ? entity.record.sessionIds : [];
-          if (raw.includes(sessionId)) await entity.detachSession(sessionId);
-        }
-      } catch (error) {
-        // Undo the attach so the rollback below starts from "accounted nowhere"
-        // instead of "accounted twice".
-        await targetEntity.detachSession(sessionId).catch(() => {});
-        throw error;
-      }
+      // DSH 0.4 refuses an attach while an old workspace still accounts the session,
+      // so release the old owners first and put them back if the attach fails.
+      await attachReleasingOwners(registry, targetEntity, sessionId, () =>
+        attachThroughIndex(api.ctx, targetEntity, sessionId, resolved.path, header));
     });
   } catch (error) {
     // Directory back first, then its header, so the restored log describes exactly the workspace
@@ -472,7 +465,7 @@ async function moveOneOnly(api, sessionId, target) {
     const problems = [
       await bestEffort("move the directory back", () => relocate(targetDir, sourceDir)),
       await bestEffort("restore the header", () =>
-        publishHeader(stored.logPath, artifact.header, rest, artifact.compressed),
+        publishHeader(stored.logPath, artifact.header, originalRest, artifact.compressed),
       ),
       await bestEffort("restore the header the host holds", () =>
         repointSession(api.ctx, sessionId, artifact.header),
@@ -495,7 +488,8 @@ async function moveOneOnly(api, sessionId, target) {
     throw error;
   }
 
-  await refoldProjection(api.ctx, header, artifact.events).catch(() => {
+  const events = environmentEvent ? [...artifact.events, environmentEvent] : artifact.events;
+  await refoldProjection(api.ctx, header, events).catch(() => {
     /* the session moved; its title projection is cosmetic and rebuilt on read */
   });
   api.reader.invalidate();
@@ -534,20 +528,23 @@ async function copyOne(api, sessionId, target) {
   // Two rows with the same title are indistinguishable, so the duplicate gets a name of its own,
   // written as DSH's own `session/title` event — the plugin never mirrors titles into a sidecar.
   const title = await copyTitleFor(api, sessionId);
+  const appended = [];
+  const environmentEvent = environmentChangeFor(artifact.events, resolved.environmentId);
+  if (environmentEvent) appended.push(environmentEvent);
   const titleEvent = {
     type: "session/title",
-    seq: nextSeqOf(artifact.events),
+    seq: nextSeqOf([...artifact.events, ...appended]),
     time: Date.now(),
     data: { title, messageSeqs: [], source: { kind: "user" } },
   };
+  appended.push(titleEvent);
   // One exception to copying events verbatim: a delivery marker naming the source makes the copy
   // unreadable (DSH rejects a log whose current-generation marker points elsewhere). Inherited
   // markers stay as they are.
   const rest =
     retargetDeliveryMarkers(artifact.text.slice(newline + 1), newId, inheritedCutOf(artifact.events) ?? 0) +
-    JSON.stringify(titleEvent) +
-    "\n";
-  const events = [...artifact.events, titleEvent];
+    appended.map((event) => JSON.stringify(event) + "\n").join("");
+  const events = [...artifact.events, ...appended];
   const targetDir = join(root, projectKey(resolved.path), encodeSegment(newId));
   if (!inside(root, targetDir)) throw codedError("bad-request", "refusing to write outside the sessions root");
   if (await exists(targetDir)) throw codedError("target-exists", `${targetDir} already exists`);
@@ -635,6 +632,28 @@ function nextSeqOf(events) {
     if (Number.isFinite(seq) && seq > max) max = seq;
   }
   return max + 1;
+}
+
+/**
+ * The `environment/change` a relocated log needs to keep following a directory after DSH 0.4 moved directories
+ * out of workspace records. A log that already recorded an environment is pinned to the old one by that last
+ * event, so the target environment is appended; a log with no such event adopts its new workspace's default
+ * environment at its next turn on its own and is left byte-identical. Appending also leaves every existing
+ * event — inherited history and delivery markers included — untouched.
+ *
+ * @param {any[]} events
+ * @param {string} environmentId
+ * @returns {any | null}
+ */
+function environmentChangeFor(events, environmentId) {
+  const target = typeof environmentId === "string" ? environmentId : "";
+  if (!target || !Array.isArray(events)) return null;
+  let current = "";
+  for (const event of events) {
+    if (event?.type === "environment/change") current = typeof event?.data?.id === "string" ? event.data.id : "";
+  }
+  if (!current || current === target) return null;
+  return { type: "environment/change", seq: nextSeqOf(events), time: Date.now(), data: { id: target } };
 }
 
 /**
@@ -786,12 +805,8 @@ export async function reconcileMoves(api) {
         if (!targetEntity) return;
         // The journal already moved the bytes, so a refused attach here is the
         // same mismatch a live move reports — and it must name it the same way.
-        await attachOrExplain(targetEntity, sessionId, targetEntity.path);
-        for (const entity of registry.list()) {
-          if (entity.id === workspaceId) continue;
-          const raw = Array.isArray(entity?.record?.sessionIds) ? entity.record.sessionIds : [];
-          if (raw.includes(sessionId)) await entity.detachSession(sessionId);
-        }
+        await attachReleasingOwners(registry, targetEntity, sessionId, () =>
+          attachOrExplain(targetEntity, sessionId, workspaceDirectory(targetEntity, registry.environments)));
       });
     }
     if (api.paths?.dataDir) await forgetMove(api.paths, sessionId).catch(() => {});

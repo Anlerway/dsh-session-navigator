@@ -52,19 +52,18 @@ export function liveSessions(ctx) {
 }
 
 /**
- * Session ids the registry holds, accepting both shapes it exposes.
+ * Session ids the registry lists.
  * @param {any} sessions
  * @returns {string[]}
  */
 function sessionIdsOf(sessions) {
   try {
-    if (Array.isArray(sessions.ids)) return sessions.ids.map(String);
     if (typeof sessions.list !== "function") return [];
     const listed = sessions.list();
     if (!Array.isArray(listed)) return [];
     const ids = [];
     for (const entry of listed) {
-      const id = typeof entry === "string" ? entry : idOf(entry);
+      const id = idOf(entry);
       if (id) ids.push(id);
     }
     return ids;
@@ -75,11 +74,11 @@ function sessionIdsOf(sessions) {
 }
 
 /**
- * @param {any} agent
+ * @param {any} entry a live agent or session
  * @returns {string | null}
  */
-function idOf(agent) {
-  const raw = agent?.id ?? agent?.session?.id;
+function idOf(entry) {
+  const raw = entry?.id;
   if (raw === undefined || raw === null) return null;
   const id = String(raw);
   return id === "" ? null : id;

@@ -5,7 +5,7 @@
   "type": "module",
   "engines": {
     "node": "^22.15.0 || >=24.0.0",
-    "dsh": ">=0.3.0-rc.1"
+    "dsh": ">=0.3.0"
   },
   "main": "./src/index.js",
   "icon": "./assets/icon.png",

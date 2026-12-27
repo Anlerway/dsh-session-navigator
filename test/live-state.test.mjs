@@ -29,18 +29,17 @@ test("the agent registry answers, running and idle split apart", () => {
   assert.deepEqual([...live.idle], ["session-2"]);
 });
 
-test("a session id is read off the agent, and off a nested session too", () => {
+test("a session id is read only from the entry's top-level id", () => {
   const ctx = contextWith({
     agents: registryOf([
       // AgentRegistry hands out Agent instances, whose id *is* the session id.
       { id: "session-1", status: "running" },
-      // Older shapes nested the session one level down; both are accepted.
+      // A nested session object is not an Agent row and is ignored.
       { session: { id: "session-2" }, status: "running" },
     ]),
   });
   const live = liveSessions(ctx);
-  assert.equal(live.running.size, 2);
-  assert.ok(live.running.has("session-2"));
+  assert.deepEqual([...live.running], ["session-1"]);
 });
 
 test("a replaced agent keeps the session id, and the newest entry wins", () => {
@@ -69,18 +68,16 @@ test("an agent with no id is skipped instead of being reported as an empty id", 
 });
 
 test("without the agent row, the session registry lists sessions but marks none running", () => {
-  const ctx = contextWith({ sessions: { ids: ["session-1", "session-2"] } });
+  const ctx = contextWith({ sessions: { list: () => [{ id: "session-1" }, { id: "session-2" }] } });
   const live = liveSessions(ctx);
   assert.equal(live.source, "sessions");
   assert.equal(live.running.size, 0, "a loaded session is not a running one");
   assert.deepEqual([...live.idle], ["session-1", "session-2"]);
 });
 
-test("the session registry is read in whichever shape it exposes", () => {
-  const listed = contextWith({ sessions: { list: () => ["session-1", { id: "session-2" }] } });
+test("the session registry lists loaded sessions through list()", () => {
+  const listed = contextWith({ sessions: { list: () => [{ id: "session-1" }, {}, { id: "session-2" }] } });
   assert.deepEqual([...liveSessions(listed).idle], ["session-1", "session-2"]);
-  const keyed = contextWith({ sessions: { ids: ["session-3"] } });
-  assert.deepEqual([...liveSessions(keyed).idle], ["session-3"]);
 });
 
 test("no registry at all is answered, not thrown", () => {

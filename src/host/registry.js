@@ -13,7 +13,7 @@ import { getService } from "../capabilities.js";
  * @returns {any}
  */
 export function registryOrNull(ctx) {
-  const registry = getService(ctx, "workspaceRegistry") ?? getService(ctx, "workspaces");
+  const registry = getService(ctx, "workspaceRegistry");
   return registry && typeof registry.list === "function" ? registry : null;
 }
 
@@ -33,9 +33,7 @@ function entityOf(registry, workspaceId) {
  * @returns {string[]}
  */
 function idsOf(entity) {
-  if (Array.isArray(entity?.record?.sessionIds)) return entity.record.sessionIds;
-  if (Array.isArray(entity?.sessionIds)) return entity.sessionIds;
-  return [];
+  return Array.isArray(entity?.record?.sessionIds) ? entity.record.sessionIds : [];
 }
 
 /**
@@ -63,8 +61,7 @@ export function holdersOf(registry, sessionId) {
  * @returns {Promise<void>}
  */
 export async function enqueue(registry, operation) {
-  if (typeof registry.enqueueOperation === "function") return registry.enqueueOperation(operation);
-  return operation();
+  return registry.enqueueOperation(operation);
 }
 
 /**

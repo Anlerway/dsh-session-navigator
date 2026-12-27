@@ -7,6 +7,7 @@
 import { mkdir, realpath } from "node:fs/promises";
 
 import { codedError } from "../store/sidecar.js";
+import { workspaceDirectory } from "../sources/workspaces.js";
 import { releaseWriters, stopSession } from "./live-session.js";
 import { registryOrNull } from "./registry.js";
 
@@ -113,16 +114,18 @@ export function registryOf(ctx) {
  *
  * @param {any} registry
  * @param {any} target
- * @returns {{ id: string, title: string, path: string }}
+ * @returns {{ id: string, title: string, path: string, environmentId: string }}
  */
 export async function resolveTarget(registry, target) {
   const workspaceId = typeof target?.workspaceId === "string" ? target.workspaceId : "";
   if (!workspaceId) throw codedError("bad-request", "a target workspace id is required");
   const entity = registry.list().find((candidate) => candidate?.id === workspaceId);
   if (!entity) throw codedError("workspace-not-found", `workspace ${workspaceId} does not exist`);
-  const path = typeof entity.path === "string" ? entity.path : "";
+  // DSH 0.3 keeps the directory on the entity; 0.4 keeps it in the environment named by defaultEnvironmentId.
+  const path = workspaceDirectory(entity, registry.environments);
   if (!path) throw codedError("workspace-not-found", `workspace ${workspaceId} has no directory`);
-  return { id: workspaceId, title: entity.title || workspaceId, path };
+  const environmentId = typeof entity.defaultEnvironmentId === "string" ? entity.defaultEnvironmentId : "";
+  return { id: workspaceId, title: entity.title || workspaceId, path, environmentId };
 }
 
 /**
@@ -179,6 +182,39 @@ export async function attachThroughIndex(ctx, entity, sessionId, workspacePath, 
     if (/** @type {any} */ (error)?.code !== "workspace-path-mismatch") throw error;
     if (!(await writeLedger(entity, sessionId))) throw error;
     ctx?.logger?.warn?.(`session-navigator: attach refused for ${sessionId} (${/** @type {any} */ (error)?.message ?? error}); wrote the membership ledger directly`);
+  }
+}
+
+/**
+ * Attach a session to its new workspace after releasing every other owner.
+ * DSH 0.4 refuses an attach while another workspace still accounts the session
+ * (`WORKSPACE_SESSION_OWNED`), so a move has to detach the old owner first;
+ * detaching here rather than after the attach also works on 0.3, where the
+ * registry tolerates two accounts for a moment. If the attach still fails, the
+ * previous owners are put back so a failed move leaves the accounting untouched.
+ *
+ * @param {any} registry workspace registry
+ * @param {any} targetEntity workspace entity receiving the session
+ * @param {string} sessionId
+ * @param {() => Promise<void>} attach the attach operation to perform
+ * @returns {Promise<void>}
+ */
+export async function attachReleasingOwners(registry, targetEntity, sessionId, attach) {
+  const owners = () => registry.list().filter((entity) => {
+    if (entity.id === targetEntity.id) return false;
+    const raw = Array.isArray(entity?.record?.sessionIds) ? entity.record.sessionIds : [];
+    return raw.includes(sessionId);
+  });
+  const detached = [];
+  try {
+    for (const owner of owners()) {
+      await owner.detachSession(sessionId);
+      detached.push(owner);
+    }
+    await attach();
+  } catch (error) {
+    for (const owner of detached) await owner.attachSession(sessionId).catch(() => {});
+    throw error;
   }
 }
 

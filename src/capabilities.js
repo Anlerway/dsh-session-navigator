@@ -5,8 +5,8 @@
  */
 
 /**
- * Read one Cordis service off the plugin context: `ctx.get()` is the supported accessor, but a row
- * may also sit on the context object, so try both — a kernel change either way cannot break the probe.
+ * Read one Cordis service off the plugin context through `ctx.get()`, the accessor DSH 0.3.0+
+ * exposes. An accessor that throws is treated as absent.
  *
  * @param {any} ctx
  * @param {string} name
@@ -14,15 +14,7 @@
  */
 export function getService(ctx, name) {
   try {
-    if (typeof ctx?.get === "function") {
-      const value = ctx.get(name);
-      if (value !== undefined && value !== null) return value;
-    }
-  } catch {
-    /* An accessor that throws is treated as absent. */
-  }
-  try {
-    return ctx?.[name];
+    return ctx?.get?.(name) ?? undefined;
   } catch {
     return undefined;
   }
@@ -33,7 +25,7 @@ export function getService(ctx, name) {
  * @param {{ dataDir?: string, component?: string }} [extra] */
 export function capabilities(ctx, extra = {}) {
   const webServer = getService(ctx, "webServer");
-  const workspaces = getService(ctx, "workspaceRegistry") ?? getService(ctx, "workspaces");
+  const workspaces = getService(ctx, "workspaceRegistry");
   const sessions = getService(ctx, "sessions");
   const persistence = getService(ctx, "sessionPersistence");
   const agents = getService(ctx, "agents");
@@ -52,7 +44,7 @@ export function capabilities(ctx, extra = {}) {
        reading it off the registry is exactly what the move path itself requires. */
     move: typeof workspaces?.list === "function" && typeof workspaces?.enqueueOperation === "function",
     sessions: Boolean(sessions),
-    /* Either API shape is enough; the older one has no `locate`. A resolvable registry means the service resolved. */
+    /* A resolvable registry means the service resolved. */
     sessionPersistence: Boolean(persistence),
     agents: Boolean(agents),
     dataDir: extra.dataDir ?? null,

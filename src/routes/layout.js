@@ -8,12 +8,12 @@ import { optionalObject, requireIdArray } from "../validate.js";
 
 export const layoutRoutes = {
 
-  /** Virtual re-homing: show a session under another container without moving its directory. DSH derives the workspace from the header `cwd`, and changing that means moving the payload, which hard rule 1 forbids; so a drop into ungrouped (or back into a workspace) only writes a grouping override to the sidecar and the file stays where DSH put it. `{ ids, parent }`: `parent` is a container node id, and omitting it or passing the node the session already lives in clears the override. Failure codes bad-request, session-not-found. */
+  /** Re-home sessions: show a session under another container, moving its payload only when a cross-workspace drop asks for it. DSH derives the workspace from the header `cwd`, so a virtual drop into ungrouped (or back into the same workspace) only writes a grouping override to the sidecar; `move: true` lets a drop onto another workspace (its row or a folder inside it) run the real `/move` transaction first. `{ ids, parent, move? }`: `parent` is a container node id, and omitting it or passing the node the session already lives in clears the override. Failure codes bad-request, session-not-found. */
   "POST /sessions/placement": async (api, req) => {
     const body = optionalObject(req.body);
     const ids = requireIdArray(body.ids, "ids", { message: "ids is required" });
     const parent = typeof body.parent === "string" && body.parent ? body.parent : "";
-    // `move: true` turns a cross-workspace drop into a real move: a folder is a sub-group of its own workspace and a session from elsewhere would be refused underneath it, so with move the payload changes home into the workspace of the folder first (header cwd rewritten, directories moved, the same transaction as cut and paste) and the placement then just puts it in the folder. Without it this stays purely virtual.
+    // `move: true` turns a cross-workspace drop into a real move: a folder is a sub-group of its own workspace and a session from elsewhere would be refused underneath it, and a workspace row has the same ownership rule. With move the payload changes home into the destination workspace first (header cwd rewritten, directories moved, the same transaction as cut and paste); the placement then puts it in the folder or on the workspace row. Without it this stays purely virtual.
     const wantsMove = body.move === true;
     // One listing answers every question: which ids exist, which are subagents, what the parent accepts, who sits in another workspace.
     const snapshot = await api.reader.snapshot({});
@@ -34,29 +34,29 @@ export const layoutRoutes = {
       const node = tree.nodes[parent];
       if (!node) throw badRequest("parent node does not exist");
       if (!canAcceptSessions(parent, tree)) throw badRequest("this container cannot hold sessions");
-      if (node.kind === "folder" && !node.fixed) {
-        const home = nearestWorkspace(parent, tree);
-        const byId = new Map(snapshot.sessions.map((session) => [session.id, session]));
-        const foreign = ids.filter((id) => {
-          const session = byId.get(id);
-          return session ? (session.workspaceId ?? null) !== home : false;
-        });
-        // Without move it is still refused: a virtual placement across workspaces would put the row in a container outside the workspace counts.
-        if (foreign.length > 0 && !wantsMove) {
-          throw badRequest("这个文件夹只接受它所在工作区里的会话");
-        }
-        if (foreign.length > 0) {
-          if (!home) throw badRequest("这个文件夹不在任何工作区里");
-          const outcome = await moveSessions(api, { ids: foreign, target: { workspaceId: home } });
-          for (const row of outcome?.results ?? []) {
-            if (row && row.ok === false) {
-              failed.push({
-                sessionId: String(row.sessionId ?? ""),
-                code: String(row.code ?? "io-error"),
-                message: String(row.message ?? ""),
-              });
-            } else if (row) moved.push(String(row.sessionId));
-          }
+      const home = nearestWorkspace(parent, tree);
+      const byId = new Map(snapshot.sessions.map((session) => [session.id, session]));
+      const foreign = ids.filter((id) => {
+        const session = byId.get(id);
+        return session ? (session.workspaceId ?? null) !== home : false;
+      });
+      // A folder outside the session's workspace has no valid virtual placement: without `move`
+      // refuse it, with `move` change home first. A workspace row is the same destination in that
+      // respect: with `move`, a session dropped on another workspace must actually change home,
+      // otherwise the placement is ignored by the tree and the row snaps back.
+      if (node.kind === "folder" && !node.fixed && foreign.length > 0 && !wantsMove) {
+        throw badRequest("这个文件夹只接受它所在工作区里的会话");
+      }
+      if (wantsMove && home && foreign.length > 0) {
+        const outcome = await moveSessions(api, { ids: foreign, target: { workspaceId: home } });
+        for (const row of outcome?.results ?? []) {
+          if (row && row.ok === false) {
+            failed.push({
+              sessionId: String(row.sessionId ?? ""),
+              code: String(row.code ?? "io-error"),
+              message: String(row.message ?? ""),
+            });
+          } else if (row) moved.push(String(row.sessionId));
         }
       }
     }

@@ -1,11 +1,11 @@
-Notas da versão: V1.4.1
+Notas da versão: V1.4.2
 
 Principais mudanças
 
-* Corrigido o problema que impedia a exibição do estado das sessões de funcionar no DSH 0.3.0
-* As abas de sessão abertas agora permitem fechar várias abas com o botão direito e reordená-las arrastando
-* Adicionados cartões de pré-visualização ao passar o ponteiro por sessões, áreas de trabalho e pastas
-* Corrigida a sincronização de renomeação na barra lateral e outros problemas relacionados
-* Melhorada a exibição do estado de execução das sessões: os diretórios pai agora podem mostrar um resumo desse estado
-* A barra lateral agora lembra quais ramos você expandiu
-* Melhorada a apresentação e a navegação dos atalhos da barra lateral
+* O aspecto do ponteiro na lista em árvore da barra lateral foi ajustado
+* Ao arrastar a barra de título de uma janela flutuante maximizada, ela é restaurada como janela normal
+* As abas agora podem ser fechadas com o botão do meio do mouse
+* A barra lateral agora suporta ordenação manual, e a apresentação ao arrastar para o diretório raiz foi aprimorada
+* Corrigido o problema do botão de filtro da barra lateral que não abria
+* A compatibilidade com versões do DSH anteriores à 0.3.0 foi removida e os testes de compatibilidade com a 0.4.0 foram aprovados
+* Corrigidos erros ao mover sessões entre áreas de trabalho

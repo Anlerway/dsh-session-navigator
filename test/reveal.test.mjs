@@ -50,8 +50,9 @@ const liveLog = join("C:", "data", "sessions", "p-alpha", "session-1", "session.
 
 /** @param {{ sessions?: any[], entries?: Record<string, any> }} [options] */
 function apiWithLogs({ sessions = [], entries = {} } = {}) {
+  const sessionController = { openWorkspacePath: async (request) => opened.push(request) };
   return {
-    ctx: { sessionController: { openWorkspacePath: async (request) => opened.push(request) } },
+    ctx: { get: (name) => (name === "sessionController" ? sessionController : undefined) },
     paths: { trashDir },
     reader: { snapshot: async () => ({ sessions }) },
     documents: { trash: { read: async () => ({ entries }) } },
@@ -160,7 +161,7 @@ test("when the OS has no opener, DSH still gets the hand-off", async () => {
 test("neither the OS nor DSH can open the path: the error surfaces", async () => {
   const api = apiWithLogs({ sessions: [{ id: "s1", logPath: liveLog }] });
   api.openInFileManager = async () => false;
-  api.ctx.sessionController.openWorkspacePath = async () => {
+  api.ctx.get("sessionController").openWorkspacePath = async () => {
     throw new Error("Path has no verified Host path");
   };
   await assert.rejects(() => revealSessionFile(api, "s1"), /no verified Host path/);

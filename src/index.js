@@ -217,7 +217,7 @@ export function apply(ctx) {
       dshHome: () => dshHome(),
       // The live service is optional: `getService` is asked again on every read, so rows that appear only after this
       // plugin loaded are picked up too.
-      workspaceService: () => getService(ctx, "workspaceRegistry") ?? getService(ctx, "workspaces"),
+      workspaceService: () => getService(ctx, "workspaceRegistry"),
       runningIds: () => runningSessionIds(ctx),
       // The sidecar adds user folders, placement and the bin index to the derived tree; broken documents degrade inside
       // the reader to "no folders, empty bin" instead of taking the whole listing down.

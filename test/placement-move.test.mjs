@@ -1,7 +1,7 @@
 /**
  * POST /sessions/placement: a folder inside a workspace re-homes the session for real when
- * `move: true` is passed. A drop on Ungrouped or on a workspace stays virtual (the payload stays
- * where DSH put it), while a drop on a folder inside another workspace moves the payload.
+ * `move: true` is passed. A drop on Ungrouped stays virtual (the payload stays where DSH put it),
+ * while a drop on another workspace or a folder inside it moves the payload.
  */
 
 import test from "node:test";
@@ -101,7 +101,10 @@ function fakeApi({ home, registry, tree, sessions, running = [] }) {
   return {
     state,
     ctx: {
-      get: (name) => (name === "workspaceRegistry" ? registry : undefined),
+      get(name) {
+        if (name === "workspaceRegistry") return registry;
+        return this[name];
+      },
       sessions: { get: (id) => (running.includes(id) ? { id } : undefined) },
       // "open" alone no longer blocks a move: only a generating agent does, so
       // the fixture has to show the run, not just the row on screen.
@@ -188,6 +191,38 @@ test("`move: true` re-homes the payload and then files it inside the folder", as
     const artifact = await readArtifact(movedLog);
     assert.equal(artifact.header.cwd, targetPath, "the header cwd follows the payload");
     assert.deepEqual(artifact.events.map((event) => event.seq), [0, 1], "the events are carried over unchanged");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("`move: true` re-homes the payload when dropped on another workspace row", async () => {
+  const { api, logs, cleanup, home, targetPath } = await scene();
+  try {
+    const result = await placement(api, { body: { ids: ["s1"], parent: "w-ws-target", move: true }, headers: {} });
+    assert.deepEqual(result.moved, ["s1"]);
+    assert.deepEqual(result.failed, []);
+    assert.equal(result.parent, "w-ws-target");
+    assert.equal(result.sessionPlacement.s1, "w-ws-target");
+    const movedLog = logIn(home, targetPath, "s1");
+    assert.ok(existsSync(movedLog), "the log now sits under the target workspace's project key");
+    assert.ok(!existsSync(logs.s1), "and it is gone from the source workspace");
+    const artifact = await readArtifact(movedLog);
+    assert.equal(artifact.header.cwd, targetPath, "the header cwd follows the payload");
+  } finally {
+    await cleanup();
+  }
+});
+
+test("a drop on another workspace without `move` stays virtual and does not touch the payload", async () => {
+  const { api, logs, cleanup, home, targetPath } = await scene();
+  try {
+    const result = await placement(api, { body: { ids: ["s1"], parent: "w-ws-target" }, headers: {} });
+    assert.deepEqual(result.moved, []);
+    assert.deepEqual(result.failed, []);
+    assert.equal(result.sessionPlacement.s1, "w-ws-target");
+    assert.ok(existsSync(logs.s1));
+    assert.ok(!existsSync(logIn(home, targetPath, "s1")));
   } finally {
     await cleanup();
   }

@@ -774,7 +774,7 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
 /* A row or tree entry that accepts a drop lights up while dragging over it. */
 .se-shell .row.drop{background:color-mix(in oklab, var(--sm-accent) 12%, transparent);outline:1px dashed color-mix(in oklab, var(--sm-accent) 60%, transparent);outline-offset:-2px}
 .se-shell .row[draggable="true"]{cursor:default}
-.se-shell .trow[draggable="true"] .lbl{cursor:grab}
+.se-shell .trow[draggable="true"] .lbl{cursor:pointer}
 .se-shell .note{width:100%;min-height:96px;resize:vertical;padding:8px 9px;border-radius:6px;
   border:1px solid var(--sm-border-soft);background:color-mix(in oklab, var(--sm-text) 3%, transparent);
   color:var(--sm-text);font:inherit;font-size:12.5px;line-height:1.5}

@@ -13,6 +13,8 @@ import { loadClientBundle } from "./support/client-bundle.mjs";
 const EXPOSE = [
   "freeMin",
   "clampedFree",
+  "centeredFreeBox",
+  "restoredFree",
   "resizedFree",
   "encodeRect",
   "rectPx",
@@ -102,6 +104,58 @@ test("a dragged card is pushed back on screen", () => {
     top: 10,
     width: 560,
     height: 360,
+  });
+});
+
+test("a card with no stored rectangle restores to the stylesheet's centred box", () => {
+  const { centeredFreeBox } = api();
+  // 1280×800: min(1100px, 94vw) = 1100 wide, min(720px, 90vh) = 720 high, centred in the workspace.
+  assert.deepEqual(centeredFreeBox({ width: 1280, height: 800 }), { left: 90, top: 40, width: 1100, height: 720 });
+  // With the app chrome clearing the top, the box is centred below that edge, not in the whole window.
+  assert.deepEqual(centeredFreeBox({ width: 1280, height: 800, top: 64 }), {
+    left: 90,
+    top: 72,
+    width: 1100,
+    height: 720,
+  });
+  // A short window loses the 8px shadow gutter from the box and keeps its top on the safe edge.
+  assert.deepEqual(centeredFreeBox({ width: 700, height: 500, top: 64 }), {
+    left: 21,
+    top: 64,
+    width: 658,
+    height: 428,
+  });
+});
+
+test("dragging a maximised titlebar restores the card under the pointer", () => {
+  const { restoredFree } = api();
+  const box = { left: 100, top: 100, width: 900, height: 600 };
+  // Grabbed a quarter of the way across: the restored card puts the same quarter of its own width
+  // under the pointer, so the titlebar does not jump away from the hand.
+  assert.deepEqual(restoredFree(box, 320, { width: 1280, height: 800 }), {
+    left: 95,
+    top: 0,
+    width: 900,
+    height: 600,
+  });
+  assert.deepEqual(restoredFree(box, 960, { width: 1280, height: 800 }), {
+    left: 285,
+    top: 0,
+    width: 900,
+    height: 600,
+  });
+  // The restored card still obeys the screen edges and the shared chrome clearance.
+  assert.deepEqual(restoredFree(box, 5000, { width: 1280, height: 800 }), {
+    left: 380,
+    top: 0,
+    width: 900,
+    height: 600,
+  });
+  assert.deepEqual(restoredFree(box, -100, { width: 1280, height: 800, top: 64 }), {
+    left: 0,
+    top: 64,
+    width: 900,
+    height: 600,
   });
 });
 

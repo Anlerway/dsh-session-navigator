@@ -1,11 +1,11 @@
-Versionshinweise: V1.4.1
+Versionshinweise: V1.4.2
 
 Wichtigste Änderungen
 
-* Das Problem wurde behoben, dass die Anzeige des Sitzungsstatus in DSH 0.3.0 ausfiel
-* Geöffnete Sitzungs-Tabs unterstützen jetzt das Schließen mehrerer Tabs per Rechtsklick sowie das Umsortieren durch Ziehen
-* Sitzungen, Arbeitsbereiche und Ordner zeigen jetzt Vorschaukarten beim Überfahren
-* Die Synchronisierung von Umbenennungen in der Seitenleiste und damit zusammenhängende Probleme wurden behoben
-* Die Anzeige des Ausführungsstatus von Sitzungen wurde verbessert; übergeordnete Verzeichnisse zeigen nun einen zusammengefassten Ausführungsstatus
-* Die Seitenleiste merkt sich jetzt, welche Zweige Sie aufgeklappt haben
-* Die Darstellung und Navigation von Schnellzugriffen in der Seitenleiste wurden verbessert
+* Die Mauszeigerdarstellung in der Baumliste der Seitenleiste wurde angepasst
+* Wird bei einem maximierten schwebenden Fenster die Titelleiste gezogen, wird es wieder als normales Fenster angezeigt
+* Tabs lassen sich jetzt mit der mittleren Maustaste schließen
+* Die Seitenleiste unterstützt jetzt manuelles Sortieren, und das Ziehen in das Stammverzeichnis wird besser dargestellt
+* Ein Fehler wurde behoben, durch den sich die Filterschaltfläche der Seitenleiste nicht öffnen ließ
+* Die Kompatibilität mit DSH-Versionen vor 0.3.0 wurde entfernt; der Kompatibilitätstest mit 0.4.0 wurde bestanden
+* Fehler beim Verschieben von Sitzungen zwischen Arbeitsbereichen wurden behoben

@@ -284,7 +284,7 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
   `reveal` / `window-open` / `window-closed` / `changed` / `theme-changed` / `lang-changed`；
 - 词典注册：`ctx.locale.register(NS, LOCALE_TABLES)`，`LOCALE_TABLES` 按语言码装十种语言的 `settings`（见 [i18n.md](i18n.md)）。
 
-**右侧栏**（`src/client/24b-dock-host.js`）以 tab 类型注册，不走插槽：`ctx.sidebarRightTabs.register({ id: "dsh-session-navigator", kind: "session-navigator", keepMounted: true, title })` 定义，`ctx.slots.register({ name: "sidebar.right.pane.tab", key: "dsh-session-navigator" }, DockBody)` 给正文。标题是 thunk（`() => T("dock.sessionBrowser")`），正文用宿主注入的 `useTabInfo` 拿到 `tab.actions.close()` 关自己：右侧栏不给正文 tabId，「关掉我」只能从钩子来。`keepMounted: true` 让面板的滚动、选中与导航穿过隐藏和会话切换活下来。右侧栏按会话存放，没有会话时 `openTab` 拒绝，`launchExplorer` 据此退回浮窗并把原因写进 `launchHint`（宿主没有 `sidebarRightTabs` 时同理，0.2.x 就是这种情况）。这两个服务走 `serviceOf` 与 `ctx.inject(["sidebarRightTabs"])` 探测，**不写进** `inject` 列表，老宿主会一直 PENDING；`register` / `openTab` 两个方法用 `serviceProperty` 读再 `call` 回去（守卫句柄上的属性读会抛，见本节开头）。
+**右侧栏**（`src/client/24b-dock-host.js`）以 tab 类型注册，不走插槽：`ctx.sidebarRightTabs.register({ id: "dsh-session-navigator", kind: "session-navigator", keepMounted: true, title })` 定义，`ctx.slots.register({ name: "sidebar.right.pane.tab", key: "dsh-session-navigator" }, DockBody)` 给正文。标题是 thunk（`() => T("dock.sessionBrowser")`），正文用宿主注入的 `useTabInfo` 拿到 `tab.actions.close()` 关自己：右侧栏不给正文 tabId，「关掉我」只能从钩子来。`keepMounted: true` 让面板的滚动、选中与导航穿过隐藏和会话切换活下来。右侧栏按会话存放，没有会话时 `openTab` 拒绝，`launchExplorer` 据此退回浮窗并把原因写进 `launchHint`（宿主没有 `sidebarRightTabs` 时同理）。这两个服务走 `serviceOf` 与 `ctx.inject(["sidebarRightTabs"])` 探测，**不写进** 插件的 `inject` 列表；`register` / `openTab` 两个方法用 `serviceProperty` 读再 `call` 回去（守卫句柄上的属性读会抛，见本节开头）。
 
 三种打开方式共用一次关闭：×、Esc、点遮罩、再按一次 `panel.open` 都走 `requestPanelClose(reason)`，docked 先关 tab 再关面板（留下空栏等于没关），浮窗只关面板。`panelStore` 是单例，所以浮窗与 docked 互斥：`DockBody` 挂载时把浮窗遮罩层按下去，卸载时复位。
 
@@ -610,8 +610,8 @@ DSH 自己那一份。于是「自己的侧边栏」直接接管那一格：工�
 高亮每 250ms 读一次 `mainReference`，点行时先乐观置位再打开——侧栏跟不跟得上点击，是这类界面最先被
 察觉的毛病。
 
-相对时间的词是插件自己的（`刚刚` / `{0}分钟` / `{0}小时` / `{0}天` / `{0}个月`），没有走宿主的
-`time.*`：那组键比我们支持的宿主年轻，0.2.2-rc.5 的包里一个都没有，问它只会把键名 `time.minutes` 印在行上。
+相对时间的词是插件自己的（`刚刚` / `{0}分钟` / `{0}小时` / `{0}天` / `{0}个月`），不走宿主的
+`time.*`。
 
 
 两个新建入口都在树头部：`新建工作区` 按宿主自己的顺序走——`uiWorkspace.pickDirectory()` 选目录，再
@@ -629,7 +629,7 @@ store 里，挂载时会把最后一次请求重放一遍——于是每次切�
 树上有两件常用动作，都走面板已有的路由，侧栏不另立规则：
 
 - **拖动换家**。会话拖到容器上 → `POST /sessions/placement` 且带 `move: true`（与面板的粘贴同一条调用）：
-  同工作区里只是虚拟换家，落到另一个工作区里的文件夹时是**真搬家**，会话被拉进那个工作区；文件夹与工作区拖到容器上 →
+  同工作区里只是虚拟换家，落到另一个工作区行或它里面的文件夹时是**真搬家**，会话被拉进那个工作区；文件夹与工作区拖到容器上 →
   `POST /nodes/:id/move`（真搬家）。只有容器接、且只接它宣称的：`accepts.session` 收会话，
   `accepts.folder` 收文件夹。固定行分两种：未分组是真容器（宿主的 `holdsDirectories` 认它），目录拖上去照搬；
   收藏 / 待办 收的是**引用**——拖进去写 `POST /shortcuts { kind, targetId, parent }`（`kind` 取

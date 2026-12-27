@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createReader } from "../src/sources/reader.js";
-import { readWorkspaceService } from "../src/sources/workspaces.js";
+import { readWorkspaceFile, readWorkspaceService } from "../src/sources/workspaces.js";
 
 function makeReader(dshHome, service) {
   return createReader({
@@ -118,4 +118,38 @@ test("a default that is still registered keeps its label", async () => {
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+});
+test("a DSH 0.4 registry file resolves workspace directories through its environments table", async () => {
+  const home = await mkdtemp(join(tmpdir(), "default-ws-"));
+  try {
+    await mkdir(join(home, "storages"), { recursive: true });
+    await writeFile(
+      join(home, "storages", "workspace.json"),
+      JSON.stringify({
+        unit: { name: "workspace", version: 3 },
+        global: { initialized: true, workspaceIds: ["w-a"], defaultWorkspaceId: "w-a" },
+        tables: {
+          workspaces: { "w-a": { defaultEnvironmentId: "env-a", title: "", sessionIds: [] } },
+          environments: { "env-a": { id: "env-a", resources: [{ kind: "dir", path: "/tmp/from-env" }] } },
+        },
+      }),
+    );
+
+    const registry = await readWorkspaceFile(home);
+    assert.equal(registry.workspaces.get("w-a").path, "/tmp/from-env", "0.4 keeps the directory on the environment");
+    assert.equal(registry.workspaces.get("w-a").title, "from-env", "an unnamed workspace is named after its directory");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("the live DSH 0.4 service resolves directories through registry.environments", () => {
+  const registry = readWorkspaceService({
+    list: () => [{ id: "w1", title: "", defaultEnvironmentId: "env-1", sessionIds: [] }],
+    environments: { mainDirectory: (id) => (id === "env-1" ? "/tmp/live-env" : null) },
+    archivedSessionIds: [],
+    pinnedSessionIds: [],
+  });
+  assert.equal(registry.workspaces.get("w1").path, "/tmp/live-env");
+  assert.equal(registry.workspaces.get("w1").title, "live-env");
 });

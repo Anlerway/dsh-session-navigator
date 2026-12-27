@@ -105,10 +105,21 @@
        * top-left corner. Both run on window listeners, so a fast pointer that leaves the card keeps
        * dragging instead of sticking. */
       const beginFreeGesture = (event, mode) => {
-        if (docked || maximized || event.button !== 0) return;
+        if (docked || event.button !== 0) return;
+        // A maximised card has no edges to resize, but its titlebar is still a move handle: the first
+        // real movement restores it under the pointer, the way a maximised window behaves on Windows.
+        if (maximized && mode !== "move") return;
         const box = shellRef.current?.getBoundingClientRect?.();
         if (!box) return;
-        const from = { left: box.left, top: box.top, width: box.width, height: box.height };
+        const view = viewportSize();
+        const restored = maximized
+          ? restoredFree(
+              (freeRect ? rectPx(adaptRect(freeRect, sizing, view), view) : null) ?? centeredFreeBox(view),
+              event.clientX,
+              view,
+            )
+          : null;
+        const from = restored ?? { left: box.left, top: box.top, width: box.width, height: box.height };
         const startX = event.clientX;
         const startY = event.clientY;
         let landed = freeRect;
@@ -118,6 +129,7 @@
           const dy = moveEvent.clientY - startY;
           // A few pixels of slack: a press that shifts by one pixel is still a click.
           if (!live && Math.abs(dx) + Math.abs(dy) < 3) return;
+          if (!live && maximized) setMax(false);
           live = true;
           const pixels =
             mode === "move"
@@ -767,8 +779,7 @@
     /** Keep a rectangle on screen: a card whose titlebar is dragged above the window cannot be picked up
      * again, and a resize is not allowed to leave a sliver of a panel behind. The 8px of slack is the
      * shadow's; a viewport of zero (unit tests, SSR) clamps nothing, the same as the floating ball. */
-    function clampedFree(rect) {
-      const view = viewportSize();
+    function clampedFree(rect, view = viewportSize()) {
       const safeTop = view.top > 0 ? view.top : 0;
       const width = Math.round(clampAxis(rect.width, freeMin.width, Math.max(freeMin.width, view.width - 8)));
       const height = Math.round(clampAxis(rect.height, freeMin.height, Math.max(freeMin.height, view.height - safeTop - 8)));
@@ -778,6 +789,39 @@
         width,
         height,
       };
+    }
+    /** The stylesheet's centred default box in pixels: width min(1100px, 94vw), height min(720px, 90vh),
+     * centred below the same safe top, and clamped like any other rectangle. A maximised card whose drag
+     * begins before any rectangle was ever stored restores to this box, not to nothing. */
+    function centeredFreeBox(view) {
+      const safeTop = view.top > 0 ? view.top : 0;
+      const width = Math.min(1100, view.width * 0.94);
+      const height = Math.min(720, view.height * 0.9);
+      return clampedFree(
+        {
+          left: (view.width - width) / 2,
+          top: safeTop + (view.height - safeTop - height) / 2,
+          width,
+          height,
+        },
+        view,
+      );
+    }
+    /** Where a maximised card lands when its titlebar is dragged. Windows restores the window at its
+     * previous size and keeps the pointer at the same share of the width, so the titlebar stays under the
+     * hand instead of the box jumping to a corner; the restored top edge is the safe top the maximised box
+     * occupied, which preserves the pointer's offset inside the unchanged titlebar. */
+    function restoredFree(box, pointerX, view) {
+      const share = view.width > 0 ? clampAxis(pointerX / view.width, 0, 1) : 0.5;
+      return clampedFree(
+        {
+          left: pointerX - box.width * share,
+          top: view.top > 0 ? view.top : 0,
+          width: box.width,
+          height: box.height,
+        },
+        view,
+      );
     }
     /** A border resize moves both edges of the pair its direction names and leaves the other pair where it
      * is, so the card grows away from the side that stayed put instead of sliding. Pulling a west edge in
