@@ -36,6 +36,8 @@ function boot(extraEnv = {}) {
   /** @param {string} name @param {Function} fn */
   const ipcMain = { handle: (name, fn) => handlers.set(name, fn), on: (name, fn) => listeners.set(name, fn) };
   const windows = [];
+  /** Every cookie the helper asks Electron to store, and how many windows existed at that moment. */
+  const cookies = [];
   class WebContents extends EventEmitter {
     /** @type {boolean[]} */
     throttling = [];
@@ -96,7 +98,17 @@ function boot(extraEnv = {}) {
     powerMonitor,
     screen: { getAllDisplays: () => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }] },
     shell: { openExternal() {} },
-    session: { defaultSession: { webRequest: { onBeforeRequest() {} } } },
+    session: {
+      defaultSession: {
+        webRequest: { onBeforeRequest() {} },
+        cookies: {
+          set(details) {
+            cookies.push({ ...details, windowsAtSet: windows.length });
+            return Promise.resolve();
+          },
+        },
+      },
+    },
   };
   const env = { DSH_SE_WEB_PORT: "56851", ...extraEnv };
   const sandboxRequire = (id) => id === "electron" ? electron : require(id);
@@ -105,7 +117,7 @@ function boot(extraEnv = {}) {
   const invoke = (action) => handlers.get("se:window")({}, action);
   /** @param {any} sender */
   const warm = (sender) => listeners.get("se:warm")({ sender });
-  return { app, windows, invoke, handlers, listeners, warm, powerMonitor };
+  return { app, windows, cookies, invoke, handlers, listeners, warm, powerMonitor };
 }
 
 /** Boot the real helper with a loopback control server, so a test can send it the Host's retain/focus messages. */
@@ -164,6 +176,31 @@ test("without startup enhancement a normal helper shows on load and closing exit
   assert.equal(win.isDestroyed(), true);
   assert.equal(app.quitCalls, 1);
   assert.deepEqual(win.webContents.throttling, []);
+});
+
+test("the helper stores the Host's credential as an HttpOnly API cookie before the first window", async () => {
+  const token = "0123456789abcdef0123456789abcdef0123456789abcdef";
+  const { windows, cookies } = boot({ DSH_SE_API_TOKEN: token });
+  await sleep(0);
+  assert.equal(windows.length, 1);
+  assert.deepEqual(cookies, [
+    {
+      url: "http://127.0.0.1:56851/",
+      name: "dsh-se-session",
+      value: token,
+      path: "/session-navigator/api",
+      httpOnly: true,
+      sameSite: "strict",
+      windowsAtSet: 0,
+    },
+  ]);
+});
+
+test("without a Host-minted credential the helper writes no API cookie", async () => {
+  const { windows, cookies } = boot();
+  await sleep(0);
+  assert.equal(windows.length, 1);
+  assert.deepEqual(cookies, []);
 });
 
 test("an enhanced prewarm stays hidden, rests after its first frame, and opens the very same warmed renderer", async () => {

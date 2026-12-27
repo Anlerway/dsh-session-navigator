@@ -85,6 +85,9 @@ function redactLines(lines) {
  *   called when the helper proves the GPU cannot be used
  * @param {(level: string, message: string) => void} [options.log]
  * @param {string} [options.profileKey]
+ * @param {string} [options.apiToken] credential the Host minted for the API route. Passed as `DSH_SE_API_TOKEN` and
+ *   stored by the helper as an HttpOnly cookie in its own Chromium profile, where the Host's Connection
+ *   authentication provider accepts it; without it the helper's API requests are refused by the default admission
  * @returns {object}
  */
 export function createDetachedController(options) {
@@ -382,6 +385,7 @@ export function createDetachedController(options) {
       DSH_SE_HELPER_TOKEN: token,
       DSH_SE_HELPER_PORT: String(control.port),
       DSH_SE_WEB_PORT: String(options.webPort()),
+      DSH_SE_API_TOKEN: options.apiToken ?? "",
       DSH_SE_LANG: lang,
       DSH_SE_DATA_DIR: options.dataDir,
       DSH_SE_HELPER_MAIN: options.helperMain,

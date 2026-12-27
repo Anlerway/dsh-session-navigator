@@ -1,7 +1,7 @@
 /**
  * dsh-session-navigator — the Electron helper's main process, running *inside* the downloaded browser component, not
  * inside DSH. One window, no Node integration, no remote content: the page is the Host's own explorer route on
- * loopback, the same module the in-app panel runs, and the token stays in the preload. Shipped as a CommonJS main.
+ * loopback, and the API credential is a cookie this process stores in its own Chromium profile. Shipped as CommonJS.
  */
 
 const { app, BrowserWindow, ipcMain, powerMonitor, screen, shell, session } = require("electron");
@@ -14,6 +14,12 @@ const PORT = Number(process.env.DSH_SE_HELPER_PORT ?? 0);
 const WEB_PORT = Number(process.env.DSH_SE_WEB_PORT ?? 0);
 const DATA_DIR = process.env.DSH_SE_DATA_DIR ?? "";
 const WINDOW_FILE = DATA_DIR ? join(DATA_DIR, "detached", "window.json") : "";
+/** The credential the Host minted for this window's API requests. The API route uses the host's default admission, and
+ * the Host's Connection provider accepts this value as a cookie: the window cannot present DSH's own session cookie,
+ * which lives in another process's profile and its private IPC. */
+const API_TOKEN = process.env.DSH_SE_API_TOKEN ?? "";
+/** Must match ADMISSION_COOKIE in src/host/admission.js; this file ships without that module. */
+const API_COOKIE = "dsh-se-session";
 /** Startup enhancement is decided by the Host: only an enabled wallpaper with the switch on launches us hidden, and
  * only while those conditions hold does closing keep the warmed renderer. There is no timer and no on-disk copy. */
 const startHidden = process.env.DSH_SE_PREWARM === "1";
@@ -50,11 +56,34 @@ function normalizeLang(value) {
 let pageLang = normalizeLang(process.env.DSH_SE_LANG) || "zh";
 
 /** The page the window shows: the Host's own route on loopback rather than a `loadFile` copy, because sharing an
- * origin with `/session-navigator/api` is what lets it load the panel's module and call the API without a token.
+ * origin with `/session-navigator/api` is what lets it load the panel's module and call the API with the cookie
+ * installed in this profile before the window opens.
  * @returns {string} the page URL, or "" when the port is unknown */
 function pageUrl() {
   if (!WEB_PORT) return "";
   return `http://127.0.0.1:${WEB_PORT}/session-navigator/api/ui?lang=${pageLang}`;
+}
+
+/**
+ * Store the Host's credential in this process's own Chromium profile, scoped to the API path. The Host only accepts
+ * this cookie from a Connection provider it registered, so nothing else is granted by writing it here. A failure is
+ * logged and the window still opens: the Host then refuses the API requests, which the page already handles.
+ * @returns {Promise<void>}
+ */
+async function installApiCookie() {
+  if (!API_TOKEN || !WEB_PORT) return;
+  try {
+    await session.defaultSession.cookies.set({
+      url: `http://127.0.0.1:${WEB_PORT}/`,
+      name: API_COOKIE,
+      value: API_TOKEN,
+      path: "/session-navigator/api",
+      httpOnly: true,
+      sameSite: "strict",
+    });
+  } catch (error) {
+    console.error(`session-navigator detached: could not store the API credential (${error?.message ?? error})`);
+  }
 }
 
 /** Switch the page's language, reloading it when it has to change: the shim fixes its dictionary at load, so a new
@@ -394,12 +423,13 @@ function createWindow() {
     // only ever seen if the page fails to load at all.
     backgroundColor: CAPTION_FALLBACK.color,
     webPreferences: {
-      // The page and the API share an origin, so the preload carries no API access and no helper token.
+      // The page and the API share an origin and the API cookie is HttpOnly in this profile, so the preload carries
+      // no API access and no credential.
       preload: join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      // The preload attaches the Host token to API requests, so the page needs network access to 127.0.0.1 only.
+      // The page fetches its module and the API on loopback only, so network access is limited to 127.0.0.1.
       webSecurity: true,
       // This window is a monitor: opened, left in the background, read later. Chromium throttles timers in a hidden
       // page — the 1 s status pull collapses to about a call a minute — so throttling is off for this window alone
@@ -534,7 +564,7 @@ app.on("child-process-gone", (_event, details) => {
   }
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // The page comes from the Host on loopback, and no other origin may share its session: local assets, devtools and
   // loopback pass; everything else is cancelled before it leaves.
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
@@ -547,6 +577,8 @@ app.whenReady().then(() => {
       /^(https?|wss?):\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url);
     callback({ cancel: !allowed });
   });
+  // Before the page exists: every request it makes to the Host must present this cookie.
+  await installApiCookie();
   connectControl();
   createWindow();
   powerMonitor.on("on-battery", sendPower);

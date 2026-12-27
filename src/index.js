@@ -12,6 +12,7 @@ import { tagVocabulary } from "./domain/annotations.js";
 import { mergeSettings, normalizeSettings } from "./domain/settings.js";
 import { dshHome } from "./dsh/home.js";
 import { statusFor } from "./errors.js";
+import { createApiToken, registerAdmission } from "./host/admission.js";
 import { createBridge } from "./host/bridge.js";
 import { notesLanguage, readNotes } from "./host/changelog.js";
 import { migrateFlagsToShortcuts } from "./host/flags.js";
@@ -115,10 +116,16 @@ export function apply(ctx) {
     }
   };
 
+  // One credential per plugin load for the detached window: it is handed to the helper, which stores it as the API
+  // cookie in its own profile, and accepted only by the provider registered on the Connection below. A plugin stop
+  // stops the helper; the next load mints a new token and the helper it launches stores that one.
+  const apiToken = createApiToken();
+
   const detachedFor = () => {
     if (detached) return detached;
     detached = createDetachedController({
       dataDir,
+      apiToken,
       // It must be `.cjs`: the package says "type": "module", so a `.js` file loads as ESM and the helper's
       // `require("electron")` throws "require is not defined in ES module scope" before any window opens.
       helperMain: join(import.meta.dirname ?? new URL(".", import.meta.url).pathname, "detached", "main.cjs"),
@@ -351,20 +358,29 @@ export function apply(ctx) {
     })
     .catch(() => {});
 
-  // Anonymous on purpose: a route without a policy is `required` and only accepts the host's own session cookie, while the
-  // detached window is another Electron process with another Chromium profile, and that cookie lives only in the desktop
-  // main process's private IPC. Anonymous skips the cookie check alone: the Host/Origin fence
-  // (client/connection/src/rpc-host.ts:87-90) and `assertSameOrigin` still refuse untrusted origins and cross-site writes.
+  // The route keeps the host's default `required` policy. The in-app panel presents DSH's own session cookie; the
+  // detached window is another Electron process whose Chromium profile never sees that cookie, so it presents one the
+  // Host minted for it, accepted by the Connection provider registered below. The policy is not `anonymous`: that
+  // skipped the cookie/Peer admission every other plugin route goes through.
   const dispose = webServer.register({
     kind: "prefix",
     path: "/session-navigator/api",
-    auth: "anonymous",
     handler: (req, res) => handle(api, req, res),
   });
 
   if (typeof dispose === "function") {
     ctx.effect?.(() => dispose, "session-navigator: api routes");
   }
+  // Asked for separately from the hard `webServer` dependency so a profile without `connection` still loads the
+  // plugin: its API keeps the default requirement and the detached window cannot be admitted there. A nested service
+  // must be injected by name as well, so the authentication sub-service is listed beside its parent. The child fiber
+  // belongs to this plugin, and disposing it removes the provider and ends its Peer.
+  ctx.inject?.(["connection", "connection.authentication"], (connectionCtx) => {
+    registerAdmission(connectionCtx, {
+      token: apiToken,
+      log: (level, message) => log(ctx, level, message),
+    });
+  });
   // Read the existing settings at plugin start instead of waiting for the first save. Errors are logged by the
   // coordinator and never stop the API routes from serving.
   void startupEnhance.sync();
