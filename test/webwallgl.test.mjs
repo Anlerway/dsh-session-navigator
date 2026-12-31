@@ -261,7 +261,7 @@ async function projectBox() {
   return {
     base,
     root,
-    api: { wallpaperEngine, indexBuilder: { nudge() {} } },
+    api: { wallpaperEngine },
     cleanup: () => rm(base, { recursive: true, force: true }),
   };
 }

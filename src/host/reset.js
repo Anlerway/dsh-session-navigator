@@ -110,10 +110,7 @@ export async function resetData(api, options = {}) {
     documents[file.name] = removeFile(file.path);
   }
 
-  // The session-content index is a plain-text copy of the conversations being deleted, and the
-  // seen record names a version this button wipes: both go, or the words stay behind.
-  const contentIndex = removeFile(paths.contentIndex ?? join(dataDir, "cache", "content-index.v1.json"));
-
+  // The seen record names a version this button wipes, so it goes too.
   const notesSeen = removeFile(paths.notesSeen ?? join(dataDir, "userdata", "notes-seen.v1.json"));
 
   // Payloads first: the bin's index lives inside trash/, so emptying covers both; the
@@ -123,12 +120,7 @@ export async function resetData(api, options = {}) {
   const tmp = emptyDir(paths.tmpDir ?? join(dataDir, ".tmp"));
   const wallpaper = emptyDir(join(dataDir, "wallpaper"));
 
-  try {
-    await api?.content?.clear?.();
-  } catch {
-    /* a failed clear must not stop the reset that was asked for */
-  }
-  // Every list the panel painted is memoised, and the session-content index holds the strings.
+  // Every list the panel painted is memoised in the reader and sidecar documents.
   invalidateMemory(api);
 
   // Put the location back: a fresh document at revision 1 holding only the directory,
@@ -146,7 +138,6 @@ export async function resetData(api, options = {}) {
 
   const freedBytes =
     Object.values(documents).reduce((sum, entry) => sum + entry.bytes, 0) +
-    contentIndex.bytes +
     notesSeen.bytes +
     trash.bytes +
     quarantine.bytes +
@@ -156,7 +147,6 @@ export async function resetData(api, options = {}) {
   return {
     freedBytes,
     documents,
-    contentIndex,
     notesSeen,
     trash,
     quarantine,

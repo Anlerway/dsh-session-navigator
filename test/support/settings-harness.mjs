@@ -173,8 +173,6 @@ export function settingsDocument(mode, component, uiLang = "auto", wallpaper = n
         strip: strip ? { ...strip } : { enabled: false, mode: "recent", limit: 12 },
       },
       list: { autoCollapse: false, showArchived: true },
-// Search index: the cache is on and the idle build is off, the defaults of a fresh install.
-      search: { indexIdle: false },
 // AI summary: no model chosen yet, and every piece of session metadata goes into the prompt.
       summary: { provider: "", model: "", effort: "", fields: { title: true, description: true, tags: true } },
 // Interface language: the shipped answer follows DSH; a case that pins one passes it in.
@@ -270,11 +268,6 @@ export async function renderSettings({
   update = null,
   clear = null,
   interpolate = false,
-// Search index: what GET /search/index answers, and what the two buttons are
-// answered with. An object with ok: false makes the button fail.
-  index = null,
-  rebuildIndex = null,
-  clearIndex = null,
 // AI summary: the model catalogue, the queue's state, the stored summaries with
 // their spend ledger, and whether the "not summarized" button has work to hand over.
   catalog = null,
@@ -366,7 +359,6 @@ export async function renderSettings({
     }
     if (call.body.list) Object.assign(doc.settings.list, call.body.list);
     if (call.body.keys) currentKeys = call.body.keys.bindings ?? {};
-    if (call.body.search) Object.assign(doc.settings.search, call.body.search);
     if (call.body.summary) {
       const patch = call.body.summary;
       doc.settings.summary = {
@@ -455,48 +447,7 @@ export async function renderSettings({
     }
 // The component group re-probes on mount and reports the phase upward, so the
 // launch chips have to agree with it — a stub that answered nothing would leave the
-// detached window disabled however the document was written. Below: search index,
-// a page that reports the index and has two buttons that change it.
-    if (path === "/search/index") {
-      return {
-        ok: true,
-        result: index ?? {
-          indexed: 63,
-          total: 63,
-          pending: 0,
-          cache: { enabled: true, bytes: 4096, exists: true, sessions: 63 },
-          building: false,
-        },
-      };
-    }
-    if (path === "/search/index/rebuild") {
-      if (rebuildIndex && rebuildIndex.ok === false) return rebuildIndex;
-      return {
-        ok: true,
-        result: rebuildIndex ?? {
-          indexed: 0,
-          total: 0,
-          pending: 0,
-          cache: { enabled: true, bytes: 0, exists: false, sessions: 0 },
-          building: false,
-        },
-      };
-    }
-    if (path === "/search/index/clear") {
-      if (clearIndex && clearIndex.ok === false) return clearIndex;
-      return {
-        ok: true,
-        result: clearIndex ?? {
-          freedBytes: 4096,
-          sessions: 63,
-          indexed: 0,
-          total: 0,
-          pending: 0,
-          cache: { enabled: true, bytes: 0, exists: false, sessions: 0 },
-          building: false,
-        },
-      };
-    }
+// detached window disabled however the document was written.
     if (path === "/datadir") {
       return { ok: true, result: dataDir ?? {} };
     }

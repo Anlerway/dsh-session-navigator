@@ -1,6 +1,6 @@
 /**
  * What Clear cache may delete: in-memory answers (by invalidation), `.tmp/`, component downloads
- * and staging, the manifest, the session-content index, the detached Chromium profile and orphaned
+ * and staging, the manifest, the detached Chromium profile and orphaned
  * records; never `quarantine/`, DSH's projection cache, a live helper profile or the store.
  */
 
@@ -177,18 +177,6 @@ export async function clearCaches(api, options = {}) {
     }
   }
 
-  // The session-content index cache, derived from the logs like everything else here;
-  // Delete index cache frees that one file without the rest; the next search rebuilds it.
-  let content = { freedBytes: 0 };
-  try {
-    if (typeof api?.content?.clear === "function") {
-      content = await api.content.clear();
-      if (content.freedBytes > 0) caches.push("content-index");
-    }
-  } catch {
-    /* an index that cannot be dropped still answers from memory */
-  }
-
   // The session manifest: re-derivable from the logs, and the biggest thing the plugin writes;
   // deleting it trades one full scan later for the bytes back now.
   let manifest = { removed: 0, bytes: 0 };
@@ -242,7 +230,7 @@ export async function clearCaches(api, options = {}) {
 
   // Orphan records: annotations / summaries / placements / shortcuts whose session is gone.
   // No bytes come back — they are swept because a leftover row is invisible until it is
-  // wrong; "exists" means live *or* in the bin. The session-content index has its own sync.
+  // wrong; "exists" means live *or* in the bin.
   /** @type {{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }} */
   let orphans = { annotations: [], summaries: [], placements: [], shortcuts: [] };
   try {
@@ -266,7 +254,7 @@ export async function clearCaches(api, options = {}) {
   }
 
   return {
-    freedBytes: tmp.bytes + downloads.bytes + staging.bytes + content.freedBytes + manifest.bytes + profile.bytes,
+    freedBytes: tmp.bytes + downloads.bytes + staging.bytes + manifest.bytes + profile.bytes,
     caches,
     tmp,
     downloads,

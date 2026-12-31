@@ -9,8 +9,8 @@
 | 文档 | 讲什么 | 什么时候读 |
 |---|---|---|
 | [architecture.md](architecture.md) | 两半结构、一次请求怎么走完、读管道与缓存、硬约束 | 第一次进这个仓库 |
-| [api.md](api.md) | 105 条 HTTP 路由、信封、错误码表、乐观锁 | 改 host 或写客户端调用 |
-| [data-directory.md](data-directory.md) | 数据目录布局（`userdata/` 与 `cache/` 两只文件夹）、四份侧车、原子写、回收站、迁移 | 改存储、调试"数据不见了" |
+| [api.md](api.md) | 102 条 HTTP 路由、信封、错误码表、乐观锁 | 改 host 或写客户端调用 |
+| [data-directory.md](data-directory.md) | 数据目录布局（`userdata/` 与 `cache/` 两只文件夹）、插件侧车、原子写、回收站、迁移 | 改存储、调试"数据不见了" |
 | [tree-and-placement.md](tree-and-placement.md) | 节点种类、R1–R5、计数、虚拟放置、快捷方式、置顶与快速访问、批量动作 | 改左侧树或拖拽 |
 | [bridge-and-theme.md](bridge-and-theme.md) | 面板 ↔ 窗口的命令总线、SSE、主题同步 | 改独立窗口或配色 |
 | [component.md](component.md) | Electron 组件：状态机、镜像、校验、发布、清扫 | 改安装流程 |
@@ -31,14 +31,14 @@
 
 ```
 src/
-  index.js            105 条路由的键、分发、错误映射、apply() 装配
+  index.js            102 条路由的键、分发、错误映射、apply() 装配
   routes/             路由表按域拆开：library / folders / layout / settings /
                       summaries / release / maintenance / sessions / tools /
                       bridge / detached / wallpaper / wallpaper-live / assets，
                       外加 shared（助手）、
                       dispatch-support（鉴权与写信封）
   plugin-runtime.js   apply() 用到的运行期工具：log、sessionForSummary、readOverlay、
-                      runningSessionIds、createIndexBuilder、searchSessionContent
+                      runningSessionIds、searchSessionContent
   errors.js           错误码表：statusFor 查表、normalizeCode 兼容两种拼写
   validate.js         请求体校验：requireText / requireEnum / requireIdArray / …
   lang.js             界面语言的唯一清单 LANGS 与 normalizeLang
@@ -50,17 +50,17 @@ src/
   domain/             纯规则：tree-rules / tree / folders / shortcuts / sessions /
                       annotations / settings / trash / export / session-state
   sources/            读管道：heads（zstd 扫描）、projcache、reader、artifact、workspaces、
-                      content（会话内容索引，落盘复用）
-  store/              sidecar（原子写 + revision）、documents（四份文档）
+                      official-search（DSH 官方正文搜索适配，不落盘）
+  store/              sidecar（原子写 + revision）、documents（插件侧车文档）
   host/               actions、trash、move、datadir、bridge、theme、
                       wallpaper-engine（只读软件壁纸库）、webwallgl（可选手动运行时）、
                       update（更新检查）、open-link（链接白名单）、maintenance（缓存清理）、
                       reset（清除数据，唯一不可逆的操作）
   component/          Electron 组件：layout、state、downloader、install、manager
   detached/           Electron helper：launcher、main.cjs、preload.cjs
-  client/             面板源码：44 个分片与 manifest.json（构建输入）
+  client/             面板源码：45 个分片与 manifest.json（构建输入）
 lib/
-  client.js           面板与设置页的产物，由那 44 个分片拼成（生成后随源码提交）
+  client.js           面板与设置页的产物，由那 45 个分片拼成（生成后随源码提交）
 scripts/              零依赖闸门：build-client（拼接与 --check）、lint、check-docs、
                       check-prose、check-file-size、check-i18n、check-comments
 assets/detached/      独立窗口的页面与脚本：index.html、window.css、shim.js、
@@ -72,7 +72,7 @@ test/                 123 个测试文件 + render-smoke
 ```
 
 `client.js` 是**刻意的**单文件产物：DSH 只给一个 `window.__ModuleLoader__.load({ id, factory })` 入口，
-它必须自带全部代码。源在 `src/client/` 的 44 个分片里，由 `scripts/build-client.mjs` 顺序拼接
+它必须自带全部代码。源在 `src/client/` 的 45 个分片里，由 `scripts/build-client.mjs` 顺序拼接
 （零依赖，没有打包器）。产物**不进仓库**：CI 跑测试前构建，`npm test` 走 `pretest`，`prepack`
 构建进 tarball；本地想确认磁盘上的产物是否还跟得上分片，用 `--check`。
 

@@ -1,6 +1,6 @@
 /**
  * The records this plugin keeps *about* a session — tags, a note, the AI summary, a placement, a
- * shortcut, the cached transcript — while DSH owns the log. Permanent delete must take them with
+ * shortcut — while DSH owns the log. Permanent delete must take them with
  * the payload in the same call, and Clear cache the ones whose session no longer exists.
  */
 
@@ -42,29 +42,10 @@ async function writeSession(home, project, sessionId) {
   return dir;
 }
 
-/** A content index that only remembers which ids it holds: the question here is whether purge asks it to forget and whether the flush follows (the real one is in content-index.test.mjs). */
-function fakeContent(ids = []) {
-  /** @type {Set<string>} */
-  const held = new Set(ids);
-  return {
-    held,
-    flushed: 0,
-    forget(list) {
-      let dropped = 0;
-      for (const id of list) if (held.delete(id)) dropped += 1;
-      return dropped;
-    },
-    async flush() {
-      this.flushed += 1;
-      return { written: true, bytes: 0 };
-    },
-  };
-}
-
 /**
- * @param {{ home: string, dataDir: string, sessions?: any[], contentIds?: string[] }} input
+ * @param {{ home: string, dataDir: string, sessions?: any[] }} input
  */
-function fakeApi({ home, dataDir, sessions = [], contentIds = [] }) {
+function fakeApi({ home, dataDir, sessions = [] }) {
   ensureDataDir(dataDir);
   const paths = dataPaths(dataDir);
   return {
@@ -73,7 +54,6 @@ function fakeApi({ home, dataDir, sessions = [], contentIds = [] }) {
     paths,
     ctx: undefined,
     documents: openDocuments(paths),
-    content: fakeContent(contentIds),
     invalidated: 0,
     reader: {
       async snapshot() {
@@ -118,7 +98,7 @@ async function seedRecords(api) {
 test("永久删除 takes the plugin's records with the payload", async () => {
   const box = await sandbox();
   try {
-    const api = fakeApi({ home: box.home, dataDir: box.dataDir, sessions: [{ id: "s1" }, { id: "s2" }], contentIds: ["s1", "s2"] });
+    const api = fakeApi({ home: box.home, dataDir: box.dataDir, sessions: [{ id: "s1" }, { id: "s2" }] });
     await writeSession(box.home, "proj", "s1");
     await writeSession(box.home, "proj", "s2");
     await seedRecords(api);
@@ -128,7 +108,7 @@ test("永久删除 takes the plugin's records with the payload", async () => {
     assert.deepEqual(result.purged, ["s1"]);
     assert.deepEqual(
       result.records,
-      { annotations: ["s1"], summaries: ["s1"], placements: ["s1"], shortcuts: ["s-keep-1"], content: 1 },
+      { annotations: ["s1"], summaries: ["s1"], placements: ["s1"], shortcuts: ["s-keep-1"] },
       "every record about s1 is reported, and only s1",
     );
     assert.equal(result.recordsError, "");
@@ -144,8 +124,6 @@ test("永久删除 takes the plugin's records with the payload", async () => {
       ["s3"],
       "the surviving reference still points at the session that is still there",
     );
-    assert.equal(api.content.held.has("s1"), false, "the cached transcript is not left behind");
-    assert.equal(api.content.flushed, 1, "the index is rewritten without asking");
   } finally {
     await box.cleanup();
   }
@@ -207,7 +185,7 @@ test("forgetting an id nobody stored is a no-op", async () => {
   try {
     const api = fakeApi({ home: box.home, dataDir: box.dataDir, sessions: [] });
     const removed = await forgetSessionRecords(api, ["never-existed"]);
-    assert.deepEqual(removed, { annotations: [], summaries: [], placements: [], shortcuts: [], content: 0 });
+    assert.deepEqual(removed, { annotations: [], summaries: [], placements: [], shortcuts: [] });
   } finally {
     await box.cleanup();
   }

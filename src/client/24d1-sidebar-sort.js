@@ -490,6 +490,19 @@
           : null));
     }
 
+    /** The string tags a Session carries, ignoring malformed sidecar values. */
+    function sidebarSessionTagsOf(session) {
+      return Array.isArray(session?.tags) ? session.tags.filter((tag) => typeof tag === 'string') : [];
+    }
+
+    /** The local metadata field that contains `needle`, with tags taking precedence over the note. */
+    function sidebarMetadataFieldOf(session, needle) {
+      if (needle === '') return '';
+      if (sidebarSessionTagsOf(session).some((tag) => tag.toLowerCase().includes(needle))) return 'tags';
+      if (typeof session?.note === 'string' && session.note.toLowerCase().includes(needle)) return 'note';
+      return '';
+    }
+
     // The rows both layouts draw. Split out of the component so the search rule is testable without a
     // React harness: the tree nests containers, the flat list ranks sessions until a search finds a
     // container, and both read one predicate for "found".
@@ -544,7 +557,7 @@
           rowKey: "session:" + String(session.id),
           parent: home,
           createdAt: numericStampOf(session.createdAt),
-          matches: needle === "" || String(presentation.title).toLowerCase().includes(needle),
+          matches: needle === "" || String(presentation.title).toLowerCase().includes(needle) || sidebarMetadataFieldOf(session, needle) !== "",
         });
       }
       // pin sorts first inside its own container, as the host's list ranks: a pin is an

@@ -1,4 +1,30 @@
 
+    // The root card is fixed outside the rail so scrolling rows never move it. Its vertical
+    // anchor is the rail's own midpoint (not the viewport or the list top), clamped only when
+    // the rail runs past a viewport edge. Horizontal placement still prefers the rail's right.
+    function sidebarRootCardPlacement(rect, size, viewport) {
+      const positive = (value, fallback) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+      const width = positive(size?.width, 224);
+      const height = positive(size?.height, 78);
+      const vw = positive(viewport?.width, 1024);
+      const vh = positive(viewport?.height, 768);
+      const margin = 8;
+      const gap = 10;
+      const usable = rect && [rect.left, rect.right, rect.top, rect.height].every((value) => typeof value === "number" && Number.isFinite(value));
+      let left = usable ? rect.right + gap : margin;
+      if (usable && left + width + margin > vw) left = Math.max(margin, rect.left - gap - width);
+      left = Math.max(margin, Math.min(left, Math.max(margin, vw - width - margin)));
+      // The host slot can be taller than the window and simply be clipped by it. Anchor to the
+      // rail the user can actually see: its intersection with the viewport, not hidden overflow.
+      const railBottom = usable && typeof rect.bottom === "number" && Number.isFinite(rect.bottom)
+        ? rect.bottom
+        : usable ? rect.top + rect.height : 0;
+      const visibleTop = usable ? Math.max(0, Math.min(vh, rect.top)) : vh / 2;
+      const visibleBottom = usable ? Math.max(0, Math.min(vh, railBottom)) : vh / 2;
+      const centerY = usable ? (visibleTop + visibleBottom) / 2 : vh / 2;
+      const top = Math.max(margin, Math.min(centerY - height / 2, Math.max(margin, vh - height - margin)));
+      return { left: Math.round(left), top: Math.round(top) };
+    }
     // The tree itself, rendered where DSH's workspace browser was. `props.t` is the host's
     // translator, but every string here is a key in this plugin's dictionary, so `T()` resolves it.
     function SidebarTree(props) {
@@ -6,7 +32,14 @@
       // Seeded from the live record: a remount in this page restores branches before the first paint.
       const [openIds, setOpenIds] = useState(() => sidebarExpansion.snapshot());
       const [activeId, setActiveId] = useState("");
+      // Every accepted open invalidates the previous asynchronous content jump, including an
+      // unmount cleanup, so an old lookup cannot scroll a newly opened conversation.
+      const jumpGenerationRef = useRef(0);
+      useEffect(() => () => { jumpGenerationRef.current += 1; }, []);
       const [query, setQuery] = useState("");
+      // Official content hits for the current needle. A response from an older needle is discarded
+      // by the effect cleanup, and the projection below ignores hits whose query is not the needle.
+      const [contentSearch, setContentSearch] = useState({ query: "", status: "idle", items: [] });
       const [dropId, setDropId] = useState("");
       // The insertion edge under the pointer during a sort drag. Separate from dropId: an edge
       // means insert next to a row, never file into the container that row represents.
@@ -25,7 +58,9 @@
       // Sidebar notices (including failed writes) use the theme accent and clear after three seconds.
       const [hint, setHint] = useTransientText();
       // The row a reveal just uncovered, flashed so "jumped there" and "nothing happened" differ.
-      const [flashId, setFlashId] = useState("");
+      // A fresh sequence restarts both the scroll and the blink when the same target is chosen again.
+      const flashSequenceRef = useRef(0);
+      const [flash, setFlash] = useState({ id: "", sequence: 0 });
       // Search is a control in the header, not a box above the tree: the host's header is one
       // 36px row, and a second full-width box reads as a form bolted onto the rail.
       const [searchOpen, setSearchOpen] = useState(false);
@@ -46,6 +81,10 @@
       // open immediately; the active card owns the grace while the pointer crosses the gap.
       const hoverGroupRef = useRef(null);
       if (hoverGroupRef.current === null) hoverGroupRef.current = createSidebarHoverGroup();
+      // The one session whose related-result stack is shown beside the search rows, plus the
+      // reveal delay and gap-crossing grace timers. Only a hovered session hit ever fills this.
+      const [relatedTarget, setRelatedTarget] = useState(null);
+      const relatedTimersRef = useRef({ show: 0, hide: 0 });
       // Relative times age while the page is open; a tick a minute keeps "5 minutes" honest.
       const [now, setNow] = useState(() => Date.now());
       const dialogs = useDialogs();
@@ -217,12 +256,118 @@
         return () => clearInterval(timer);
       }, []);
 
+      const needle = String(query ?? "").trim();
+      const clearRelatedTimers = () => {
+        const timers = relatedTimersRef.current;
+        if (timers.show) clearTimeout(timers.show);
+        if (timers.hide) clearTimeout(timers.hide);
+        timers.show = 0;
+        timers.hide = 0;
+      };
+      const dismissRelated = () => {
+        clearRelatedTimers();
+        setRelatedTarget(null);
+      };
+      useEffect(() => () => clearRelatedTimers(), []);
+      useEffect(() => {
+        clearRelatedTimers();
+        setRelatedTarget(null);
+      }, [needle]);
+      const enterRelatedTarget = (result, event) => {
+        // Only official session-content hits own a related-results stack. Title, tag and note
+        // rows remain local shortcuts and must not pull body cards in beside the list.
+        if (result?.source !== 'content' || result?.contentMatch !== true) return;
+        const sessionId = sidebarSearchResultSessionId(result);
+        if (sessionId === "") return;
+        const rect = event?.currentTarget?.getBoundingClientRect?.();
+        if (!rect || ![rect.left, rect.right, rect.top, rect.bottom].every((value) => typeof value === "number" && Number.isFinite(value))) return;
+        const anchor = { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+        clearRelatedTimers();
+        // Once a stack is warm, crossing to another session switches immediately; cold hover waits
+        // a short beat so merely sweeping across the list does not fire a request for every row.
+        if (relatedTarget !== null) {
+          setRelatedTarget({ sessionId, anchor });
+          return;
+        }
+        const timers = relatedTimersRef.current;
+        timers.show = setTimeout(() => {
+          timers.show = 0;
+          setRelatedTarget({ sessionId, anchor });
+        }, SIDEBAR_RELATED_SHOW_DELAY_MS);
+      };
+      const leaveRelatedTarget = () => {
+        const timers = relatedTimersRef.current;
+        if (timers.show) {
+          clearTimeout(timers.show);
+          timers.show = 0;
+        }
+        if (relatedTarget === null) return;
+        if (timers.hide) clearTimeout(timers.hide);
+        timers.hide = setTimeout(() => {
+          timers.hide = 0;
+          setRelatedTarget(null);
+        }, SIDEBAR_RELATED_HIDE_GRACE_MS);
+      };
+      const holdRelatedTarget = () => clearRelatedTimers();
+      useEffect(() => {
+        if (needle === "") {
+          setContentSearch({ query: "", status: "idle", items: [] });
+          return undefined;
+        }
+        let cancelled = false;
+        let timer = 0;
+        setContentSearch({ query: needle, status: "loading", items: [] });
+        const run = async (continuation) => {
+          try {
+            const data = await apiGet("/search/content?q=" + encodeURIComponent(needle) + (continuation ? "&continuation=1" : ""));
+            if (cancelled) return;
+            const items = Array.isArray(data?.items) ? data.items : [];
+            // Only an indexing stream may be polled. A settled response is complete even when empty.
+            const indexing = data?.complete !== true && data?.progress?.state === "indexing";
+            setContentSearch({ query: needle, status: indexing ? "loading" : "ready", items });
+            if (indexing) timer = setTimeout(() => void run(true), SIDEBAR_SEARCH_RETRY_MS);
+          } catch {
+            if (cancelled) return;
+            setContentSearch((previous) => ({
+              query: needle,
+              status: "error",
+              items: previous.query === needle ? previous.items : [],
+            }));
+          }
+        };
+        timer = setTimeout(() => void run(false), SIDEBAR_SEARCH_DEBOUNCE_MS);
+        return () => {
+          cancelled = true;
+          clearTimeout(timer);
+        };
+      }, [needle]);
+
       const nodes = boot.data?.tree?.nodes ?? {};
       const children = boot.data?.tree?.children ?? {};
       const rows = useMemo(
         () => sidebarRowsOf({ data: boot.data, dshStatuses, query, layout, archive, sortMode, openIds, now }),
         [boot.data, openIds, query, layout, archive, sortMode, dshStatuses, now],
       );
+      const searchResults = useMemo(
+        () => needle === ""
+          ? []
+          : sidebarSearchResultsOf({
+            data: boot.data,
+            dshStatuses,
+            query: needle,
+            layout,
+            archive,
+            sortMode,
+            openIds,
+            now,
+            contentItems: contentSearch.query === needle ? contentSearch.items : [],
+          }),
+        [boot.data, dshStatuses, needle, layout, archive, sortMode, openIds, now, contentSearch],
+      );
+      useEffect(() => {
+        if (!relatedTarget) return;
+        if (!searchResults.some((result) => sidebarSearchResultSessionId(result) === relatedTarget.sessionId)) dismissRelated();
+      }, [searchResults, relatedTarget]);
 
       // A drag resolves the row under the pointer from the DOM, so rows are read off a ref, never
       // recomputed per pointer move.
@@ -513,17 +658,29 @@
         void runSessionAction(id, row.archived ? "unarchive" : "archive", row.archived ? T("common.unarchive") : T("common.archived"));
       };
 
-      const openSession = (id) => {
+      const openSession = (id, jump = null) => {
         if (Date.now() - lastDragAt < CLICK_AFTER_DRAG_MS) return;
         const uiWorkspace = serviceOf("uiWorkspace");
         if (!uiWorkspace || typeof uiWorkspace.openSession !== "function") return;
         // The row highlights on the click, not on the next poll: the gesture is the evidence.
         setActiveId(id);
+        const generation = ++jumpGenerationRef.current;
         try {
           uiWorkspace.openSession(id);
         } catch {
           // A session the host already dropped throws; the next scan removes its row.
+          return;
         }
+        const position = sidebarJumpPositionOf(jump);
+        if (!position) return;
+        const stillCurrent = () => jumpGenerationRef.current === generation;
+        void sidebarJumpToMatch({
+          service: serviceOf("sessions"), sessionId: id, position, isCurrent: stillCurrent,
+        }).then((found) => {
+          if (!found && stillCurrent()) setHint(T("sidebar.jumpToMatchFailed"));
+        }).catch(() => {
+          if (stillCurrent()) setHint(T("sidebar.jumpToMatchFailed"));
+        });
       };
 
       // jump to the real folder: a container shortcut's target already has a row, so the click belongs
@@ -553,22 +710,23 @@
           next.add(target);
           return next;
         });
-        setFlashId(target);
+        setFlash({ id: target, sequence: ++flashSequenceRef.current });
       };
 
       // The flash is also the scroll: the row only reaches the DOM once its ancestors rendered.
       useEffect(() => {
-        if (!flashId) return;
+        if (!flash.id) return;
         const box = rowsBoxRef.current;
         const element = box && typeof box.querySelector === "function"
-          ? box.querySelector('[data-se-rowid="' + flashId + '"]')
+          ? box.querySelector('[data-se-rowid="' + flash.id + '"]')
           : null;
         if (element && typeof element.scrollIntoView === "function") {
-          element.scrollIntoView({ block: "nearest" });
+          element.scrollIntoView({ block: "center", inline: "nearest" });
         }
-        const timer = setTimeout(() => setFlashId(""), 1400);
+        const sequence = flash.sequence;
+        const timer = setTimeout(() => setFlash((current) => current.sequence === sequence ? { id: "", sequence: current.sequence } : current), 1400);
         return () => clearTimeout(timer);
-      }, [flashId]);
+      }, [flash]);
       // ── dragging:one gesture, two entry points ──────────────────────────────────────────
       // The gesture is a POINTER drag: a native dragstart is unreliable inside the host's sidebar.
       // Native drag events are still honoured — those arrive from the panel, the one crossing
@@ -681,9 +839,24 @@
         return { target: dropReadyAtRoot(carried) && rootZoneAt(x, y) ? FIXED.root : "", beside: null };
       };
 
+      // Keep the root target on the rail's visible midpoint. Re-reading the live rect on each drag
+      // move also follows rail layout changes during a gesture, without a ResizeObserver on the host.
+      const positionRootCard = (card) => {
+        if (!card || !card.style || typeof window === "undefined") return;
+        const rect = treeRef.current && typeof treeRef.current.getBoundingClientRect === "function" ? treeRef.current.getBoundingClientRect() : null;
+        const viewport = {
+          width: document.documentElement?.clientWidth || window.innerWidth || 1024,
+          height: document.documentElement?.clientHeight || window.innerHeight || 768,
+        };
+        const at = sidebarRootCardPlacement(rect, { width: card.offsetWidth || 224, height: card.offsetHeight || 78 }, viewport);
+        card.style.left = at.left + "px";
+        card.style.top = at.top + "px";
+      };
+
       const ghostMove = (x, y) => {
         const ghost = ghostRef.current;
         if (ghost) ghost.style.transform = `translate(${x + 12}px, ${y + 10}px)`;
+        positionRootCard(rootCardRef.current);
       };
 
       const ghostDrop = () => {
@@ -890,6 +1063,28 @@
         setQuery("");
       };
 
+      // A session opens without dismissing search, so the next hit stays one click away. A folder
+      // or workspace closes search to reveal its real row in the tree, just like a shortcut.
+      const activateSearchResult = (result) => {
+        const sessionId = sidebarSearchResultSessionId(result);
+        if (sessionId !== "") {
+          openSession(sessionId, result.jump ?? null);
+          return;
+        }
+        closeSearch();
+        // Plain container rows carry empty revealId/targetId strings; only a shortcut fills revealId.
+        revealNode(String(result.revealId || result.targetId || result.id || ""));
+      };
+
+      // A related-result click is a jump inside the already hovered session. Dismiss only this
+      // floating stack; the sidebar's search query and result list deliberately stay in place.
+      const activateRelatedResult = (card, target) => {
+        const position = sidebarJumpPositionOf(card?.jump ?? card);
+        if (!target?.sessionId || !position) return;
+        dismissRelated();
+        openSession(target.sessionId, position);
+      };
+
       // A container in the air always brings the root affordance back: only a *legal* move lights
       // it, but hiding it when the move happens to be a no-op made it look broken.
       const carryingNode = Boolean(drag) && (sidebarDrag?.nodes?.length ?? 0) > 0;
@@ -938,21 +1133,7 @@
         card.appendChild(copy);
         document.body.appendChild(card);
         rootCardRef.current = card;
-        const place = () => {
-          const rect = treeRef.current && typeof treeRef.current.getBoundingClientRect === "function" ? treeRef.current.getBoundingClientRect() : null;
-          const width = card.offsetWidth || 224;
-          const height = card.offsetHeight || 78;
-          const vw = document.documentElement?.clientWidth || window.innerWidth || 1024;
-          const vh = document.documentElement?.clientHeight || window.innerHeight || 768;
-          const margin = 8;
-          const gap = 10;
-          let left = (rect?.right ?? 0) + gap;
-          if (left + width + margin > vw) left = Math.max(margin, (rect?.left ?? 0) - gap - width);
-          left = Math.max(margin, Math.min(left, Math.max(margin, vw - width - margin)));
-          const top = Math.max(margin, Math.min((rect?.top ?? margin) + 44, Math.max(margin, vh - height - margin)));
-          card.style.left = Math.round(left) + "px";
-          card.style.top = Math.round(top) + "px";
-        };
+        const place = () => positionRootCard(card);
         place();
         if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("resize", place);
         return () => {
@@ -1088,9 +1269,39 @@
           : null,
         boot.error
           ? h("div", { className: "se-sbtree-empty" }, boot.error)
-          : rows.length === 0
-            ? h("div", { className: "se-sbtree-empty" }, boot.busy ? T("sidebar.reading") : query.trim() ? T("sidebar.nothingMatches") : T("sidebar.workspacesYet"))
-            : h("div", {
+          : needle !== ""
+            ? (() => {
+              const pending = contentSearch.query !== needle || contentSearch.status === "loading";
+              if (searchResults.length > 0) {
+                return h("div", {
+                  ref: rowsBoxRef,
+                  className: "se-sbtree-rows se-sbtree-results",
+                  role: "tree",
+                  "aria-label": T("sidebar.searchResults"),
+                },
+                  searchResults.map((result) => h(SidebarSearchResult, {
+                    key: result.rowKey ?? result.type + ":" + String(result.id ?? ""),
+                    result,
+                    query: needle,
+                    activeId,
+                    onActivate: activateSearchResult,
+                    onPointerEnter: (event) => enterRelatedTarget(result, event),
+                    onPointerLeave: leaveRelatedTarget,
+                  })),
+                  pending ? h(SidebarSearchSkeleton, null) : null);
+              }
+              if (pending) {
+                return h("div", {
+                  className: "se-sbtree-rows se-sbtree-results is-pending",
+                  role: "status",
+                  "aria-label": T("sidebar.searchingSessions"),
+                }, h(SidebarSearchSkeleton, null), h(SidebarSearchSkeleton, null));
+              }
+              return h("div", { className: "se-sbtree-empty" }, contentSearch.query === needle && contentSearch.status === "error" ? T("sidebar.sessionContentSearchUnavailable") : T("sidebar.nothingMatches"));
+            })()
+            : rows.length === 0
+              ? h("div", { className: "se-sbtree-empty" }, boot.busy ? T("sidebar.reading") : T("sidebar.workspacesYet"))
+              : h("div", {
               ref: rowsBoxRef,
               className: "se-sbtree-rows",
               role: "tree",
@@ -1098,7 +1309,7 @@
               rows.map((row) => {
                 const edge = insertion && insertion.targetId === row.id ? insertion.position : "";
                 return h("div", {
-                  key: row.type + ":" + row.id,
+                  key: row.type + ":" + row.id + (flash.id === row.id ? ":flash:" + flash.sequence : ""),
                   className: "se-sbtree-slot",
                   style: { "--se-depth": String(row.depth ?? 0) },
                 },
@@ -1120,7 +1331,7 @@
                       onPin: pinSessionRow,
                       onArchive: archiveSessionRow,
                       onReveal: revealNode,
-                      flashed: flashId === row.id,
+                      flashed: flash.id === row.id,
                       onDragStart: beginPointerDrag,
                       onDragOver: dragOverNode,
                       onDragLeave: dragLeaveNode,
@@ -1138,6 +1349,17 @@
                     })
                     : null);
               })),
+        relatedTarget && needle !== "" && searchResults.length > 0
+          ? h(SidebarRelatedResults, {
+            key: relatedTarget.sessionId + ":" + needle,
+            sessionId: relatedTarget.sessionId,
+            query: needle,
+            anchor: relatedTarget.anchor,
+            onPointerEnter: holdRelatedTarget,
+            onPointerLeave: leaveRelatedTarget,
+            onActivate: (card) => activateRelatedResult(card, relatedTarget),
+          })
+          : null,
         hint ? h("div", { className: "se-sbtree-hint" }, hint) : null);
     }
 

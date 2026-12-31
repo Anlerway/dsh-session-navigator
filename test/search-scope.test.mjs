@@ -1,7 +1,7 @@
 /**
  * Search scope — which fields the search box reads, and the dialog that chooses them. Name, tag
- * and note come from the rows the panel already holds; content comes from the host index as
- * hits, so a field that is off must not match even when the row carries the text.
+ * and note come from the rows the panel already holds; content comes from DSH's official
+ * search as hits, so a field that is off must not match even when the row carries the text.
  */
 
 import test from "node:test";
@@ -262,23 +262,18 @@ test("clicking 当前目录 changes the place in the draft only", () => {
   assert.deepEqual(drafts, [{ ...api.DEFAULT_SEARCH_SCOPES, place: "here" }]);
 });
 
-test("搜索索引设置 is one click from the dialog, and only when it is wired", () => {
-  const managed = [];
+test("the dialog offers no shortcut to the retired plugin-owned index settings", () => {
   const tree = api.SearchScopeDialog({
     open: true,
     value: scopes(),
     onApply: () => {},
     onClose: () => {},
-    onManage: () => managed.push(true),
+    onManage: () => assert.fail("the dialog must not wire a plugin index settings action"),
   });
-  const link = button(tree, "搜索索引设置");
-  assert.ok(link, "the footer links to the index settings");
-  link.props.onClick();
-  assert.deepEqual(managed, [true]);
-  // A caller that has nowhere to send the user (the smoke test) gets no button
-  // rather than a dead one.
-  const bare = api.SearchScopeDialog({ open: true, value: scopes(), onApply: () => {}, onClose: () => {} });
-  assert.equal(button(bare, "搜索索引设置"), undefined);
+  assert.equal(button(tree, "搜索索引设置"), undefined, "DSH manages the index; the plugin has no settings page for it");
+  const labels = elements(tree).filter((node) => node.type === "button").map(textOf);
+  assert.equal(labels.includes("搜索索引设置"), false);
+  assert.deepEqual(labels.slice(-3), ["重置", "取消", "应用"], "the footer keeps reset, cancel and apply only");
 });
 
 test("the panel hands the range to the list and mounts the dialog", () => {
@@ -295,9 +290,10 @@ test("the panel hands the range to the list and mounts the dialog", () => {
   const dialogAt = source.indexOf("h(SearchScopeDialog, {");
   assert.ok(dialogAt > 0, "the dialog is mounted");
   const dialog = source.slice(dialogAt, dialogAt + source.slice(dialogAt).indexOf("})"));
-  for (const prop of ["open: scopeOpen", "value: searchScopes", "onApply", "onClose", "onManage"]) {
+  for (const prop of ["open: scopeOpen", "value: searchScopes", "onApply", "onClose"]) {
     assert.ok(dialog.includes(prop), "SearchScopeDialog is not receiving " + prop);
   }
+  assert.equal(dialog.includes("onManage"), false, "the dialog must not receive a plugin index management callback");
   // And the way in: a funnel button next to the search box.
   assert.ok(source.includes('className: "nbtn scopes"'), "the 搜索范围 button is missing from the navbar");
 });

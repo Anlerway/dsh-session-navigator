@@ -566,8 +566,8 @@
         }
       });
 
-      // Three of search scope's fields are on the rows the pane holds; content is not (the panel has no
-      // session text), so its hits arrive from the host index and are matched here by id.
+      // Name, tags and note are tested on the rows the pane holds. Content hits arrive from DSH's
+      // index by session id, then follow the pane's existing folder and scope filtering untouched.
       const needle = query.trim().toLowerCase();
       const filtered = useMemo(() => {
         if (!needle) return sessions;
@@ -999,7 +999,7 @@
                 icon: scope === FIXED.trash ? "trash" : "folder",
                 title: needle
                   ? contentPending
-                    ? T("list.indexingSessionContent")
+                    ? T("list.officialContentIndexing")
                     : T("list.nothingMatches")
                   : filterActive
                     ? T("list.nothingFitsFilters")
@@ -1008,7 +1008,7 @@
                       : T("list.nothingYet"),
                 hint: needle
                   ? contentPending
-                    ? T("list.rowsMatchContentAppearOnceIndexBuilt")
+                    ? T("list.officialContentResultsWhileIndexing")
                     : T("list.tryAnotherKeywordClearSearchBox")
                   : filterActive
                     ? T("list.loosenClearFilterSeeContainerHolds")

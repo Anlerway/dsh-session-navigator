@@ -24,13 +24,15 @@ export const settingsRoutes = {
     const body = optionalObject(req.body);
     const document = await api.documents.settings.mutate(
       (draft) => {
-        Object.assign(draft, mergeSettings(draft, body));
+        const next = mergeSettings(draft, body);
+        // A retired top-level group must also leave the stored draft, not just
+        // be omitted from the returned value.
+        for (const key of Object.keys(draft)) if (!(key in next)) delete draft[key];
+        Object.assign(draft, next);
       },
       expectedRevision(req, api),
     );
     const settings = normalizeSettings(document);
-    // Letting idle time build the index is the user saying the index may exist: it lifts the pause that clearing the cache set and queues a build. No switch has to travel with it, because the file is always kept and clearing the index cache is a one-shot request rather than a mode; the nudge rereads the switch, so turning it on and off inside that delay costs nothing.
-    if (settings.search.indexIdle) api.indexBuilder.resume(api);
     return { settings, revision: document.revision };
   },
 };

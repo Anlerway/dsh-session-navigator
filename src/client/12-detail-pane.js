@@ -820,7 +820,7 @@
      * @param {object} session
      * @param {string} needle lowercased, non-empty
      * @param {{ name: boolean, tags: boolean, note: boolean, content: boolean }} scopes
-     * @param {Record<string, { id: string, count: number, snippet: string }> | null | undefined} contentHits
+     * @param {Record<string, { id: string, snippet: string }> | null | undefined} contentHits
      * @returns {boolean} */
     function sessionMatchesQuery(session, needle, scopes, contentHits) {
       if (!needle) return true;
@@ -943,7 +943,7 @@
     /** Search scope dialog. The box lives in a 40px navbar beside the address bar, so the four fields it can read
      * sit behind one funnel button rather than four chips competing with the breadcrumbs. Nothing takes effect
      * before apply, as with the filter dialog, and "at least one field" is enforced rather than explained away. */
-    function SearchScopeDialog({ open, value, onApply, onClose, onManage }) {
+    function SearchScopeDialog({ open, value, onApply, onClose }) {
       const [draft, setDraft] = useState(value);
       useEffect(() => {
         if (open) setDraft(value);
@@ -967,7 +967,7 @@
         ["name", T("common.sessionName"), T("detail.titleWorkspacePath")],
         ["tags", T("common.tags"), T("detail.tagsSession")],
         ["note", T("common.note"), T("detail.ownNote")],
-        ["content", T("common.sessionContent"), T("detail.userAgentSaidNeedsIndex")],
+        ["content", T("common.sessionContent"), T("detail.sessionContentOfficialIndexHint")],
       ];
       const toggle = (key) => setDraft((previous) => ({ ...previous, [key]: !previous[key] }));
       const anyOn = rows.some(([key]) => draft[key] === true);
@@ -990,19 +990,6 @@
               },
               T("detail.reset"),
             ),
-            onManage
-              ? h(
-                  "button",
-                  {
-                    key: "manage",
-                    type: "button",
-                    className: "act",
-                    title: T("detail.openSearchIndexSettingsWatchProgressRebuild"),
-                    onClick: onManage,
-                  },
-                  T("detail.searchIndexSettings"),
-                )
-              : null,
             h("span", { key: "sp", className: "spacer" }),
             h("button", { key: "cancel", type: "button", className: "act", onClick: onClose }, T("common.cancel")),
             h(
@@ -1051,7 +1038,7 @@
             "div",
             { className: "fsub" },
             anyOn
-              ? T("detail.sessionContentReadsSessionLogsFirstSearch")
+              ? T("detail.sessionContentOfficialIndexStatus")
               : T("detail.pickLeastOneFieldSearchCannotMatch"),
           ),
         ],

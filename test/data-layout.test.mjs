@@ -1,5 +1,5 @@
 /**
- * Tests for the documents split: `userdata/` and `cache/`. Only seven documents move; the
+ * Tests for the documents split: `userdata/` and `cache/`. Only six documents move; the
  * trash, wallpaper, quarantine, `.tmp/`, the move journal and runtime directories keep their
  * root paths because a purge or a wipe names them, and drift there would hide the move.
  */
@@ -22,7 +22,7 @@ async function sandbox() {
 /** Lay out a data directory the way a build before the split left it: every document at the root. */
 async function legacyFlat(dir) {
   await mkdir(dir, { recursive: true });
-  const documents = ["tree.v1.json", "annotations.v1.json", "settings.v1.json", "summaries.v1.json", "notes-seen.v1.json", "content-index.v1.json", "sessions-manifest.v1.json"];
+  const documents = ["tree.v1.json", "annotations.v1.json", "settings.v1.json", "summaries.v1.json", "notes-seen.v1.json", "sessions-manifest.v1.json"];
   for (const name of documents) await writeFile(join(dir, name), `{"name":"${name}"}`, "utf8");
   await mkdir(join(dir, "trash"), { recursive: true });
   await writeFile(join(dir, "trash", "index.v1.json"), "{}", "utf8");
@@ -41,19 +41,19 @@ async function legacyFlat(dir) {
   await writeFile(join(dir, "_backup-tree.json"), "{}", "utf8");
 }
 
-test("the seven documents move into userdata/ and cache/, nothing else moves", async () => {
+test("the six documents move into userdata/ and cache/, nothing else moves", async () => {
   const box = await sandbox();
   try {
     const dir = join(box.root, "data");
     await legacyFlat(dir);
     const result = ensureDataDir(dir);
-    assert.equal(result.moved.length, 7, "five documents into userdata/, two into cache/");
+    assert.equal(result.moved.length, 6, "five documents into userdata/, one into cache/");
 
     const paths = dataPaths(dir);
-    for (const file of [paths.tree, paths.annotations, paths.settings, paths.summaries, paths.notesSeen, paths.contentIndex, paths.manifest]) {
+    for (const file of [paths.tree, paths.annotations, paths.settings, paths.summaries, paths.notesSeen, paths.manifest]) {
       assert.equal(existsSync(file), true, `${file} must exist where dataPaths() says`);
     }
-    for (const name of ["tree.v1.json", "annotations.v1.json", "settings.v1.json", "summaries.v1.json", "notes-seen.v1.json", "content-index.v1.json", "sessions-manifest.v1.json"]) {
+    for (const name of ["tree.v1.json", "annotations.v1.json", "settings.v1.json", "summaries.v1.json", "notes-seen.v1.json", "sessions-manifest.v1.json"]) {
       assert.equal(existsSync(join(dir, name)), false, `${name} must not stay at the root`);
     }
 

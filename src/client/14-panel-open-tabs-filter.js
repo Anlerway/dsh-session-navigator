@@ -310,9 +310,8 @@
       // clock tick on one set of callbacks.
       const { load } = useLiveRefresh({ setBoot, setComponentReady, setNow });
 
-      // content search is the one scope the client cannot answer from its rows: the text lives in the
-      // session logs and reading 63 of them here would freeze the window. The host keeps an index
-      // and answers with what it has covered, so the first search fills in behind itself.
+      // Content search is delegated to DSH's own index. The client keeps the matched session ids in
+      // the same virtual folders, workspaces and fixed views as before; it owns no text index.
       useEffect(() => {
         const needle = query.trim();
         if (!searchScopes.content || !needle) {
@@ -322,21 +321,41 @@
         }
         let cancelled = false;
         let timer = 0;
+        let continuation = false;
         const run = async () => {
           try {
-            const data = await apiGet("/search/content?q=" + encodeURIComponent(needle));
+            const data = await apiGet("/search/content?q=" + encodeURIComponent(needle) + (continuation ? "&continuation=1" : ""));
             if (cancelled) return;
             const hits = {};
-            for (const hit of data?.hits ?? []) hits[hit.id] = hit;
-            const state = { ready: data?.ready === true, indexed: data?.indexed ?? 0, total: data?.total ?? 0 };
+            if (data?.error === true) throw new Error(data.message || data.error || "DSH session content search failed");
+            for (const hit of data?.items ?? []) {
+              const id = hit?.sessionId;
+              if (typeof id !== "string" || id === "") continue;
+              const match = hit.match ?? {};
+              hits[id] = {
+                id,
+                sessionId: id,
+                snippet: typeof match.snippet === "string" ? match.snippet : "",
+                field: match.field ?? "",
+              };
+            }
+            const state = {
+              complete: data?.complete === true,
+              indexing: data?.complete !== true && data?.progress?.state === "indexing",
+              error: false,
+            };
             setContentHits(hits);
             setContentState(state);
-            // Poll until the index has covered every session; a ready index answers in milliseconds.
-            if (!state.ready) timer = setTimeout(run, 700);
+            // Only DSH's indexing state is retryable, and retries mark themselves as a continuation
+            // of the same search so the provider may skip re-listing the store.
+            if (state.indexing) {
+              continuation = true;
+              timer = setTimeout(run, 700);
+            }
           } catch (error) {
             if (cancelled) return;
             setContentHits(EMPTY_HITS);
-            setContentState({ ready: true, error: true, indexed: 0, total: 0 });
+            setContentState({ complete: false, indexing: false, error: true });
           }
         };
         timer = setTimeout(run, 240);
@@ -895,7 +914,7 @@
       const contentPending =
         Boolean(searchScopes.content && query.trim()) &&
         Boolean(contentState) &&
-        contentState.ready !== true &&
+        contentState.complete !== true &&
         contentState.error !== true;
 
       const crumbs = useMemo(() => crumbsFor(tree, scope), [tree, scope]);

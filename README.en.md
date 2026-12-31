@@ -28,7 +28,7 @@ An index lives in `~/.dsh-session-navigator/` — folders, names, tags, notes.
 * The folder tree grows out of your workspaces; make folders of your own, nest them as deep as you like, and drag workspaces and sessions in and out
 * All sessions sit under their workspace, and folders group them any way you like
 * Titles, tags and notes are yours to set
-* Search covers titles, notes and tags; tick "conversation content" and it searches the dialogue itself
+* Search covers titles, notes and tags; tick "conversation content" to search dialogue through DSH's official index (requires DSH >=0.4.0-rc.1)
 * Favorites, to-dos, pins and archive, with a recycle bin on top, so a delete can be taken back
 * Cut and paste across workspaces; export a session as Markdown or JSONL
 * AI summary in one click: a model renames a session, tags it and writes its note
@@ -170,7 +170,7 @@ Requires Node.js `^22.15.0 || >=24.0.0`.
 |Box select|Drag a box with the mouse, Explorer style; a click on empty space clears the selection|
 |Rename|The edit button, or the detail pane on the right|
 |Tag / note|The detail pane; tags can be prepared in advance, and AI can generate them in one click|
-|Search|Search titles, notes, tags and conversation content; the tree sidebar's search also covers folders, workspaces and shortcuts|
+|Search|Search titles, notes, tags, virtual folders, workspaces and shortcuts locally; with conversation content selected, DSH's official index searches the dialogue (requires DSH >=0.4.0-rc.1)|
 |Sidebar|Swap DSH's left workspace list for the plugin's session tree as a whole, and switch back to native at any time; folder and workspace rows show the time of their newest session|
 |Sessions strip|A row of tabs above the conversation; switch between recent sessions or sessions opened in this window, and it shows running / waiting for approval / finished status (off by default)|
 |Panel resizing|Drag the floating panel's edges or corners to resize it, and its title bar to move it; the title-bar button maximizes it, and double-click restores the default size|
@@ -228,8 +228,6 @@ In "Settings → Session Navigator → Detached window", click "Download" first 
 |Date format|Exact time|Or time ago|
 |Size units|Auto|Switch between B / KB / MB / GB, or fix it to KB|
 |Shortcuts|Built-in table|Every panel command can be rebound; only the ones you changed are stored, the rest follow the build|
-|Build the index while idle|On|Rebuilds the index in the background after startup; when a session's content changes, that session's index is rebuilt on the next pass|
-|Rebuild / delete index|—|Rebuild from scratch, or delete the cache files|
 |Model for AI fields|Host default|Pick a model and a reasoning effort from the DSH model catalog|
 |Fill in what is missing|—|Queue every session missing a **description or tags**; progress shows on the settings page and at the bottom of the panel, and it can be stopped at any time|
 |Data directory|`~/.dsh-session-navigator`|Change its location in settings or reset it to the default; "Size on disk" shows a colored segmented bar and legend for six categories: Runtime, Cache, Essential files, Trash, Wallpapers and Other|

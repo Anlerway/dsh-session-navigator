@@ -48,7 +48,6 @@ test("the page walks from the entry down to the one group that cannot be undone"
     "setGroupDisplay",
     "setGroupHeader",
     "setGroupList",
-    "setGroupSearch",
     "setGroupKeys",
     "setGroupAi",
     "setGroupModal",
@@ -553,86 +552,15 @@ test("a refused reset shows the host's reason and keeps the box open", async () 
 
 
 
-/** The search-index group: the only place the index can be kept, built early,
- * rebuilt or dropped. Found by its heading, so the group order can change freely. */
-const indexGroup = (tree) =>
-  collect(tree, byClass("se-set-grp")).find((group) => textOf(group).includes("setGroupSearch"));
-
-test("搜索索引 has one switch left: building while idle", async () => {
-  const { tree, calls } = await renderSettings();
-  const group = indexGroup(tree);
-  assert.ok(group, "the group is on the page");
-  const switches = collect(group, byClass("se-set-switch"));
-// The index cache is not a choice any more — the file is always kept — so the only
-// thing left to choose is when the reading happens, and that is off by default
-// because it is a 6.5 s read of the logs.
-  assert.equal(switches.length, 1);
-  assert.doesNotMatch(switches[0].props.className, /\bon\b/, "the idle build is off by default");
-  assert.match(textOf(group), /setIndexIdle/);
-  assert.doesNotMatch(textOf(group), /setIndexCache|setIndexOff/, "the cache switch is gone");
-
-  switches[0].props.onClick();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-// Only this key: a settings page open for a long time must not write the whole document back.
-  assert.deepEqual(calls.filter((call) => call.method === "PUT").at(-1).body, { search: { indexIdle: true } });
-});
-
-test("搜索索引 reports where the index stands", async () => {
-  const { tree } = await renderSettings({ interpolate: true });
-// "Built 63/63 · 4 KB" — the numbers come from the host, not from the page's guess.
-  assert.match(textOf(indexGroup(tree)), /setIndexProgress\(63, 63, /);
-});
-
-test("重新建立索引缓存 asks the host, then says it is building", async () => {
-  const { tree, calls, driver, api, t } = await renderSettings({
-    interpolate: true,
-    rebuildIndex: {
-      indexed: 0,
-      total: 63,
-      pending: 63,
-      cache: { enabled: true, bytes: 0, exists: false, sessions: 0 },
-      building: true,
-    },
-  });
-  chipLabelled(tree, "setIndexRebuildGo").props.onClick();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  const call = calls.find((entry) => entry.method === "POST" && entry.url.endsWith("/search/index/rebuild"));
-  assert.ok(call, "the rebuild is a host action, not a settings write");
-// No settings revision: a rebuild does not depend on the settings document, so another window editing it must not fail this.
-  assert.equal(call.headers["if-match"], undefined);
-
-  const after = await driver.settle(() => page(driver, api, t));
-  const group = indexGroup(after);
-  assert.match(textOf(group), /setIndexRebuilding/);
-  assert.match(textOf(group), /setIndexProgress\(0, 63, /);
-});
-
-test("删除索引缓存 drops it and reports the bytes it freed", async () => {
-  const { tree, calls, driver, api, t } = await renderSettings({ interpolate: true });
-  chipLabelled(tree, "setIndexClearGo").props.onClick();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.ok(calls.find((entry) => entry.method === "POST" && entry.url.endsWith("/search/index/clear")));
-
-  const after = await driver.settle(() => page(driver, api, t));
-  const text = textOf(indexGroup(after));
-  assert.match(text, /setIndexCleared\(/);
-  assert.doesNotMatch(text, /setIndexClearedNone/);
-// The cache is gone but the plan still knows the total: a rebuild needs to know how many sessions there are.
-  assert.match(text, /setIndexProgress\(0, 63, /);
-});
-
-test("a failed 删除索引缓存 reports the reason, not a freed size", async () => {
-  const { tree, driver, api, t } = await renderSettings({
-    interpolate: true,
-    clearIndex: { ok: false, code: "index-clear-failed", error: "EBUSY: the index file is locked" },
-  });
-  chipLabelled(tree, "setIndexClearGo").props.onClick();
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  const after = await driver.settle(() => page(driver, api, t));
-  const text = textOf(indexGroup(after));
-  assert.match(text, /setIndexFailed/);
-  assert.match(text, /EBUSY: the index file is locked/);
-  assert.doesNotMatch(text, /setIndexCleared/);
+test("the plugin-owned search-index controls are gone while the other settings still render", async () => {
+  const ctx = await renderSettings();
+  const groups = collect(ctx.tree, byClass("se-set-grp"));
+  assert.ok(groups.length > 0, "the page still renders its settings groups");
+  assert.equal(groups.some((group) => textOf(group).includes("setGroupSearch")), false, "there is no plugin-owned index group");
+  const removedTitles = ["setIndexOfficial", "setIndexIdle", "setIndexProgress", "setIndexRebuildGo", "setIndexClearGo"];
+  assert.equal(collect(ctx.tree, (node) => removedTitles.includes(node.props?.title)).length, 0);
+  assert.equal(ctx.calls.some((call) => call.url.includes("/search/index")), false, "the settings page never touches the removed index routes");
+  assert.ok(ctx.calls.some((call) => call.url.includes("/settings")), "the remaining settings still load");
 });
 
 // ── AI summary ──────────────────────────────────────────────────────────────

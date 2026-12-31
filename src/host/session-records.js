@@ -1,6 +1,6 @@
 /**
  * The records this plugin keeps about a session: annotations, summaries, tree
- * placements and shortcuts, and cached transcript text. Permanent delete knows which ids
+ * placements and shortcuts. Permanent delete knows which ids
  * are gone, Clear cache treats every other key as an orphan; both go through `prune`.
  */
 
@@ -17,27 +17,6 @@ function idSet(ids) {
     if (typeof id === "string" && id !== "") out.add(id);
   }
   return out;
-}
-
-/** Drop the cached transcript text: the index holds the conversation itself, so a purged session leaving its text behind is the leak this module prevents.
- * @param {any} api
- * @param {string[]} ids
- * @returns {Promise<number>} transcripts dropped
- */
-async function forgetContent(api, ids) {
-  if (ids.length === 0) return 0;
-  let dropped = 0;
-  try {
-    if (typeof api?.content?.forget === "function") dropped = api.content.forget(ids);
-  } catch {
-    /* the next sync drops the entries anyway */
-  }
-  try {
-    await api?.content?.flush?.();
-  } catch {
-    /* a locked index file is retried on the next flush */
-  }
-  return dropped;
 }
 
 /** Delete every record whose session id `shouldDrop` accepts; a document is written only when it holds something to drop, since every write wakes the revision watcher.
@@ -95,21 +74,19 @@ async function prune(api, shouldDrop) {
  *
  * @param {any} api
  * @param {string[]} ids
- * @returns {Promise<{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[], content: number }>}
+ * @returns {Promise<{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }>}
  */
 export async function forgetSessionRecords(api, ids) {
   const wanted = idSet(ids);
-  if (wanted.size === 0) return { annotations: [], summaries: [], placements: [], shortcuts: [], content: 0 };
+  if (wanted.size === 0) return { annotations: [], summaries: [], placements: [], shortcuts: [] };
   const removed = await prune(api, (id) => wanted.has(id));
-  const content = await forgetContent(api, [...wanted]);
-  return { ...removed, content };
+  return removed;
 }
 
 /**
  * Forget every record whose session no longer exists. `known` is the answer to
  * "which sessions exist right now": live ones and the bin, whose annotations keep
- * its rows readable. The session-content index is left to its own `sync`, which drops
- * entries whose session left the listing.
+ * its rows readable.
  *
  * @param {any} api
  * @param {Iterable<string>} known

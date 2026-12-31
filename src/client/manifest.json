@@ -164,6 +164,18 @@
     "note": "`侧边栏排序与行投影`: the rail's saved row order, four display modes, and the row builder shared by the tree and drag sorting, split out to keep the rail fragment within the line budget."
   },
   {
+    "file": "24d2-sidebar-search.js",
+    "note": "`侧边栏搜索`: flat result rows and official-content matching, excerpt highlighting and pending placeholders for the rail."
+  },
+  {
+    "file": "24d3-session-jump.js",
+    "note": "`搜索跳转`: resolves an official hit's durable seq through the borrowed session binding, loads history through it, reveals folded nodes and scrolls to the highlighted row."
+  },
+  {
+    "file": "24d4-sidebar-related.js",
+    "note": "`侧边栏关联结果`: hover-driven within-session result cards over DSH's official index, with partial-index polling and click-to-jump."
+  },
+  {
     "file": "24d-sidebar-swap.js",
     "note": "`侧边栏` (issue #2): the tree drawn in DSH's own left rail — the slot shadow, the rows, and the footer button that hands the rail back."
   },

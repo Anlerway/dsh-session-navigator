@@ -239,13 +239,6 @@ export function defaultSettings() {
       // Size unit — automatic, for the same reason.
       sizeFormat: "auto",
     },
-    // Search index — the session-content scope reads every conversation log, which takes seconds on a large
-    // library. The index file itself has no switch (derived data); the one switch is *when* it is paid.
-    search: {
-      // Idle index build — build the index while the panel is idle (one 250 ms slice per tick) instead of on
-      // the first session-content search. The switch stays for users who want no background read.
-      indexIdle: true,
-    },
     // AI fields — which model writes the fields, and which fields. Empty strings mean "whatever this profile
     // has": a pinned model id would break the day it leaves the profile.
     summary: {
@@ -305,6 +298,9 @@ export function mergeSettings(current, patch) {
   const incoming = patch && typeof patch === "object" ? patch : {};
   /** @type {any} */
   const merged = { ...base };
+  // The plugin-owned content index is retired: neither a stored group nor a stale
+  // client patch may bring `search` back into the document.
+  delete merged.search;
 
   if (incoming.shell && typeof incoming.shell === "object") {
     const shell = { ...(base.shell && typeof base.shell === "object" ? base.shell : {}) };
@@ -372,13 +368,6 @@ export function mergeSettings(current, patch) {
     merged.list = {
       ...(base.list && typeof base.list === "object" ? base.list : {}),
       ...incoming.list,
-    };
-  }
-
-  if (incoming.search && typeof incoming.search === "object") {
-    merged.search = {
-      ...(base.search && typeof base.search === "object" ? base.search : {}),
-      ...incoming.search,
     };
   }
 
@@ -527,11 +516,6 @@ export function normalizeSettings(raw) {
   // override that repeats the shipped chord is dropped.
   const keys = raw.keys && typeof raw.keys === "object" ? raw.keys : {};
   out.keys.bindings = normalizeKeyBindings(keys.bindings);
-
-  const search = raw.search && typeof raw.search === "object" ? raw.search : {};
-  // `search.indexCache` is not part of the document: dropped like any other unknown key, its cache is
-  // always on.
-  if (typeof search.indexIdle === "boolean") out.search.indexIdle = search.indexIdle;
 
   // AI fields — the route ids are opaque strings owned by the llm service: bounded, not enumerated; `""` means
   // "let the host pick".

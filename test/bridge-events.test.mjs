@@ -56,8 +56,6 @@ test("the polled and the self-reloading routes stay quiet", () => {
     "/detached/open",
     "/detached/close",
     "/datadir/migrate",
-    "/search/index/rebuild",
-    "/search/index/clear",
     "/summarize",
     "/summarize/cancel",
     "/cache/clear",

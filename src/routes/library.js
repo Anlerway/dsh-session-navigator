@@ -7,7 +7,7 @@ import { sortedEntries, trashedSessionOf } from "../domain/trash.js";
 import { WINDOWS_REVEAL_SCRIPT } from "../host/actions.js";
 import { nativeRevealAvailable } from "../host/native-reveal.js";
 import { warmRevealAgent } from "../host/reveal-agent.js";
-import { searchSessionContent } from "../plugin-runtime.js";
+import { searchSessionContent, searchSessionWithin } from "../plugin-runtime.js";
 import { assertStandalone, badRequest, expectedRevision, serializeWorkspaces, shortcutSessionTargets, withHome } from "../routes/shared.js";
 import { codedError } from "../store/sidecar.js";
 import { requireText } from "../validate.js";
@@ -59,36 +59,20 @@ export const libraryRoutes = {
     return { tags: tagIndex(annotations), library: tagVocabulary(annotations) };
   },
 
-  /** Search session content, see {@link searchSessionContent}. */
-  "GET /search/content": async (api, _req, _res, query) =>
-    searchSessionContent(api, query?.get("q"), { limit: query?.get("limit") }),
+  /** Search the prompt/response fields through DSH's session search service. */
+  "GET /search/content": async (api, req, _res, query) =>
+    searchSessionContent(api, query?.get("q"), {
+      limit: query?.get("limit"),
+      signal: req?.signal,
+      continuation: query?.get("continuation") === "1",
+    }),
 
-  /** Progress of the session content index - Settings > Search index uses it to print 12/63 built and to follow a rebuild. Report only, never build: opening the settings page must not start a six-second log scan, and `indexIdle` triggers the build. */
-  "GET /search/index": async (api) => {
-    await api.content.open();
-    const snapshot = await api.reader.snapshot({});
-    api.content.sync(snapshot.sessions);
-    return {
-      ...api.content.state(),
-      cache: await api.content.cacheInfo(),
-      building: api.indexBuilder.busy(),
-    };
-  },
-
-  /** Rebuild the index cache: delete the files, forget the in-memory entries, re-read the logs. Only the plan is returned and progress comes from polling `GET /search/index` - a request that waited for 63 logs would hang the button that started it. */
-  "POST /search/index/rebuild": async (api) => {
-    const snapshot = await api.reader.snapshot({});
-    const plan = await api.content.rebuild(snapshot.sessions);
-    api.indexBuilder.rebuild(api).catch(() => {});
-    return { ...plan, cache: await api.content.cacheInfo(), building: true };
-  },
-
-  /** Delete the index cache: the files and the memory that mirrors them. The next search rebuilds from the logs - `stop` makes sure that build when idle does not undo the deletion a second later; writing settings or searching re-enables it. */
-  "POST /search/index/clear": async (api) => {
-    api.indexBuilder.stop();
-    const result = await api.content.clear();
-    return { ...result, cache: await api.content.cacheInfo(), building: false };
-  },
+  /** Related prompt/response hits for one visible session, through DSH's own index. */
+  "GET /search/session": async (api, req, _res, query) =>
+    searchSessionWithin(api, query?.get("sessionId"), query?.get("q"), {
+      limit: query?.get("limit"),
+      signal: req?.signal,
+    }),
 
   /** Add a tag to the shared tag library (the user's own vocabulary). */
   "POST /tags": async (api, req) => {

@@ -575,13 +575,12 @@
             "div",
             { className: "status" },
             h("div", { className: "s-item" }, T("sidebar.items", [formatCount(filteredInScope.length)])),
-            // Content search builds on first use; saying so separates a list that grows for a reason from
-            // one that looks like it is guessing.
+            // DSH may still be indexing its own content search; keep partial results visibly in progress.
             contentPending
               ? h(
                   "div",
                   { className: "s-item on" },
-                  T("sidebar.indexingSessionContent", [formatCount(contentState.indexed), formatCount(contentState.total)]),
+                  T("sidebar.indexingOfficialContent"),
                 )
               : null,
             searchScopes.content && contentState?.error
@@ -689,12 +688,6 @@
               setHint(T("sidebar.searchRangeApplied"));
             },
             onClose: () => setScopeOpen(false),
-            // Search index settings: close first, then go; leaving the dialog open under a page about to
-            // unmount would strand it there on the way back.
-            onManage: () => {
-              setScopeOpen(false);
-              openSettingsPage();
-            },
           }),
       );
 

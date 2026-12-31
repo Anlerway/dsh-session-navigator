@@ -54,10 +54,11 @@ package.json
    - `theme`：浮窗上报、窗口读取的调色板。
 4. **组装 `api` 对象**。这是路由处理器唯一的依赖入口：
    `ctx / dataDir / paths / documents / migration / reopen / component / detached / detachedOpen /
-   bridge / theme / capabilities / reader / content / indexBuilder / summarizer`。
+   bridge / theme / capabilities / reader / sessionSearch / summarizer`。
    `detachedOpen` 是 `detached` 的只读布尔版：后者懒创建控制器，为此读它等于顺手绑上控制口，
    所以只想知道「窗口开着吗」的地方（清除缓存判断 Chromium profile 能不能删）读 `detachedOpen`。`dataDir` 与 `paths` 是
-   getter，迁移后自动指向新值——内容索引的缓存文件也跟着走（`content` 用 getter 拿路径，见 api.md §4.14）。
+   getter，迁移后自动指向新值——清单路径也每次现读 `paths`（见 api.md §4.11）。`sessionSearch` 是只读 getter，
+   每次从宿主取官方搜索服务，找不到时为 `undefined`；插件不持有它的索引或生命周期。
    `summarizer` 在字面量之后单独赋值：它要引用正在定义的 `api`，而且它的
    `summaries` / `settings` 必须**每次现读** `documents`——迁移会重新赋值那个变量，
    闭包里抓一份旧引用就会写进旧目录。
@@ -102,7 +103,7 @@ handler(api, req, res, query)     // 路径参数已写进 req.params
 
 ```
 src/
-├─ index.js          2417  插件装配 + 路由表（83 条）+ 错误映射（唯一编排层）
+├─ index.js          2417  插件装配 + 路由表（102 条）+ 错误映射（唯一编排层）
 ├─ http.js            101  信封、body 解析、URL 切分
 ├─ constants.js        39  API_PREFIX / PLUGIN_ID / REPO_URL / FIXED_NODES / WORKSPACE_NODE_PREFIX
 ├─ capabilities.js     73  Cordis 服务的防御式探测
@@ -117,7 +118,7 @@ src/
 │  ├─ logfacts.js     182  日志只回答一件事：这个会话有没有过一轮对话（空白会话），每条日志一份、按 size+mtime 校验的 LRU
 │  ├─ live.js         122  哪些会话真的在跑：只信 ctx.agents 的 status，绝不从 ctx.sessions 或日志推断
 │  ├─ artifact.js     227  会话文件路径编码/解码、读日志、重写 header
-│  ├─ content.js      429  会话内容索引：按 path|size|activityAt 判失效，逐份构建、可续查，总是落盘；每条正文留头 1.2 万 + 尾 8 千字符
+│  ├─ official-search.js 109  DSH 官方正文搜索适配：能力/参数校验、显式 fields、透传 signal/continuation、收流与错误映射
 │  └─ reader.js       623  三源合并 + TTL 缓存策略（/bootstrap 的数据源）；L0 的生命周期（读一次、安静期回写、invalidate 不丢）、base 读单飞、tree 首次读取才建
 │
 ├─ domain/                  纯规则，无 IO，可直接单测
@@ -127,7 +128,7 @@ src/
 │  ├─ folders.js      335  新建/重命名/移动/删除文件夹（改 tree draft）
 │  ├─ shortcuts.js    259  快捷方式：引用而非移动
 │  ├─ annotations.js  276  标签、备注、收藏/待办
-│  ├─ settings.js     684  设置文档形状与归一化（搜索索引只剩 indexIdle 一个开关，快捷键只存覆盖，功能入口只存名单）
+│  ├─ settings.js     640  设置文档形状与归一化（退休的 search 组被丢弃；快捷键只存覆盖，功能入口只存名单）
 │  ├─ keymap.js       453  快捷键：可绑定的命令表、和弦语法、冲突裁决（客户端有一份同构拷贝）
 │  ├─ trash.js        210  回收站条目形状、恢复阶梯
 │  ├─ subagents.js    107  子智能体绑定：isBound / descendantsOf / withDescendants / boundIds
@@ -270,7 +271,7 @@ if (!isUsableDataDir(dataDir)) throw codedError("reset-refused", "…");        
 | 插槽 | id | order | 组件 | 作用 |
 |---|---|---|---|---|
 | `sidebar.footer.action` | `session-navigator-footer` | 40 | `FooterAction` | 入口位置（`shell.entry.mode`）、物理效果（`shell.entry.physics`）与悬浮球样式（`shell.entry.style`，folder / deepseek / chatgpt / claude / grok 五张头像）：侧栏底部按钮、悬浮球或两个都要；球默认停在屏幕右侧中间，64px 圆、可拖动、可抛出：物理开时只有以足够初速抛出才按 dsh-pet 的 1400 px/s² 重力下落、0.78 弹性撞边、只有地面摩擦，松手不扔则停在原处；物理关时抛不出去，松手即停。位置记在浏览器里，再点一下能把它接住；显式 corner-shape:round 抵消宿主全局的 superellipse，系统要求减少动态效果时仍然保留抛掷（只省略挤压）；挂在独立的固定层（z-index 2147483000，层本身 pointer-events:none、只有球接收指针），浮窗打开时也负责关回去；独立窗口不画球（窗口本身就是面板） |
-| `settings.section` | `session-navigator` | 510 | `SettingsSection` | 设置页分组（label 是 thunk，跟随语言）；组序 打开方式 → 显示 → 功能入口 → 列表 → 搜索索引 → 快捷键 → AI 字段 → 浮窗 → 独立窗口（GPU 与壁纸）→ Electron 组件 → 数据目录 → 关于 → 危险操作；功能入口组把标题栏三档样式与每个入口的开关画在一起 |
+| `settings.section` | `session-navigator` | 510 | `SettingsSection` | 设置页分组（label 是 thunk，跟随语言）；组序 打开方式 → 显示 → 功能入口 → 列表 → 快捷键 → AI 字段 → 浮窗 → 独立窗口（GPU 与壁纸）→ Electron 组件 → 数据目录 → 关于 → 危险操作；功能入口组把标题栏三档样式与每个入口的开关画在一起 |
 | `settings.onboarding` | `session-navigator-opener` | 900 | 匿名 | 只为拿到 `openSection` 后立即 `complete()`，不留 UI |
 | `conversation.session.header.actions` | `session-navigator-header` | 60 | `SessionHeaderActions` | 会话标题栏五个按钮：样式跟随 `shell.header.style`（自动 / 仅图标 / 关闭），每个按钮还能单独关掉（`shell.header.hidden`） |
 | `conversation.header.leading` | `session-navigator-recent-strip` | 80 | `RecentStrip` | 会话标题栏上方那条会话标签条（`shell.strip.enabled` / `.mode` / `.limit`）：`recent` 画最近 `limit` 个（3–20，缺省 12）一级、非空、未归档的会话，按 `updatedAt` 倒序；`opened` 画本窗口打开过的会话，按打开先后从左到右，每枚都带关闭按钮（只剩一枚时不画，否则没处可退；这枚 × 绝对定位浮在标签自己那一格上、不占标签宽度，当前标签的高亮因此能铺满整格，标题为它右缩 26px）；关掉当前会话的标签退回左边最近的标签，左边没有则退右边；圆点跟着 DSH 的会话状态走——运行中慢闪（蓝），等待审批/计划/回答时橙色快闪，已经跑完但没打开的是绿色常亮；这两枚圆点的闪烁不跟随 prefers-reduced-motion（Windows 关掉「动画效果」会让那个查询成立），因为圆点是这一行里唯一报告运行/等待的地方，去掉就只剩颜色、分不出「在跑」和「跑完了」（列表只活在前端，重启清空）；末尾一枚刷新按钮；宿主没有这个插槽时丢的是这条而不是整个插件（`inject` 而非 `register`） |

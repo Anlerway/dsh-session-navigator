@@ -100,8 +100,6 @@ Wallpapers are shown in the detached window and are off by default; see the sett
 | Date format | Detailed date | Or time ago |
 | Size units | Auto-convert | Switch between B / KB / MB / GB; can also be fixed to KB |
 | Shortcuts | See default table | Shortcuts can be customized |
-| Build the index while idle | On | Rebuilds the index in the background after startup; when a session's content changes, that session's index is rebuilt on the next pass |
-| Rebuild / delete index | — | Rebuild from scratch or delete the cache files |
 | Model for AI fields | Host default | Choose a model and reasoning effort from the DSH model catalog |
 | Fill in missing fields in one click | — | Queue every session missing a **description or tags**; progress shows on the settings page and at the bottom of the panel, and can be stopped at any time |
 | Data directory | `~/.dsh-session-navigator` | Change its location in settings or restore the default; “Size on disk” shows a colored segmented bar and legend for six categories: Runtime, Cache, Essential files, Trash, Wallpapers and Other |

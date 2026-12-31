@@ -810,11 +810,11 @@ handler 自己 `createWriteStream` 落盘。**上传没有固定上限，边界�
   见 data-directory.md）。里面是可重建的 Cache / GPUCache / Code Cache 等派生数据，几 MB 到几十 MB，
   下次开窗口重建一份空的；窗口的几何在 `detached/window.json`，会话、设置、壁纸都不在这一棵里。
   `caches` 报 `detached-profile`，`profile` 是它的 `{ removed, bytes }`。
-- 派生文件：`cache/content-index.v1.json`（§4.14）与 `cache/sessions-manifest.v1.json`（§1 目录内容里那条，会话头与 projection facts 的上次答案）。
-  两份都是"读过一遍就知道"的答案，删掉只让下一次启动重扫一遍会话（清单还会让本次
+- 派生文件：`cache/sessions-manifest.v1.json`（§1 目录内容里那条，会话头与 projection facts 的上次答案）。
+  它是"读过一遍就知道"的答案，删掉只让下一次启动重扫一遍会话（还会让本次
   进程的下一次列表从日志重新读，这正是内存缓存一起清掉的意义）；
-  `caches` 里分别报 `content-index` 与 `sessions-manifest`，`manifest` 是后者的
-  `{ removed, bytes }`。
+  `caches` 里报 `sessions-manifest`，`manifest` 是它的 `{ removed, bytes }`。
+  官方正文索引不归插件管理，清缓存不触碰它。
 
 清单那一项要分两步看：文件删得掉，**内存里的镜像**也必须放手。否则安静窗口里已经排好的
 那次写、以及进程退出时的 `flushManifest()`，都会把文件原样写回去，用户刚看到释放的字节
@@ -895,14 +895,12 @@ Electron 后先调 `detached.close()`，等 helper 真正退出再删 profile；
 
 过了门，它删的是插件自己的记录：
 
-- 四份侧车文档 `userdata/tree.v1.json` / `userdata/annotations.v1.json` / `userdata/settings.v1.json` /
-  `trash/index.v1.json`：**虚拟树**（文件夹、工作区摆放与顺序）、标签、备注、设置、回收站索引；
+- 五份侧车文档 `userdata/tree.v1.json` / `userdata/annotations.v1.json` / `userdata/settings.v1.json` /
+  `userdata/summaries.v1.json` / `trash/index.v1.json`：**虚拟树**（文件夹、工作区摆放与顺序）、标签、备注、设置、AI 字段与用量、回收站索引（`userdata/notes-seen.v1.json` 单独清理）；
 - `trash/` 里的**净内容**。回收站是 move 不是 copy（`src/host/trash.js`），里面的目录
   曾经就是 DSH 的会话目录，删掉它们等于把这些会话永久删掉——这就是它必须被 `DELETE` 拦住的原因；
 - `quarantine/`（解析不了的文档，是用户自己的字节）与 `.tmp/`（写了一半的原子写残留）；
 - `wallpaper/`：上传的壁纸，返回里的 `wallpaper` 那一项就是它 emptied 的结果。
-- `cache/content-index.v1.json`：会话内容索引的缓存（§4.14）。派生文件，删了只是下次重建一次；
-  返回里的 `contentIndex` 就是它那一项，`{ removed, bytes }` 与 `documents` 同形状。
 
 它**不动**的东西：
 
@@ -919,74 +917,44 @@ Electron 后先调 `detached.close()`，等 helper 真正退出再删 profile；
 清完必须 `invalidateMemory(api)`：面板上每张列表都是 memo 过的，只删文件的话，被删掉的
 文件夹和标签还会从内存里一直答到进程重启为止。
 
-`documents` 每项是 `{ removed, bytes }`（第五份被删的是派生缓存 `contentIndex`）。文件被扫描器或索引器占着删不掉时 `removed: false`
+`documents` 每项是 `{ removed, bytes }`，`notesSeen` 是单独的一份。文件被扫描器占着删不掉时 `removed: false`
 而不是抛错——摘要要描述真实发生的事，`freedBytes` 也只累加真的回来了的字节。
 
-### 4.13 全文检索
+### 4.13 全文检索（DSH 官方索引）
 
-| 路由 | body | 返回 |
+正文检索复用 DSH 0.4.0-rc.1 起提供的 `ctx.sessionSearch`（`SessionSearchService`）。插件只负责从当前可见的快照取会话 ID 并转换查询与结果，不再建立、保存、重建或清理正文索引。兼容基线（`engines.dsh >=0.4.0-rc.1`）由此而来。
+
+| 路由 | query | 返回 |
 |---|---|---|
-| `GET /search/content` | `?q=<needle>&limit=<n>` | `{ query, ready, indexed, total, hits, matched, truncated, needleTruncated }` |
+| `GET /search/content` | `q=<needle>`，可选 `limit=<n>`、`continuation=1` | `{ items, hasMore, complete, progress }` |
 
-面板里 会话名 / 标签 / 备注 三个字段本来就在列表行上，读一遍内存就有答案；**会话内容**只在会话日志里
-——本机 63 份日志、解压后约 100 万字符正文，全量读一次 6.5 秒。所以按键时查的是内存索引，不读文件
-（`src/sources/content.js`）：内存里按 `logPath | sizeBytes | activityAt` 判定某份日志要不要重读，
-逐份构建、每份之间让出事件循环（一次最多 `budgetMs = 700`），并且同一时刻只允许一个构建在跑。
+- `q` 必须是包含非空白字符、且不含 NUL 的字符串（两端空白由服务忽略）；`limit` 是正整数且不能超过官方 `capabilities().maxLimit`。插件默认取 `min(200, maxLimit)`，显式传入非法值时拒绝请求而不是夹取。
+- 每次查询固定向官方请求 `fields: ['prompt', 'response']`，并使用 `preferContentExcerpt: true`。官方定义 `prompt` 为用户消息正文、`response` 为助手消息正文；工具调用的参数与输出默认不索引。`signal` 与 `continuation` 会透传给官方流。
+- 插件先 `api.reader.snapshot({})` 取可见会话 ID，作为 `includeSessionIds` 交给官方服务；所以这里只返回本插件列表中存在的会话。
+- `items` 是官方 `SessionSearch` 命中：`{ sessionId, title?, cwd?, createdAt, parentSession?, match: { field, seq, time, snippet, highlights } }`，其中 `highlights` 是 `{ start, end }` 偏移。每个会话最多一条命中，没有命中次数，也没有总命中数。`hasMore` 表示当前 `limit` 之外还有命中；结果按官方相关度跨批排序。
+- `complete: false` 且 `progress.state === 'indexing'` 只说明官方索引仍在预热，返回的是已索引部分；此时 `progress.counts`（若提供）为 `{ indexed, total }`。客户端初始防抖 240ms，未补齐时每 700ms 带 `continuation=1` 续查。官方 `warmup` 在后台建立并持久化自己的索引，本插件不触发也不等待它建完。
+- `complete: true` 表示本轮已查完当前索引。没有 `done` 帧、`progress.state === 'failed'`，或未完成却没有 indexing 解释，都转成 `SESSION_SEARCH_INDEX_FAILED`；只有 indexing 可以续查。
 
-索引里装的是**说的话**：用户消息与助手回复的文字（`collectTurns` 的 `role` 为 `user` 与
-`assistant` 两种回合）。工具调用的参数与输出、思考过程、DSH 每轮注入的上下文、压缩摘要都不进
-索引——它们属于"系统做了什么"，混进来会让搜一个函数名命中一百个无关会话。
-`ready: true` 之后搜不到，就是这份日志里没人说过。
-
-- `ready: false` = 索引还没建完，`indexed / total` 是进度；`hits` 是**已经建到的那部分**的答案。
-  冷启动的第一次搜索先给一半答案，比转 6 秒钟好；客户端 240ms 防抖，未就绪时每 700ms 续查一次。
-- `hits` 每项 `{ id, count, snippet }`：`count` 数的是出现次数（上限 999），最多 200 个会话，
-  `snippet` 取命中前后 30 / 70 字符、折成一行、两端带省略号。`limit` 收窄返回条数（缺省与上限都是 200，
-  `truncated` 说明还有更多，`matched` 是收窄前的总数）；needle 超过 120 字符时先截断再搜，`needleTruncated` 说出来。
-- 检索是**纯读**：不产生 revision，读不出的日志只记一次空文本、不无限重试。
-
-索引总是落盘一份（`cache/content-index.v1.json`），进程重启后不必重读日志；它没有开关，重建与删除见 §4.14。
-缓存 payload 带 `version`（当前 2）：v1 只存了用户那一半正文，签名（`logPath|size|activityAt`）却一样，
-留着它就会永远回答"没搜到"而不自愈，所以版本一升旧条目即被忽略并就地覆盖。文件名里的 `.v1` 是槽位
-不是版本号，改名只会把旧文件变成垃圾。
-
-搜索的**位置**与字段是两件事，两者都在客户端的「搜索范围」弹窗里选：**位置**是「所有位置」（缺省）
-或「当前目录」，**字段**是会话名 / 标签 / 备注 / 会话内容。缺省搜整个库——站在任何目录里搜，答案都
-不该是"这个目录里没有"；只有用户明确选了「当前目录」，才收窄到脚下这一层（文件夹列表也一起收窄，
-不再把命中的兄弟目录列出来）。回收站按自己的行回答，不受位置影响。
-
-### 4.14 搜索索引（缓存 / 重建 / 删除）
-
-| 路由 | body | 返回 |
+| 错误码 | HTTP | 含义 |
 |---|---|---|
-| `GET /search/index` | — | `{ ...state, cache, building }` |
-| `POST /search/index/rebuild` | — | `{ ...state, cache, building }` |
-| `POST /search/index/clear` | — | `{ freedBytes, sessions, cache, building }` |
+| `SESSION_SEARCH_INVALID_QUERY` | 400 | 查询为空、类型错误或含 NUL |
+| `SESSION_SEARCH_INVALID_LIMIT` | 400 | `limit` 非正整数或超出官方上限 |
+| `SESSION_SEARCH_INVALID_FILTER` | 400 | 官方拒绝筛选条件 |
+| `SESSION_SEARCH_SESSION_NOT_FOUND` | 404 | 官方找不到指定会话 |
+| `SESSION_SEARCH_ABORTED` | 408 | 请求被取消 |
+| `SESSION_SEARCH_DISABLED` | 503 | 当前服务未启用，或能力不足（必须启用并索引 `prompt`、`response`） |
+| `SESSION_SEARCH_CLOSED` | 503 | 官方服务已关闭 |
+| `SESSION_SEARCH_INDEX_FAILED` | 503 | 官方索引失败或流未正常完成 |
+| `SESSION_SEARCH_SOURCE_UNAVAILABLE` | 503 | 官方数据源不可用 |
+| `SESSION_SEARCH_INVALID_CONFIG` | 500 | 官方服务配置错误 |
 
-对应设置文档（`src/domain/settings.js`）里的一个开关，缺省值就在 `defaultSettings()`：
+表格只列正文检索经手的错误；官方带非空字符串 `code` 的其他错误原样透传，普通异常归为 `SESSION_SEARCH_INDEX_FAILED`。HTTP 状态映射见 `src/errors.js`。
 
-| 键 | 缺省 | 含义 |
-|---|---|---|
-| `search.indexIdle` | `false` | 允许空闲时自动建立：`bootstrap` 之后等 `idleDelayMs = 1200`，再按 `idleSliceMs = 250` 的小步推进 |
+**索引由 DSH 管理。** 官方实现把它放在 DSH 自己的 `cache/session-search`（独立 FTS5），持久化、预热、重建与淘汰都由 `sessionSearch` 服务决定。插件没有搜索索引设置组、没有启停开关，也没有 `/search/index` 或重建、清除缓存的路由；旧文档里的 `search.indexIdle`、`search.indexCache` 等键在 `normalizeSettings` / `mergeSettings` 中丢弃，`PUT /settings` 保存时也会从已落盘的旧设置里移除整个退休的 `search` 组。插件不读写或清理官方索引文件。
 
-索引文件本身**没有**开关。1.0.6 及更早的文档里有个 `search.indexCache`，它控制的缓存现在恒开：
-派生文件删掉只花一次重建，而"不写缓存"这条路只会让每次启动都重读一百多 MB 日志。旧文档带来的
-`indexCache` 在 `normalizeSettings` 里按未知键丢弃，不报错也不生效。
+搜索的**位置**与字段仍由插件在客户端过滤，两者都在「搜索范围」弹窗里选：**位置**是「所有位置」（缺省）或「当前目录」，**字段**是会话名 / 标签 / 备注 / 会话内容。会话名、标签、备注仍从插件本地状态查到；虚拟目录、工作区、快捷方式和回收站也仍是插件自己的浏览与本地过滤，不交给官方正文索引。官方结果只补充勾选「会话内容」时的正文命中集合。缺省搜整个库，只有明确选了「当前目录」才收窄到当前层（文件夹列表一起收窄）；回收站按自己的行回答，不受位置影响。
 
-- `state` 是 `{ indexed, total, pending, ready }`，与 `GET /search/content` 同源；`cache` 是
-  `{ enabled, bytes, exists, sessions }`（`bytes` 是磁盘文件的真实大小，`exists` 只说明文件在不在）；
-  `building` 是后台构建器的忙闲。
-- `rebuild` 先清空内存与磁盘条目（旧缓存不再命中任何日志），再从头构建；构建期间搜索照常可用，
-  只是答案逐步变全。`clear` 让构建器停下、删文件、清内存，`freedBytes` 只累加真正回来了的字节。
-- `PUT /settings` 只在 `search.indexIdle` 为真时 `indexBuilder.resume()`：那是"现在就慢慢建"的
-  意愿表达，关掉不代表要删掉已经建好的文件——删文件是 `POST /search/index/clear` 与清除数据的事。
-- 缓存条目按 `path\u0000sizeBytes\u0000activityAt` 组成的签名判失效，文件里写着 `version: 2`；
-  版本不符就当没有，不做迁移。文件损坏、临时目录不可写都只让 `flush` 返回 `{ written: false }`，
-  搜索仍然可用——缓存是加速手段，不是正确性的前提。
-  版本 2 之前只存了用户说的话（`turnsOf` 那时读不到 `data.message`，助手那一半从来没进过索引），
-  签名不变会让"搜不到助手回复"永远不愈合，所以版本号本身就是那一刀的开关。
-
-### 4.15 AI 字段
+### 4.14 AI 字段
 
 产物是**标题、描述、标签**三个字段，不是一段摘要文字——摘要不是产物。三个字段各自独立，
 `settings.summary.fields` 决定要哪几个。

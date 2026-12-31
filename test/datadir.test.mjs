@@ -481,11 +481,11 @@ test("describeDataDir splits the measured total into ordered storage buckets", a
     const described = await describeDataDir(api);
     assert.deepEqual(described.usage, [
       { key: "runtime", bytes: 170 },
-      { key: "cache", bytes: 291 },
+      { key: "cache", bytes: 274 },
       { key: "essential", bytes: 304 },
       { key: "trash", bytes: 120 },
       { key: "wallpaper", bytes: 138 },
-      { key: "other", bytes: 522 },
+      { key: "other", bytes: 539 },
     ]);
     assert.equal(described.sizeBytes, 1545);
     assert.equal(described.contents.reduce((sum, entry) => sum + entry.bytes, 0), described.sizeBytes);

@@ -559,14 +559,13 @@ export async function purgeSessions(api, ids) {
 
   api.reader.invalidate();
   // The plugin's own records go with the payload: annotations, AI summaries, a
-  // virtual placement, the shortcuts that pointed at it, and the cached
-  // transcript in the session-content index. A shortcut is the visible half — a row in
+  // virtual placement and the shortcuts that pointed at it. A shortcut is the visible half — a row in
   // favorites that opens nothing — and without this the annotations page would keep
   // listing a session whose log was deleted. A failure here is reported rather
   // than thrown: the bytes are already gone, and the cache-cleanup sweep collects
   // anything a locked document would not let go of.
-  /** @type {{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[], content: number }} */
-  let records = { annotations: [], summaries: [], placements: [], shortcuts: [], content: 0 };
+  /** @type {{ annotations: string[], summaries: string[], placements: string[], shortcuts: string[] }} */
+  let records = { annotations: [], summaries: [], placements: [], shortcuts: [] };
   let recordsError = "";
   if (purged.length > 0) {
     try {

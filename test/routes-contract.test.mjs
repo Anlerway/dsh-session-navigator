@@ -182,7 +182,6 @@ function probeApi() {
       subscribe: () => () => {},
     },
     statusBoard: { snapshot: () => ({ rows: [], at: 0 }), set: async () => ({}) },
-    indexBuilder: { nudge: () => {}, resume: () => {}, stop: () => {}, rebuild: async () => ({}), busy: () => false },
     pendingDrafts: { arm: async () => ({ armed: false }), dispose: () => {} },
   };
 }
@@ -421,8 +420,6 @@ const EMPTY_BODY_IS_A_REQUEST = new Map([
   ["PUT /settings", "a partial merge: an empty body changes nothing"],
   ["POST /summarize", "no ids means every session still missing a field"],
   ["POST /summarize/cancel", "a command: cancel whatever is running"],
-  ["POST /search/index/rebuild", "a command: rebuild the whole index"],
-  ["POST /search/index/clear", "a command: drop the whole index"],
   ["POST /cache/clear", "a command: clear the derived caches"],
   ["POST /trash/empty", "a command: empty the bin"],
   ["POST /release-notes/seen", "a command: record that this version's notes were shown"],

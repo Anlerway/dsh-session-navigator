@@ -42,7 +42,7 @@ export const USERDATA_DOCUMENTS = [
 ];
 
 /** Derived documents that live in `cache/`. */
-export const CACHE_DOCUMENTS = ["content-index.v1.json", "sessions-manifest.v1.json"];
+export const CACHE_DOCUMENTS = ["sessions-manifest.v1.json"];
 
 /** Directory name (under the data directory) holding documents set aside as unreadable. */
 const QUARANTINE_DIR_NAME = "quarantine";
@@ -399,18 +399,9 @@ export function dataPaths(dir = pluginDataDir()) {
     settings: join(dir, USERDATA_DIR_NAME, "settings.v1.json"),
     trashIndex: join(dir, "trash", "index.v1.json"),
     trashDir: join(dir, "trash"),
-    // The content-search index cache (src/sources/content.js). A derived file, not a
-    // document: losing it costs one rebuild, so it is deleted rather than
-    // migrated, and both "clear cache" and "clear data" take it.
-    //
-    // The `.v1` in this name is a slot, not the schema version — the payload
-    // carries that (CACHE_VERSION), and a payload this build does not know is
-    // ignored and overwritten in place. Keeping one stable name is deliberate:
-    // renaming it would orphan the old file instead of replacing it.
-    contentIndex: join(dir, CACHE_DIR_NAME, "content-index.v1.json"),
     // The sessions manifest (src/sources/manifest.js): headers and projection
     // facts keyed by the version of the file they came from, so a start can stat
-    // its way out of decoding every log. A derived file like the index above —
+    // its way out of decoding every log. A derived file like the other caches —
     // losing it costs one full scan and never a session — and its `.v1` is a
     // slot, not the schema version.
     manifest: join(dir, CACHE_DIR_NAME, "sessions-manifest.v1.json"),

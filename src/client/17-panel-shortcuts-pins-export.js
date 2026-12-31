@@ -514,9 +514,8 @@
             selectAllKey,
             checked,
             query,
-            // Search scope: the pane can test session name / tags / notes from the rows it holds. Session content
-            // cannot be tested there at all — the hits come back from the host index, and `contentPending` says
-            // the answer is still partial while that index is cold.
+            // The pane tests metadata locally; DSH supplies content hits, and contentPending marks
+            // its partial answers while the official index is still warming up.
             searchScopes,
             contentHits,
             contentPending,

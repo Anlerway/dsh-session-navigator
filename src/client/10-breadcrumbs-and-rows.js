@@ -413,13 +413,13 @@
           (session.tags ?? []).slice(0, 2).map((tag) =>
             h("span", { className: "tag", key: tag, title: tag }, tag),
           ),
-          // session-content hits read as a different badge from a tag; the title carries the snippet,
-          // since a count with no context only says "trust me".
+          // DSH's content search reports at most one hit per session and no count, so the badge
+          // marks a match and its title carries the official excerpt.
           contentHit
             ? h(
                 "span",
                 { className: "tag hit", title: contentHit.snippet || T("rows.matchedSessionContent") },
-                T("rows.content", [formatCount(contentHit.count)]),
+                T("rows.matchedSessionContent"),
               )
             : null,
         ),
@@ -479,7 +479,13 @@
       if (!sameIds(a.dragSet?.sessions, b.dragSet?.sessions)) return false;
       if (!sameIds(a.dragSet?.nodes, b.dragSet?.nodes)) return false;
       if (Boolean(a.contentHit) !== Boolean(b.contentHit)) return false;
-      if (a.contentHit && (a.contentHit.count !== b.contentHit.count || a.contentHit.snippet !== b.contentHit.snippet)) return false;
+      if (
+        a.contentHit &&
+        (a.contentHit.id !== b.contentHit.id ||
+          a.contentHit.field !== b.contentHit.field ||
+          a.contentHit.snippet !== b.contentHit.snippet)
+      )
+        return false;
       return true;
     }
 

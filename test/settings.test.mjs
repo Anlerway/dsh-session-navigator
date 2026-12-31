@@ -527,33 +527,15 @@ test("mergeSettings does not mutate the document it was given", () => {
   assert.equal(JSON.stringify(base), before);
 });
 
-test("the 会话内容 index keeps its file and builds itself while idle by default", () => {
-  // Only the timing is a setting. Keeping the index file is not: it is
-  // derived, it lives in the plugin's own data directory, and the whole reason
-  // it exists is the fast answer after a restart. The one remaining switch is
-  // about timing: the build is sliced and bounded, so turning it off only moves
-  // the cost onto the first search.
-  assert.deepEqual(defaultSettings().search, { indexIdle: true });
-});
-
-test("a search patch merges without disturbing the rest of the document", () => {
-  const merged = mergeSettings(defaultSettings(), { search: { indexIdle: true } });
-  assert.deepEqual(merged.search, { indexIdle: true });
-  assert.equal(merged.list.dateFormat, "date", "the list group is untouched");
-});
-
-test("a search value that is not a boolean falls back to the default", () => {
-  assert.deepEqual(normalizeSettings({ search: { indexIdle: 1 } }).search, { indexIdle: true });
-  assert.deepEqual(normalizeSettings({ search: { indexIdle: true } }).search, { indexIdle: true });
-});
-
-test("the removed 会话内容索引缓存 switch is dropped, not honoured", () => {
-  // A document written by 1.0.6 or earlier still carries `search.indexCache`. It
-  // has to fall out here: leaving it in the normalised document would let a stale
-  // `false` travel back out through PUT /settings and read as a live setting.
-  const kept = normalizeSettings({ search: { indexCache: false, indexIdle: true } });
-  assert.deepEqual(kept.search, { indexIdle: true });
-  assert.equal("indexCache" in kept.search, false);
+test("the plugin-owned content-index settings are gone, including from documents that saved them", () => {
+  assert.equal("search" in defaultSettings(), false);
+  for (const legacy of [{ indexCache: false }, { indexIdle: true }, { officialIndex: false }, { officialIndex: true }]) {
+    const normalized = normalizeSettings({ search: legacy, list: { dateFormat: "relative" } });
+    assert.equal("search" in normalized, false, JSON.stringify(legacy));
+    assert.equal(normalized.list.dateFormat, "relative", "the rest of the document is untouched");
+    const merged = mergeSettings({ ...defaultSettings(), search: legacy }, { search: legacy });
+    assert.equal("search" in merged, false, JSON.stringify(legacy));
+  }
 });
 
 test("独立窗口美化 is off by default, with a sharp picture, lighter frosted panel, no shade, and startup enhancement", () => {

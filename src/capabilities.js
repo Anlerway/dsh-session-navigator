@@ -3,7 +3,6 @@
  * profile may lack the row, and one missing service should degrade one feature, not the plugin.
  * The snapshot goes back with /bootstrap so the UI disables what is absent instead of failing silently.
  */
-
 /**
  * Read one Cordis service off the plugin context through `ctx.get()`, the accessor DSH 0.3.0+
  * exposes. An accessor that throws is treated as absent.

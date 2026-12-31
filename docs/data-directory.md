@@ -28,7 +28,6 @@ C:\Users\<user>\.dsh-session-navigator   ← 本插件的
 │   ├── summaries.v1.json     AI 写出的标题/描述/标签，与累计花费的 token 账本（见 §1.1）
 │   └── notes-seen.v1.json    更新说明的「已读 <版本>」记录
 ├── cache/                派生文件：删了只是下次重建
-│   ├── content-index.v1.json 会话内容索引的缓存（派生文件，删了只是要重建一次）
 │   └── sessions-manifest.v1.json 会话头与 projection facts 的上次答案（派生文件，删了只是重扫一次；它只服务下一次启动，所以 home 安静 60 秒才写、变化不停也最多等 10 分钟）
 ├── move-journal.v1.json  正在进行的跨工作区移动（见 §6.2）
 ├── .location             迁移后留下的指针（只有 copy 模式会留）
@@ -190,7 +189,6 @@ key 变了（旧版本算的是别的东西、或数据目录换过）就会留�
             "hideBlank": true,           // 过滤空会话：开关，默认过滤
             "dateFormat": "date",        // date | relative，详细日期 vs 距今时间
             "sizeFormat": "auto" },      // auto | kb，自动转换 vs 固定 KB
-  "search": { "indexIdle": true },       // 空闲时自动建立索引：唯一的搜索索引开关，默认开
   "summary": {                           // AI 字段的模型与要生成哪几项
     "provider": "",                      // 空串 = 让宿主挑（第一个 provider）
     "model": "",                         // 空串 = 该 provider 的第一个模型
@@ -215,33 +213,7 @@ key 变了（旧版本算的是别的东西、或数据目录换过）就会留�
 数字永远在，语言跟着面板当前的语言）；`auto` 在 B / KB / MB / GB 里挑合适的单位，`kb` 一列只用一个单位，方便竖着比大小。
 两者的默认值都不改变任何人的列表。
 
-`indexIdle` 默认开：不打开这个开关，搜索就永远停在「没索引」，
-用户得先撞一次空结果才知道有这个东西。空闲索引本来就有上限——一次只做一个会话、给真请求让路、
-15 秒复查一次——所以默认开不会把机器拖住；不想用它的人关掉即可，关机前那点残留写入由 `nudge()` 立刻收尾。
-
-`mergeSettings()` 只认已知键，未知键在归一化时被丢掉，不会落到盘上等以后某个版本去处理。
-`search` 现在只剩 `indexIdle` 一个键：1.0.6 的 `indexCache` 控制的那份派生缓存已经恒开（见 §3.1）。
-
-### 3.1 派生的那份不是侧车：`content-index.v1.json`
-
-四份侧车之外还有一份**可删**的文件，装的是会话内容索引的缓存：`{ version: 2, savedAt, sessions }`，
-`sessions[id]` 带 `sig`（`path\u0000sizeBytes\u0000activityAt`）与 `text`。它和侧车的区别是
-"删了只损失时间"：下次打开会话内容搜索时重读日志重建一遍，答案一模一样。`version` 一升旧文件就
-被忽略并就地覆盖（文件名里的 `.v1` 是槽位、不是版本，改名只会让旧文件变成垃圾）：v1 装的是
-"只有用户那一半"的会话文本，留着它就会一直回答"没搜到"而信号又永不变化。所以
-
-- 它不进 `DOCUMENT_NAMES`，没有 revision、没有乐观锁，写入走同一个 `writeAtomic`。
-- 它**没有开关**（1.0.6 的 `search.indexCache` 已被 `normalizeSettings` 当未知键丢掉）：派生文件删掉
-  只花一次重建，而"不写缓存"只会让每次启动都重读一百多 MB 日志。删它的入口是设置页的「删除索引缓存」、
-  搜索范围弹窗里跳过去的那一组，以及「清除数据」。
-- `version` 不匹配就当没有（不回写迁移）；文件坏了、临时目录不可写，搜索照常工作，只是每次重读。
-- 「清除数据」也会删它，并且不把它算进四份侧车那份清单里。
-
-**`sig` 是变更检测的全部依据。** 三个字段里有两个随对话增长而变（`sizeBytes`、`activityAt`），所以
-「内容变了」是一个可比对的事实，不是「mtime 看着不对」。空闲索引每一轮复查都重算 `sig`：对不上的
-会话重读日志重建，对得上的原样留在内存里（`src/sources/content.js` 的 `sigOf`）。这就是 `indexIdle`
-默认为开后还安全的原因——一次正在进行的对话不会让整份索引失效，只会让那一个会话在下一次复查
-（`recheckDelayMs`，默认 15 秒）里更新，而且复查可以被 `nudge()` 提前成真跑。
+`mergeSettings()` 只合并已知组；已退役的 `search` 组（`indexIdle`、`indexCache` 以及过渡期试过的 `officialIndex`）不会经补丁或旧存储重新带回。`normalizeSettings()` 丢弃它，`PUT /settings` 保存时也会把已落盘的旧 `search` 键删掉，不报错也不生效。正文搜索现由 DSH 官方的 `ctx.sessionSearch` 负责，索引不在插件数据目录内，也没有插件开关，见 [api.md](api.md) 的 §4.13。
 
 ## 4. 原子写与乐观锁
 
@@ -381,9 +353,9 @@ Electron 组件不在其中——那是安装，不是用户数据。详见 `doc
 |---|---|
 | `src/paths.js` | 目录解析、`.location` 跟随、`dataPaths()` 的路径表 |
 | `src/store/sidecar.js` | 原子写、revision、损坏隔离、`codedError` |
-| `src/store/documents.js` | 四份文档的初始形状与迁移函数 |
+| `src/store/documents.js` | 各侧车文档的初始形状与迁移函数 |
 | `src/domain/settings.js` | 设置形状的唯一出处、`mergeSettings`、`normalizeSettings` |
-| `src/sources/content.js` | 会话内容索引：内存 + 恒落盘、按签名失效、`flush` / `clear` / `rebuild` |
+| `src/sources/official-search.js` | DSH 官方 `sessionSearch` 适配：校验能力与查询、透传选项、收流并规整错误；不持有任何本地索引 |
 | `src/component/borrow.js` | 借用：扫描别的插件已装的 Electron（只读）、探测、路径表 |
 | `src/host/datadir.js` | `describeDataDir` / `inspectDataDir` / `migrateDataDir` |
 | `src/host/trash.js` | 移动字节、维持索引、对账、恢复阶梯 |

@@ -166,12 +166,14 @@ test("a drag set repaints when the ids, sessions or nodes change", () => {
   assert.equal(sameRowProps(a, again({ dragSet: { ...dragging, nodes: ["d-1"] } })), false);
 });
 
-test("a search hit repaints when its count or snippet moves", () => {
-  const hit = { count: 2, snippet: "整理报表…" };
+test("an official search hit repaints when its session, field or snippet moves", () => {
+  const hit = { id: "s-1", field: "prompt", snippet: "整理报表…" };
   const a = props({ contentHit: hit });
   assert.equal(sameRowProps(a, again({ contentHit: { ...hit } })), true);
-  assert.equal(sameRowProps(a, again({ contentHit: { ...hit, count: 3 } })), false);
-  assert.equal(sameRowProps(a, again({ contentHit: { ...hit, snippet: "别的…" } })), false);
+  assert.equal(sameRowProps(a, again({ contentHit: { ...hit, count: 3 } })), true, "official hits carry no count and the badge does not draw one");
+  assert.equal(sameRowProps(a, again({ contentHit: { ...hit, id: "s-2" } })), false, "another session's match is another badge");
+  assert.equal(sameRowProps(a, again({ contentHit: { ...hit, field: "response" } })), false, "the matched field changes the title");
+  assert.equal(sameRowProps(a, again({ contentHit: { ...hit, snippet: "别的…" } })), false, "the excerpt is the badge title");
   assert.equal(sameRowProps(a, again({ contentHit: null })), false);
 });
 

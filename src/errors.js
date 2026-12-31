@@ -69,6 +69,27 @@ export const ERROR_CODES = {
     zh: "这个会话不存在，或已经被永久删除",
     en: "This session does not exist, or was purged",
   },
+  "SESSION_SEARCH_SESSION_NOT_FOUND": {
+    status: 404,
+    zh: "这个会话不存在，或已经被永久删除",
+    en: "This session does not exist, or was purged",
+  },
+  // Search request rejected by DSH before it touched the index.
+  "SESSION_SEARCH_INVALID_QUERY": {
+    status: 400,
+    zh: "搜索词不能为空，也不能包含空字符",
+    en: "The search text must not be empty or contain NUL characters",
+  },
+  "SESSION_SEARCH_INVALID_FILTER": {
+    status: 400,
+    zh: "DSH 不接受这次搜索的范围或字段",
+    en: "DSH rejected the search scope or fields",
+  },
+  "SESSION_SEARCH_INVALID_LIMIT": {
+    status: 400,
+    zh: "搜索条数上限无效，请使用 DSH 允许范围内的正整数",
+    en: "The result limit must be a positive integer within the range DSH allows",
+  },
   "workspace/not-found": {
     status: 404,
     zh: "目标工作区不存在，或它的目录已经失效",
@@ -127,6 +148,37 @@ export const ERROR_CODES = {
     status: 409,
     zh: "数据已被其他窗口修改，已重新载入，请再试一次",
     en: "Another window changed the data; reloaded \u2014 please try again",
+  },
+  // Search service failures. The plugin no longer owns an index it could repair in their place.
+  "SESSION_SEARCH_ABORTED": {
+    status: 408,
+    zh: "搜索已取消",
+    en: "The search was cancelled",
+  },
+  "SESSION_SEARCH_CLOSED": {
+    status: 503,
+    zh: "DSH 的会话搜索服务已关闭，请稍后重试",
+    en: "DSH's session search service is closed; try again later",
+  },
+  "SESSION_SEARCH_DISABLED": {
+    status: 503,
+    zh: "当前 DSH 没有启用会话正文搜索",
+    en: "Session content search is not enabled in DSH",
+  },
+  "SESSION_SEARCH_INDEX_FAILED": {
+    status: 503,
+    zh: "DSH 的会话搜索索引暂时不可用，请稍后重试",
+    en: "DSH's session search index is temporarily unavailable; try again later",
+  },
+  "SESSION_SEARCH_INVALID_CONFIG": {
+    status: 500,
+    zh: "DSH 的会话搜索配置无效",
+    en: "DSH's session search configuration is invalid",
+  },
+  "SESSION_SEARCH_SOURCE_UNAVAILABLE": {
+    status: 503,
+    zh: "DSH 暂时读不到会话来源，请稍后重试",
+    en: "DSH cannot read the session source right now; try again later",
   },
   // The tag library is full: the write is valid, but a slot has to be freed first.
   "tag-library-full": {

@@ -31,11 +31,10 @@ import { pluginVersion } from "./host/update.js";
 import { fail, ok, readJsonBody, routeOf, send } from "./http.js";
 import { normalizeLang } from "./lang.js";
 import { dataPaths, ensureDataDir, resolveDataDir } from "./paths.js";
-import { createIndexBuilder, log, readOverlay, runningSessionIds, searchSessionContent, sessionForSummary } from "./plugin-runtime.js";
+import { log, readOverlay, runningSessionIds, searchSessionContent, sessionForSummary } from "./plugin-runtime.js";
 import { UI_ASSETS, clientBuild, serveAsset, serveClientModule } from "./routes/assets.js";
 import { announceWrite, assertSameOrigin, errorCodeOf } from "./routes/dispatch-support.js";
 import { expectedRevision, knownDirectory, newId, sameTokens, shortcutSessionTargets } from "./routes/shared.js";
-import { createContentIndex } from "./sources/content.js";
 import { createReader } from "./sources/reader.js";
 import { openDocuments } from "./store/documents.js";
 import { codedError } from "./store/sidecar.js";
@@ -170,6 +169,10 @@ export function apply(ctx) {
     get documents() {
       return documents;
     },
+    /** DSH's official full-text index, when this runtime provides one. */
+    get sessionSearch() {
+      return getService(ctx, "sessionSearch");
+    },
     /** A migration in flight, or null. Writes are refused while it is set. */
     migration: null,
     /** Point the plugin at another directory (used by the migration). */
@@ -234,22 +237,6 @@ export function apply(ctx) {
       manifestPath: () => paths.manifest,
       manifestTmpDir: () => paths.tmpDir,
     }),
-    /** The session content index: the only panel state that cannot be derived from a listing. Lazy and bounded, reading no
-     * log until content is searched; its cache file is disposable and rebuildable, so it follows the live `paths` and
-     * moves with the data directory. */
-    content: createContentIndex({
-      store: {
-        get path() {
-          return paths.contentIndex;
-        },
-        get tmpDir() {
-          return paths.tmpDir;
-        },
-      },
-    }),
-    /** The background half of the search-index setting: "build while idle" spends a slice between requests and "rebuild"
-     * runs the same loop on demand, so two builds never read the same logs twice. */
-    indexBuilder: createIndexBuilder(),
   };
 
   // Hand the manifest to the next launch on exit: that covers a process killed inside its quiet window (the usual case),
@@ -612,9 +599,6 @@ async function handle(api, req, res) {
     // recreate the profile that was just removed.
     const closedForClear = route.path === "/cache/clear" && req.body?.closeWindow === true;
     if (method !== "GET" && method !== "HEAD" && !closedForClear) api.startupEnhance?.sync?.();
-    // The panel just got what it asked for, and with "build while idle" on this is the moment for an index slice; the
-    // switch is checked inside the builder, so no setting is read here.
-    api.indexBuilder.nudge(api);
   } catch (err) {
     const code = errorCodeOf(err);
     const status = statusFor(code);
@@ -628,4 +612,4 @@ async function handle(api, req, res) {
 // row), and routes-contract pins every route through the real dispatcher.
 export { ROUTES, expectedRevision, handle, send, statusFor };
 
-export { announceWrite, createIndexBuilder, knownDirectory, searchSessionContent, shortcutSessionTargets };
+export { announceWrite, knownDirectory, searchSessionContent, shortcutSessionTargets };

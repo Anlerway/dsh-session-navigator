@@ -421,7 +421,6 @@ test("with enhancement off, POST /detached/open is kept after the follow-up sync
           return pending;
         },
       },
-      indexBuilder: { nudge() {} },
     };
 
     const first = await postDetachedOpen(api, "zh");
@@ -732,7 +731,6 @@ test("clearing with closeWindow ends the helper and removes its profile without 
       get detachedPending() {
         return h.controller.pendingWarmup;
       },
-      indexBuilder: { nudge() {} },
     };
     const enhance = createStartupEnhance(api);
     const syncs = [];
