@@ -38,6 +38,48 @@
       return library;
     }
 
+    /**
+     * Evidence rows for one floating-panel result. The session has already passed the panel's
+     * visibility, place and filter rules; this only expands the enabled fields that matched it,
+     * keeping a title, each matching tag, the note and the representative official content hit
+     * separate. A match through an identifier, path or workspace still gets its plain session row.
+     * @param {object} session
+     * @param {string} query
+     * @param {{ name?: boolean, tags?: boolean, note?: boolean, content?: boolean }} scopes
+     * @param {object | null | undefined} hit the raw official hit for this session
+     * @returns {object[]}
+     */
+    function listSearchEvidenceOf(session, query, scopes, hit) {
+      const needle = String(query ?? '').trim().toLowerCase();
+      if (!session || needle === '') return [];
+      const scope = scopes ?? DEFAULT_SEARCH_SCOPES;
+      const id = String(session.id ?? '');
+      const key = 'search:' + id;
+      const rawTitle = session.displayTitle ?? session.title ?? '';
+      const title = String(rawTitle).trim() !== '' ? rawTitle : id;
+      const base = {
+        type: 'session', id, rowKey: key + ':name', title,
+        dot: dotOf(session), archived: session.archived === true,
+        workspaceTitle: String(session.workspaceTitle ?? ''),
+      };
+      const rows = [];
+      if (scope.name && String(title).toLowerCase().includes(needle)) {
+        rows.push({ ...base, rowKey: key + ':title' });
+      }
+      if (scope.tags || scope.note) {
+        sidebarMetadataHitsOf(session, query).forEach((entry, index) => {
+          if (entry.field === 'tags' && !scope.tags) return;
+          if (entry.field === 'note' && !scope.note) return;
+          rows.push({ ...base, ...entry, rowKey: key + ':meta:' + entry.field + ':' + index });
+        });
+      }
+      if (scope.content) {
+        const content = sidebarContentHitOf(hit, session, query);
+        if (content) rows.push({ ...base, ...content, rowKey: key + ':content' });
+      }
+      return rows.length > 0 ? rows : [base];
+    }
+
     // The container rows a list shows: which containers are candidates (a container's children, or
     // the whole tree in a result view), which match the box, and which hold a row about to be
     // drawn. A filter asks about sessions, so a folder answers by containing a match, never by name.
@@ -187,7 +229,8 @@
       if (event?.target?.closest?.("button, input, textarea, .chk, .colrsz, .twist, a, label")) return stop;
       // drag needs the pick: a row that would drag keeps the gesture (the browser is already starting its
       // native drag and a box on top would fight for the pointer); a row that would not is surface.
-      const pressed = event?.target?.closest?.(".row[data-id]");
+      const pressed = event?.target?.closest?.(".row[data-id]")
+        ?? event?.target?.closest?.(".se-sbtree-result[data-id]");
       const pressedId = pressed
         ? String(pressed.dataset?.id ?? pressed.getAttribute?.("data-id") ?? "")
         : "";
@@ -242,7 +285,7 @@
         rect.style.width = Math.max(0, box.right - box.left) + "px";
         rect.style.height = Math.max(0, box.bottom - box.top) + "px";
         const boxes = [];
-        for (const element of pane.querySelectorAll?.(".row[data-id]") ?? []) {
+        for (const element of pane.querySelectorAll?.(".row[data-id], .se-sbtree-result[data-id]") ?? []) {
           // Only rows that own a checkbox join the set: a checked id nothing can act on would only
           // inflate "N selected".
           if (!element.querySelector?.(".chk")) continue;
@@ -256,7 +299,8 @@
           });
         }
         const hits = marqueeIds(box, boxes);
-        const next = base ? [...new Set([...base, ...hits])] : hits;
+        // Several evidence rows may belong to one session; the selection is still a set of ids.
+        const next = [...new Set(base ? [...base, ...hits] : hits)];
         const key = next.join("\u0000");
         // The pointer moves every frame, the answer changes only at a row edge: comparing the set
         // keeps React out of the other 59 frames.
@@ -340,10 +384,23 @@
         committed.current = next;
         onCommit(next);
       };
-      return h("input", {
+      // A pointer clear is one action, not a keystroke followed by the 110ms wait. It also cancels
+      // a pending commit: otherwise that timer would put the old draft back into the results.
+      const clear = () => {
+        clearTimeout(timer.current);
+        timer.current = 0;
+        committed.current = "";
+        setDraft("");
+        onCommit("");
+        // The button leaves the DOM with the text it belongs to; keep typing available in the box.
+        const input = inputRef?.current;
+        if (input && typeof input.focus === "function") input.focus();
+      };
+      return h(React.Fragment, null, h("input", {
         ref: inputRef,
         value: draft,
         placeholder,
+        "aria-label": placeholder,
         onChange: (event) => {
           const next = event.target.value;
           setDraft(next);
@@ -358,13 +415,20 @@
           }
           // Escape clears the box even with a commit pending: the panel closes on Escape but
           // ignores keys typed into a field, so the first press after typing would do nothing.
-          if (event.key === "Escape" && (draft !== "" || committed.current !== "")) {
+          if (event.key === "Escape" && (draft !== "" || committed.current !== "" || value !== "")) {
             event.preventDefault();
-            setDraft("");
-            commit("");
+            clear();
           }
         },
-      });
+      }), draft !== "" || value !== ""
+        ? h("button", {
+          type: "button",
+          className: "se-searchclear",
+          title: T("sidebar.clearSearch"),
+          "aria-label": T("sidebar.clearSearch"),
+          onClick: clear,
+        }, h(Icon, { name: "x", size: 12 }))
+        : null);
     }
 
     // Width of the list's own columns in the pane. The name column is the only flexible one:
@@ -569,6 +633,7 @@
       // Name, tags and note are tested on the rows the pane holds. Content hits arrive from DSH's
       // index by session id, then follow the pane's existing folder and scope filtering untouched.
       const needle = query.trim().toLowerCase();
+      const searching = needle !== "";
       const filtered = useMemo(() => {
         if (!needle) return sessions;
         return sessions.filter((session) => sessionMatchesQuery(session, needle, searchScopes, contentHits));
@@ -654,6 +719,56 @@
       const rowOf = (entry) => {
         const id = entry.session.id;
         const editing = rename?.kind === "session" && rename.id === id && rename.surface !== "tree";
+        if (searching && !editing) {
+          const session = entry.session;
+          const isSelected = selected === id;
+          const isChecked = checked.has(id);
+          const set = dragSetOf(id);
+          const canDrag = rowDraggable({ selected: isSelected, checked: isChecked }) && session.trashed !== true;
+          return listSearchEvidenceOf(session, query, searchScopes, contentHits?.[id]).map((result) =>
+            h(SidebarSearchResult, {
+              key: result.rowKey,
+              result,
+              query,
+              activeId: selected,
+              selected: isSelected,
+              checked: isChecked,
+              dataId: id,
+              onCheck: onCheck ? () => onCheck(id) : undefined,
+              onActivate: (_row, event) => {
+                // The same press sequence picks then opens, but its key includes the evidence row:
+                // picking a tag and then its body excerpt is two picks, never an accidental open.
+                if (!session.trashed && countsAsDoublePress(result.rowKey)) {
+                  onOpenSession?.(id);
+                  return;
+                }
+                onSelect(id, event);
+              },
+              onDoubleClick: (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              },
+              onContextMenu: onRowContextMenu
+                ? (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (!isSelected) onSelect(id, { preserve: true });
+                    onRowContextMenu(event, session);
+                  }
+                : undefined,
+              draggable: canDrag,
+              onDragStart: canDrag
+                ? (event) => {
+                    const ids = set.sessions.length > 0 ? set.sessions : set.ids;
+                    dragPayload = { kind: "session", id, ids: set.ids, sessions: set.sessions, nodes: set.nodes };
+                    event.dataTransfer.setData(SESSION_DRAG_TYPE, JSON.stringify(ids));
+                    event.dataTransfer.effectAllowed = "copyMove";
+                  }
+                : undefined,
+              onDragEnd: canDrag ? () => { dragPayload = null; } : undefined,
+            }),
+          );
+        }
         if (rowsMayDefer && !revealedIds.has(id) && selected !== id && !editing) {
           return h("div", { key: id, className: "rowph", "data-ph": id });
         }
@@ -691,6 +806,9 @@
         if (!node || node.fixed === true) return "";
         return formatWhen(containerTimeOf(node), now);
       };
+      // A shortcut to a session points outside the tree; its evidence row still finds its live target.
+      const containerSessionOf = (id) =>
+        sessionsById?.get?.(id) ?? sessions.find((session) => session.id === id) ?? null;
       const containerRows = (nodes) =>
         nodes.map((node) => {
           const mapped = node.mapped ?? null;
@@ -705,13 +823,92 @@
           // This is the list's copy of ContainerRow's rule: a disagreement renders the pencil, sets
           // the rename state and then refuses the editor — "clicked edit but no input appeared".
           const editable = mapped ? false : isWorkspace ? true : node.kind === "folder";
+          const editingHere =
+            editable &&
+            (rename?.id === entityId || rename?.id === node.id) &&
+            rename.kind === kind &&
+            rename.surface !== "tree";
+          if (searching && !editingHere) {
+            const hasCheck = editable || isShortcut || Boolean(mapped);
+            const isChecked = checked.has(node.id);
+            const isSelected = selected === node.id || scope === node.id;
+            const set = dragSetOf(node.id);
+            const canDrag = (editable || isShortcut) && rowDraggable({ selected: isSelected, checked: isChecked });
+            const targetSession =
+              !mapped && node.kind === "shortcut" && node.shortcutKind === "session" ? containerSessionOf(node.targetId) : null;
+            const targetNode = shortcutTarget(node, tree);
+            const result = {
+              type: "node",
+              id: node.id,
+              rowKey: "node:" + node.id,
+              title: nodeLabel(node, tree, containerSessionOf),
+              glyph: iconOfNode(node, tree),
+              shortcut: !mapped && node.kind === "shortcut",
+              shortcutKind: node.kind === "shortcut" ? node.shortcutKind : "",
+              targetId: node.targetId ?? "",
+              kind: node.kind ?? "folder",
+              path: String(node.path ?? targetNode?.path ?? targetSession?.cwd ?? ""),
+              archived: targetSession?.archived === true,
+              dot: targetSession ? dotOf(targetSession) : "",
+              workspaceTitle: targetSession ? String(targetSession.workspaceTitle ?? "") : "",
+            };
+            return h(SidebarSearchResult, {
+              key: result.rowKey,
+              result,
+              query,
+              activeId: selected,
+              selected: isSelected,
+              checked: isChecked,
+              dataId: node.id,
+              onCheck: hasCheck && onCheck ? () => onCheck(node.id) : undefined,
+              onActivate: (_row, event) => {
+                if (!countsAsDoublePress(result.rowKey)) {
+                  onSelect(node.id, event);
+                  return;
+                }
+                // A reference drawn as a session opens that session, not its original folder.
+                if (targetSession && typeof onOpenSession === "function") {
+                  onOpenSession(node.targetId);
+                  return;
+                }
+                // A reference opens what it points at; its alias id is not a destination.
+                if (!mapped && node.kind === "shortcut") {
+                  if (typeof onOpenShortcut === "function") onOpenShortcut(node);
+                  else onOpenWorkspace?.(node.id);
+                  return;
+                }
+                onOpenWorkspace?.(mapped ? mapped.openId : node.id);
+              },
+              onDoubleClick: (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              },
+              onContextMenu:
+                onNodeContextMenu && hasCheck
+                  ? (event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (!isSelected) onSelect(node.id, { preserve: true });
+                      onNodeContextMenu(event, { kind, id: entityId, nodeId: node.id, node, surface: "list" });
+                    }
+                  : undefined,
+              draggable: canDrag,
+              onDragStart: canDrag
+                ? (event) => {
+                    dragPayload = { kind: "node", id: node.id, ids: set.ids, sessions: set.sessions, nodes: set.nodes };
+                    event.dataTransfer.setData("text/plain", node.id);
+                    event.dataTransfer.effectAllowed = "copyMove";
+                  }
+                : undefined,
+              onDragEnd: canDrag ? () => { dragPayload = null; } : undefined,
+            });
+          }
           return h(ContainerRow, {
             key: node.id,
             node,
             tree,
             // A shortcut to a session points outside the tree; the row still finds it for a name.
-            sessionOf: (id) =>
-              sessionsById?.get?.(id) ?? sessions.find((session) => session.id === id) ?? null,
+            sessionOf: containerSessionOf,
             pinned: Boolean(tree?.pins?.[node.id]),
             // The badge belongs to the container the row stands for — a pointer has none of its own.
             count: tree?.counts?.[mapped ? mapped.openId : node.id] ?? 0,
@@ -727,13 +924,7 @@
             onOpenShortcut,
             // The rename state may carry either id space (native id here, `w-…` there); a mismatch
             // opens an editor the row refuses to draw.
-            rename:
-              editable &&
-              (rename?.id === entityId || rename?.id === node.id) &&
-              rename.kind === kind &&
-              rename.surface !== "tree"
-                ? rename
-                : null,
+            rename: editingHere ? rename : null,
             onBeginRename: onBeginRename && editable ? (id) => onBeginRename(kind, id, "list") : undefined,
             // The row's own editor commits through here: the panel stays the only writer of a name.
             onRename: onRename ? (renameKind, id, value) => onRename(renameKind, id, value) : undefined,
@@ -919,7 +1110,7 @@
 
       return h(
         "main",
-        { className: "pane-list", id: "se-listpane", style, ref: paneRef, "data-cw": colMode },
+        { className: "pane-list" + (searching ? " is-search-results" : ""), id: "se-listpane", style, ref: paneRef, "data-cw": colMode },
         h(
           "div",
           { className: "listhead", ref: listRef },

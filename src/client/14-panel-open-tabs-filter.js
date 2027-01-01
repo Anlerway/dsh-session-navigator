@@ -329,15 +329,9 @@
             const hits = {};
             if (data?.error === true) throw new Error(data.message || data.error || "DSH session content search failed");
             for (const hit of data?.items ?? []) {
-              const id = hit?.sessionId;
-              if (typeof id !== "string" || id === "") continue;
-              const match = hit.match ?? {};
-              hits[id] = {
-                id,
-                sessionId: id,
-                snippet: typeof match.snippet === "string" ? match.snippet : "",
-                field: match.field ?? "",
-              };
+              // Keep the official match intact: result rows render its excerpt and highlights.
+              const entry = panelContentHitOf(hit);
+              if (entry) hits[entry.id] = entry;
             }
             const state = {
               complete: data?.complete === true,

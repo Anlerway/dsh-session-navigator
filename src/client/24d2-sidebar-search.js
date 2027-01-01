@@ -177,12 +177,9 @@
       return hits;
     }
 
-    /**
-     * Expand every local match into separately keyed rows: the session title, each matching tag,
-     * the note, and the representative official content hit. A metadata hit no longer masks body
-     * evidence or borrows its jump; only the content row lands on a message. Shortcuts and their
-     * real session share one content row, and content-only sessions follow in relevance order.
-     */
+    /** Expand local matches into separately keyed rows: title, each tag, note and representative official content.
+     * Metadata no longer masks body evidence or borrows its jump; only content lands on a message. Shortcuts and
+     * their real session share one content row; content-only sessions follow in relevance order. */
     function sidebarSearchResultsOf(input) {
       const query = String(input?.query ?? '').trim();
       if (query === '') return [];
@@ -244,12 +241,12 @@
       return rows;
     }
 
-    /** One flat search result: a marked title and a tagged evidence excerpt, a plain content excerpt, or a workspace/path label. */
-    function SidebarSearchResult({ result, query, activeId, onActivate, onPointerEnter, onPointerLeave }) {
+    /** One flat search result: a marked title and a tagged evidence excerpt, a plain content excerpt, or a workspace/path label. The optional selection, checkbox and drag props let the floating panel use the same presentation without changing the sidebar's activation gesture. */
+    function SidebarSearchResult({ result, query, activeId, onActivate, onPointerEnter, onPointerLeave, selected: selectedOverride, checked = false, onCheck, onContextMenu, onDoubleClick, draggable = false, onDragStart, onDragEnd, dataId }) {
       if (!result) return null;
       const sessionLike = result.type === 'session' || (result.type === 'node' && result.shortcutKind === 'session');
       const effectiveId = result.type === 'session' ? String(result.id ?? '') : sessionLike ? String(result.targetId ?? '') : '';
-      const selected = effectiveId !== '' && effectiveId === activeId;
+      const selected = typeof selectedOverride === 'boolean' ? selectedOverride : effectiveId !== '' && effectiveId === activeId;
       const archived = result.archived === true;
       const plain = sidebarPlainTitle(result.title);
       const title = plain === '' && sessionLike ? T('stripUntitled') : plain;
@@ -267,27 +264,53 @@
           ? h('span', { className: 'se-sbtree-result-tag', title: String(result.snippet ?? '') }, sidebarMarkedText(result.snippet, result.highlights))
           : sidebarHighlightedSnippet(result.snippet, result.highlights, field)
         : workspace === '' ? null : sidebarMarkedText(workspace, sidebarQueryRanges(workspace, query));
-      const activate = () => {
-        if (typeof onActivate === 'function') onActivate(result);
+      const activate = (event) => {
+        if (typeof onActivate === 'function') onActivate(result, event);
       };
       const leading = sessionLike
         ? archived || !result.dot ? null : sidebarHoverDot(result.dot)
         : result.glyph ? h(Icon, { name: result.glyph, size: 16 }) : null;
       return h('div', {
-        className: 'se-sbtree-result' + (sessionLike ? ' is-session' : ' is-node') + (selected ? ' is-active' : '') + (archived ? ' is-archived' : '') + (source === '' ? '' : ' has-source is-source-' + source),
+        className: 'se-sbtree-result' + (sessionLike ? ' is-session' : ' is-node') + (selected ? ' is-active' : '') + (archived ? ' is-archived' : '') + (source === '' ? '' : ' has-source is-source-' + source) + (typeof onCheck === 'function' ? ' has-check' : ''),
         role: 'treeitem',
         tabIndex: 0,
         'aria-selected': selected ? 'true' : 'false',
         'data-se-resultid': String(result.id ?? ''),
+        'data-id': dataId === undefined ? undefined : String(dataId),
         onClick: activate,
+        onDoubleClick: typeof onDoubleClick === 'function' ? onDoubleClick : undefined,
+        onContextMenu: typeof onContextMenu === 'function' ? onContextMenu : undefined,
+        draggable: draggable === true ? true : undefined,
+        onDragStart: typeof onDragStart === 'function' ? onDragStart : undefined,
+        onDragEnd: typeof onDragEnd === 'function' ? onDragEnd : undefined,
         onPointerEnter: typeof onPointerEnter === 'function' ? onPointerEnter : undefined,
         onPointerLeave: typeof onPointerLeave === 'function' ? onPointerLeave : undefined,
         onKeyDown: (event) => {
           if (event?.key !== 'Enter' && event?.key !== ' ') return;
           event.preventDefault?.();
-          activate();
+          activate(event);
         },
       },
+        typeof onCheck !== 'function' ? null : h('span', { className: 'se-sbtree-result-check',
+          onClick: (event) => {
+            event.stopPropagation();
+            onCheck(result);
+          },
+        },
+          h('span', {
+            className: 'chk' + (checked ? ' on' : ''),
+            role: 'checkbox',
+            tabIndex: 0,
+            'aria-checked': checked ? 'true' : 'false',
+            title: T('rows.select'),
+            onClick: (event) => event.stopPropagation(),
+            onKeyDown: (event) => {
+              if (event?.key !== 'Enter' && event?.key !== ' ') return;
+              event.preventDefault?.();
+              event.stopPropagation?.();
+              onCheck(result);
+            },
+          }, checked ? h(Icon, { name: 'check', size: 10 }) : null)),
         h('span', { className: 'se-sbtree-result-heading' },
           h('span', { className: 'se-sbtree-result-leading', 'aria-hidden': 'true' }, leading),
           h('span', { className: 'se-sbtree-result-title' }, sidebarMarkedText(title, sidebarQueryRanges(title, query))),

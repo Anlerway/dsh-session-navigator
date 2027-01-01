@@ -404,7 +404,7 @@
               ),
             ),
             h(
-              "label",
+              "div",
               { className: "search" },
               h(Icon, { name: "search", size: 13 }),
               h(SearchInput, {

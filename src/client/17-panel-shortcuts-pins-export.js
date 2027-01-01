@@ -150,7 +150,8 @@
             }
             // A reference has to land on what it names. The session lives in its own workspace, and that page is
             // where a row for it can be revealed; selecting the id from here would only highlight something the
-            // current page does not draw.
+            // current page does not draw. Leaving a search also makes the revealed row actually visible.
+            setQuery("");
             if (session.home && scope !== session.home) navigate(session.home);
             selectAndReveal(shortcut.targetId);
             return;
@@ -160,6 +161,7 @@
             setHint(T("export.folderShortcutPointsGone"));
             return;
           }
+          setQuery("");
           navigate(nodeId);
         },
         [navigate, scope, selectAndReveal, sessionsById, tree],
@@ -529,7 +531,12 @@
             filterAll: filter.scope === "all",
             now,
             view,
-            onOpenWorkspace: navigate,
+            // Entering a folder or workspace from search lands on its contents, not on the same filtered
+            // result rows under a new breadcrumb. The search box mirrors this reset through SearchInput.
+            onOpenWorkspace: (id) => {
+              setQuery("");
+              navigate(id);
+            },
             colWidths,
             onResizeColumn: resizeColumn,
             listRef: null,

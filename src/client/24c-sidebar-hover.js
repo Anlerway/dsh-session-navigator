@@ -48,12 +48,9 @@
       };
     }
 
-    /**
-     * Plugin folders are containers, not directories on disk: they have no cwd to copy and no
-     * host-created workspace entry. Their card carries the full name and the two container facts
-     * already derived for the row: how many visible sessions live beneath it and the newest activity.
-     * Shortcut nodes are references and are described by their target's helper, never as folders.
-     */
+    /** Plugin folders are containers, not directories on disk: they have no cwd to copy and no host workspace entry.
+     * Their card carries the full name and the facts already derived for the row: visible session count beneath it
+     * and newest activity. Shortcut nodes are references, so their target's helper describes them, never folder facts. */
     function sidebarHoverPreviewOfFolder(node, facts = {}) {
       if (!node || node.kind !== 'folder' || node.fixed === true || node.shortcut === true) return null;
       return sidebarHoverFolderFacts(node.name ?? '', facts);

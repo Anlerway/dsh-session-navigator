@@ -1,7 +1,6 @@
 /**
- * The panel's English copy: every panel key the render tree draws has a line in
- * `panelDict`. Keys are semantic English ids, so a missed lookup shows a key or
- * an unwrapped Chinese literal in an English window.
+ * The panel's English copy: every panel key the render tree draws must exist in `panelDict`.
+ * A missed lookup would show a key or an unwrapped Chinese literal in an English window.
  * @module test/panel-copy
  */
 import test from "node:test";

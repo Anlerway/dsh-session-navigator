@@ -1,9 +1,7 @@
-/**
- * Reading paths for the workspace registry: DSH keeps two — the runtime `ctx.workspaceRegistry` (live entities, sessions
- * the file has not caught up with) and `<dshHome>/storages/workspace.json` (durable, version 2 or 3). The service wins
- * where it exists; the file is the fallback for a lean profile. Read-only: archive/pin writes stay on the service.
- * DSH 0.4 moved the directory off the workspace record into `environments` (`defaultEnvironmentId` names it), so both
- * readers resolve through {@link workspaceDirectory} instead of trusting a bare `path` field.
+/** Workspace registry paths: live `ctx.workspaceRegistry` wins, with `<dshHome>/storages/workspace.json` (v2/v3) as
+ * the read-only fallback for lean profiles; archive/pin writes stay on the service. DSH 0.4 moved the directory off
+ * the record into `environments` (`defaultEnvironmentId`), so both readers resolve through {@link workspaceDirectory}
+ * instead of trusting a bare `path`.
  */
 
 import { readFile } from "node:fs/promises";

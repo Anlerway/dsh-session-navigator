@@ -159,12 +159,10 @@
       return { left, top };
     }
 
-    /** The sessions this window opened, left to right in the order they were opened — the strip's `opened`
-     * mode. Module state, not storage: a restart starts with an empty row, the way a browser without session
-     * restore does, and nothing about the list is worth a settings write. `version` is bumped by every edit,
-     * so the strip redraws without waiting for the host's hooks to publish a change. `current` is the session
-     * the row last saw on screen: switching back to a closed tab re-opens it, closing the tab you are on does
-     * not, and rearranging or closing neighbours never switches the session on screen. */
+    /** Sessions this window opened, left to right — the strip's `opened` mode. In-memory, not storage: a restart
+     * starts empty, and no list change is worth a settings write. Every edit bumps `version` so the strip redraws
+     * without host hooks. `current` is the last session on screen: switching back to a closed tab re-opens it;
+     * closing the active tab, rearranging or closing neighbours does not switch it. */
     const openedTabs = {
       ids: [],
       current: null,

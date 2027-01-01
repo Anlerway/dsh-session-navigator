@@ -1,8 +1,7 @@
-/**
- * Unified manual row order for the tree sidebar. One array per parent, where a key names the *row*:
- * `node:<nodeId>` is a container or shortcut node (a session shortcut stays distinct from its target),
- * and `session:<sessionId>` is a session row. The move is an atomic before/after insertion that never
- * changes placement, shortcut targets or pin state; the legacy order fields remain the default sort.
+/** Unified manual row order for the tree sidebar: one array per parent, keyed by row. `node:<nodeId>` names a
+ * container or shortcut (a session shortcut stays distinct); `session:<sessionId>` names a session row. A move
+ * inserts atomically before/after without changing placement, shortcut targets or pins; legacy order fields
+ * remain the default sort.
  */
 
 import { codedError } from '../store/sidecar.js';

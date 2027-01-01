@@ -261,6 +261,10 @@
 .se-shell .search:focus-within{border-color:var(--sm-accent)}
 .se-shell .search input{flex:1;min-width:0;border:0;background:transparent;color:var(--sm-text);font:inherit;font-size:12.5px;outline:none;}
 .se-shell .search input::placeholder{color:var(--sm-text-3)}
+.se-shell .searchclear{flex:none;width:20px;height:20px;display:grid;place-items:center;padding:0;margin-right:-3px;line-height:0;border:0;border-radius:4px;background:transparent;color:var(--sm-text-3);cursor:pointer}
+.se-shell .searchclear svg{display:block}
+.se-shell .searchclear:hover{background:color-mix(in oklab,var(--sm-text) 10%,transparent);color:var(--sm-text)}
+.se-shell .searchclear:focus-visible{outline:1px solid var(--sm-accent);outline-offset:-1px;color:var(--sm-text)}
 .se-shell .body{flex:1;min-height:0;display:flex;position:relative;overflow:hidden}
 .se-shell .pane-tree{flex:0 0 260px;width:260px;min-width:200px;max-width:360px; display:flex;flex-direction:column;overflow:auto;padding:8px 10px 12px; border-right:1px solid var(--sm-border-soft);}
 .se-shell .pane-list{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
@@ -1499,6 +1503,32 @@ body.se-sbtree-dragging,body.se-sbtree-dragging .se-sbtree-row{cursor:grabbing}
 .se-sbtree-result.is-archived .se-sbtree-result-title,.se-sbtree-result.is-archived .se-sbtree-result-meta{color:var(--dsw-alias-label-caption,var(--dsw-alias-label-tertiary,inherit))}
 .se-sbtree-result.is-archived .se-sbtree-result-source,.se-sbtree-result.is-archived .se-sbtree-result-tag{opacity:.7}
 .se-sbtree-result-mark{padding:0;border:0;border-radius:0;background:transparent;color:color-mix(in srgb,var(--dsw-alias-label-primary,currentColor) 80%,var(--dsw-alias-state-warn-secondary,#f0b23f));font:inherit;font-weight:500;text-decoration-line:underline;text-decoration-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f0b23f) 24%,var(--dsw-alias-state-warn-tertiary,#f0b23f));text-decoration-thickness:1.1em;text-decoration-skip-ink:none;text-underline-offset:-.92em}
+
+/* 浮窗检索: reuse the rail's flat evidence rows in the floating list. Search temporarily owns
+   the pane like it owns the rail header: column strips and icon tiles step aside, while the
+   panel's own scope, filters, grouping, selection and drag gestures remain in charge. */
+.se-shell .pane-list.is-search-results{--se-accent:var(--sm-accent)}
+.se-shell .pane-list.is-search-results .listhead{display:none}
+.se-shell .pane-list.is-search-results .listbody,
+.se-shell .pane-list.is-search-results[data-view="icons"] .listbody{display:block;padding:8px 10px 12px}
+.se-shell .pane-list.is-search-results .listbody>div{display:block;width:auto;gap:0}
+.se-shell .pane-list.is-search-results .grp{position:static;height:26px;margin-top:8px;padding:0 8px;background:transparent;backdrop-filter:none;color:var(--sm-text-2)}
+.se-shell .pane-list.is-search-results .grp:first-child{margin-top:0}
+.se-shell .pane-list.is-search-results .grp:hover{color:var(--sm-text)}
+.se-shell .pane-list.is-search-results .se-sbtree-result,
+.se-shell .pane-list.is-search-results .se-sbtree-result *{box-sizing:border-box}
+.se-shell .pane-list.is-search-results .se-sbtree-result{color:var(--sm-text)}
+.se-shell .pane-list.is-search-results .se-sbtree-result:not(.has-source):hover{background:color-mix(in oklab,var(--sm-text) 6%,transparent)}
+.se-shell .pane-list.is-search-results .se-sbtree-result:not(.has-source).is-active{background:color-mix(in oklab,var(--sm-accent) 15%,transparent)}
+.se-shell .pane-list.is-search-results .se-sbtree-result.has-check{position:relative;padding-left:32px}
+.se-shell .pane-list.is-search-results .se-sbtree-result-check{position:absolute;left:8px;top:16px;display:grid;place-items:center;width:15px;height:15px}
+.se-shell .pane-list.is-search-results .se-sbtree-result .chk{opacity:0}
+.se-shell .pane-list.is-search-results .se-sbtree-result:hover .chk,
+.se-shell .pane-list.is-search-results .se-sbtree-result.is-active .chk,
+.se-shell .pane-list.is-search-results .se-sbtree-result .chk.on,
+.se-shell .pane-list.is-search-results .listbody.has-sel .se-sbtree-result .chk{opacity:1}
+.se-shell .pane-list.is-search-results .se-sbtree-result .chk:focus-visible{outline:1px solid var(--sm-accent);outline-offset:1px}
+
 .se-sbtree-skeletonrow{display:flex;align-items:flex-start;gap:var(--dsh-sidebar-label-gap,8px);box-sizing:border-box;flex:none;width:100%;min-height:48px;padding:6px var(--dsh-sidebar-row-padding,8px) 7px}
 .se-sbtree-skeletondot{flex:none;width:16px;height:16px;border-radius:50%;corner-shape:round;background:var(--dsw-alias-bg-skeleton,color-mix(in oklab,currentColor 10%,transparent));animation:se-sbtree-search-skeleton 2s cubic-bezier(.36,0,.64,1) infinite}
 .se-sbtree-skeletonbars{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}

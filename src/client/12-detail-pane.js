@@ -815,6 +815,23 @@
     /** Stable empty hit map, so clearing content hits does not allocate a new one. */
     const EMPTY_HITS = Object.freeze({});
 
+    /** Project one official content hit onto the panel's id-keyed map without discarding its evidence. */
+    function panelContentHitOf(hit) {
+      const id = hit?.sessionId;
+      if (typeof id !== "string" || id === "") return null;
+      const raw = hit.match && typeof hit.match === "object" ? hit.match : {};
+      const match = {
+        field: typeof raw.field === "string" ? raw.field : "",
+        snippet: typeof raw.snippet === "string" ? raw.snippet : "",
+        highlights: Array.isArray(raw.highlights)
+          ? raw.highlights.map((range) => ({ start: range?.start, end: range?.end }))
+          : [],
+        ...(Number.isSafeInteger(raw.seq) ? { seq: raw.seq } : {}),
+        ...(typeof raw.time === "number" ? { time: raw.time } : {}),
+      };
+      return { id, sessionId: id, snippet: match.snippet, field: match.field, match };
+    }
+
     /** Does `session` match `needle` under the chosen scope? The name field carries both titles, the workspace, the
      * cwd and the id; content is untestable here — the panel holds no session text, so the host index answers it.
      * @param {object} session

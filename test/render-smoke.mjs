@@ -879,14 +879,55 @@ console.log("container rename ok:", begun.map(([kind, id]) => `${kind}:${id}`).j
 
 // Search: the folder lives at f-root, so a query from the same scope finds it.
 const searched = listPaneWith({ query: "文件" });
-if (findAll(searched, hasClass("folderrow")).length !== 1) {
-  throw new Error("searching a folder name must find the folder");
+const searchedFolders = findAll(searched, hasClass("se-sbtree-result")).filter((row) =>
+  row.props?.["data-se-resultid"] === "d-1" && row.props?.["data-id"] === "d-1" && hasClass("is-node")(row.props?.className));
+if (searchedFolders.length !== 1 || findAll(searched, hasClass("folderrow")).length !== 0) throw new Error("searching a folder name must draw one flat result, not a table row");
+if (findAll(listPaneWith({ query: "zzz-no-such-thing" }), hasClass("se-sbtree-result")).length !== 0) throw new Error("a non-matching query must not list the folder");
+// A session uses the rail's evidence rows: its note and official content sit on separate, highlighted lines.
+const evidenceScopes = { place: "all", name: true, tags: true, note: true, content: true };
+const evidenceOpened = [];
+const evidencePicked = [];
+const evidencePane = listPaneWith({ query: "note", searchScopes: evidenceScopes, contentHits: { [session.id]: { id: session.id, sessionId: session.id, field: "response", snippet: "Take note of this", match: { field: "response", seq: 42, time: 123, snippet: "Take note of this", highlights: [{ start: 5, end: 9 }] } } }, onSelect: (id) => evidencePicked.push(id), onOpenSession: (id) => evidenceOpened.push(id) });
+const evidenceRows = findAll(evidencePane, hasClass("se-sbtree-result")).filter((row) => row.props["data-id"] === session.id);
+if (findAll(evidencePane, hasClass("row")).length !== 0 || !hasClass("is-search-results")(findAll(evidencePane, hasClass("pane-list"))[0]?.props.className ?? "") || evidenceRows.length !== 2 || !evidenceRows[0].props.className.includes("is-source-note") || !evidenceRows[1].props.className.includes("is-source-content")) throw new Error("floating search must show separate note and official-content rows");
+for (const [index, label] of [[0, "note"], [1, "content"]]) {
+  if (findAll(evidenceRows[index], hasClass("se-sbtree-result-mark")).map(textOf).join("|") !== "note") throw new Error("each evidence row must highlight its own match: " + label);
+  if (evidenceRows[index].props.role !== "treeitem" || findAll(evidenceRows[index], hasClass("chk")).length !== 1) throw new Error("evidence row must remain selectable: " + label);
 }
-// … and a query that matches nothing lists nothing.
-const noHit = listPaneWith({ query: "zzz-no-such-thing" });
-if (findAll(noHit, hasClass("folderrow")).length !== 0) {
-  throw new Error("a non-matching query must not list the folder");
+const pickedCheck = [];
+const checkPane = listPaneWith({ query: "note", searchScopes: evidenceScopes, onCheck: (...args) => pickedCheck.push(args) });
+findAll(findAll(checkPane, hasClass("se-sbtree-result")).find((row) => row.props["data-id"] === session.id), hasClass("se-sbtree-result-check"))[0].props.onClick({ stopPropagation() {} });
+if (pickedCheck.length !== 1 || pickedCheck[0][0] !== session.id) throw new Error("the result checkbox must select the underlying session");
+evidenceRows[1].props.onClick({ type: "click" });
+if (evidencePicked.at(-1) !== session.id || evidenceOpened.length !== 0) throw new Error("the first click must select the result session");
+evidenceRows[1].props.onClick({ type: "click" });
+if (evidenceOpened.length !== 1 || evidenceOpened[0] !== session.id) throw new Error("the second click must open the result session");
+// Containers keep their own double press: the first picks, the second enters the directory in place.
+for (const [query, target] of [["文件", "d-1"], ["project", "w-ws-1"]]) {
+  const picked = [];
+  const opened = [];
+  const openedSessions = [];
+  const pane = listPaneWith({ query, onSelect: (id) => picked.push(id), onOpenWorkspace: (id) => opened.push(id), onOpenSession: (id) => openedSessions.push(id) });
+  const row = findAll(pane, hasClass("se-sbtree-result")).find((item) => item.props["data-id"] === target);
+  if (!row || !String(row.props.className).includes("is-node")) throw new Error("missing directory search result: " + target);
+  row.props.onClick({ type: "click" });
+  if (picked.at(-1) !== target || opened.length !== 0) throw new Error("one click on a directory result only picks it: " + target);
+  row.props.onClick({ type: "click" });
+  if (opened.length !== 1 || opened[0] !== target || openedSessions.length !== 0) throw new Error("a double click must enter the directory only: " + target);
 }
+// A session shown through a shortcut is still a session: opening it targets the real conversation.
+const shortcutId = "shortcut-to-session";
+const shortcutTree = { ...tree, nodes: { ...tree.nodes, [shortcutId]: { id: shortcutId, type: "shortcut", kind: "shortcut", name: "示例会话", shortcutKind: "session", targetId: session.id, parent: "f-root" } }, children: { ...tree.children, "f-root": [...tree.children["f-root"], shortcutId] } };
+const shortcutPicked = [];
+const shortcutOpened = [];
+const shortcutRevealed = [];
+const shortcutPane = listPaneWith({ tree: shortcutTree, query: "示例", onSelect: (id) => shortcutPicked.push(id), onOpenSession: (id) => shortcutOpened.push(id), onOpenShortcut: (node) => shortcutRevealed.push(node.id) });
+const shortcutRow = findAll(shortcutPane, hasClass("se-sbtree-result")).find((row) => row.props["data-id"] === shortcutId);
+if (!shortcutRow) throw new Error("the session shortcut must be searchable as a session row");
+shortcutRow.props.onClick({ type: "click" });
+shortcutRow.props.onClick({ type: "click" });
+if (shortcutPicked.at(-1) !== shortcutId || shortcutOpened.length !== 1 || shortcutOpened[0] !== session.id || shortcutRevealed.length !== 0) throw new Error("a double click on a session shortcut must open its target session");
+console.log("floating search results ok: evidence rows, session open, directory entry, session shortcut");
 // The bin shows trashed sessions only: no containers to navigate out of.
 const trashList = listPaneWith({ scope: "f-trash" });
 if (findAll(trashList, hasClass("frow")).length !== 0) {
