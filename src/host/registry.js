@@ -1,112 +1,52 @@
 /**
- * Workspace-registry accounting. A session lives in two places that do not
- * follow each other: the panel's `<home>/sessions` and DSH's sidebar, which lists
- * `<home>/storages/workspace.json`. Every helper tolerates a host without a registry.
+ * Workspace membership through the public DSH 0.4 Workspace contract: `list()`,
+ * `Workspace.sessionIds`, `attachSession()` and `detachSession()`. The registry
+ * serializes its own writes; callers must not reach into entities or a write queue.
  */
 
 import { getService } from "../capabilities.js";
 
-/**
- * The workspace registry, or null when this host does not expose one.
- *
- * @param {any} ctx
- * @returns {any}
- */
+/** The workspace registry, or null when this host does not expose it. */
 export function registryOrNull(ctx) {
   const registry = getService(ctx, "workspaceRegistry");
   return registry && typeof registry.list === "function" ? registry : null;
 }
 
-/**
- * @param {any} registry
- * @param {string} workspaceId
- * @returns {any} one workspace entity, or null
- */
+/** @param {any} registry @param {string} workspaceId @returns {any} */
 function entityOf(registry, workspaceId) {
   const list = registry.list();
-  if (!Array.isArray(list)) return null;
-  return list.find((entity) => entity?.id === workspaceId) ?? null;
+  return Array.isArray(list) ? list.find((entity) => entity?.id === workspaceId) ?? null : null;
 }
 
-/** The raw id list one entity holds: `entity.sessionIds` is filtered by `cwd`, so a just-moved id vanishes; `record.sessionIds` is what makes detach possible.
- * @param {any} entity
- * @returns {string[]}
- */
-function idsOf(entity) {
-  return Array.isArray(entity?.record?.sessionIds) ? entity.record.sessionIds : [];
-}
-
-/**
- * Every workspace that currently accounts for one session.
- *
- * @param {any} registry
- * @param {string} sessionId
- * @returns {string[]}
- */
+/** Workspace ids that publicly account for a session. */
 export function holdersOf(registry, sessionId) {
-  /** @type {string[]} */
-  const ids = [];
-  for (const entity of registry.list()) {
-    if (idsOf(entity).includes(sessionId)) ids.push(entity.id);
-  }
-  return ids;
+  const list = registry.list();
+  if (!Array.isArray(list)) return [];
+  return list.filter((entity) => Array.isArray(entity?.sessionIds) && entity.sessionIds.includes(sessionId)).map((entity) => entity.id);
 }
 
-/**
- * Run one registry mutation on the registry's own write chain (`enqueueOperation`):
- * bypassing it would let our detach race a rename or attach and lose one of them.
- *
- * @param {any} registry
- * @param {() => Promise<void>} operation
- * @returns {Promise<void>}
- */
-export async function enqueue(registry, operation) {
-  return registry.enqueueOperation(operation);
-}
-
-/**
- * Drop one session from every workspace that still accounts for it.
- *
- * @param {any} registry
- * @param {string} sessionId
- * @returns {Promise<string[]>} the workspace ids it was detached from
- */
+/** Drop a session from every workspace that currently accounts for it. */
 export async function detachEverywhere(registry, sessionId) {
-  // Nothing to say means nothing to write: a startup pass over every entry in
-  // the bin must not rewrite the registry for the ones that are already clean.
-  if (holdersOf(registry, sessionId).length === 0) return [];
-  /** @type {string[]} */
-  let detached = [];
-  await enqueue(registry, async () => {
-    // Re-read inside the write chain: a stale list can miss the workspace that
-    // now holds the session (detaching twice is a no-op).
-    const holders = holdersOf(registry, sessionId);
-    for (const workspaceId of holders) {
-      const entity = entityOf(registry, workspaceId);
-      if (typeof entity?.detachSession !== "function") continue;
-      await entity.detachSession(sessionId);
-      detached.push(workspaceId);
-    }
-  });
+  const visible = new Set(holdersOf(registry, sessionId));
+  const detached = [];
+  const entities = registry.list();
+  if (!Array.isArray(entities)) return detached;
+  // detachSession is idempotent for ids the workspace does not own. Calling it on
+  // every public snapshot also clears durable accounting the filtered sessionIds
+  // view does not expose (for example a session whose log is already in the bin).
+  for (const entity of entities) {
+    if (typeof entity?.detachSession !== "function") continue;
+    await entity.detachSession(sessionId);
+    if (visible.has(entity.id)) detached.push(entity.id);
+  }
   return detached;
 }
 
-/**
- * Account one session to a workspace again, the way a restore expects.
- * `attachSession` validates the header's `cwd` and throws when that directory is
- * gone: a rejection means "the panel has it, DSH's sidebar does not", not a failed restore.
- *
- * @param {any} registry
- * @param {string} workspaceId
- * @param {string} sessionId
- * @returns {Promise<boolean>} whether the workspace accepted it
- */
+/** Add a session to a workspace through its public membership method. */
 export async function attachTo(registry, workspaceId, sessionId) {
   if (!workspaceId) return false;
   const entity = entityOf(registry, workspaceId);
   if (typeof entity?.attachSession !== "function") return false;
-  await enqueue(registry, async () => {
-    await entity.attachSession(sessionId);
-  });
+  await entity.attachSession(sessionId);
   return true;
 }

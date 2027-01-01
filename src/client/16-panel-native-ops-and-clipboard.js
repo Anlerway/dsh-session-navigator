@@ -79,8 +79,8 @@
           forEachTarget("/unarchive", {}, T("native.unarchived"));
           return;
         }
-        // A session with running work is refused by the host with workspace/session-active, so
-        // the user gets a confirmation instead of a silent failure.
+        // Archiving with running work is supported by WorkspaceController.archiveSession({ stopActivity: true }).
+        // Confirm the interruption before asking the public command to stop activity and archive the session.
         const running = targets.some((id) => sessionsById.get(id)?.running === true);
         if (running) {
           const confirmed = await dialogs.confirm({

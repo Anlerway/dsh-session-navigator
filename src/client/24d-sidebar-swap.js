@@ -25,6 +25,17 @@
       const top = Math.max(margin, Math.min(centerY - height / 2, Math.max(margin, vh - height - margin)));
       return { left: Math.round(left), top: Math.round(top) };
     }
+    /** Stamp the latest known pin/archive lists onto bootstrap rows. Either list may still be
+     * unknown (a build without the observable workspace service, or the answer to a first write);
+     * an unknown list is left alone rather than being mistaken for an empty one. */
+    function withWorkspaceSessionFlags(data, flags) {
+      if (!data || !Array.isArray(data.sessions) || !flags) return data;
+      let sessions = data.sessions;
+      if (Array.isArray(flags.pinnedSessionIds)) sessions = sidebarSessionsWithFlags(sessions, false, flags.pinnedSessionIds);
+      if (Array.isArray(flags.archivedSessionIds)) sessions = sidebarSessionsWithFlags(sessions, true, flags.archivedSessionIds);
+      return sessions === data.sessions ? data : { ...data, sessions };
+    }
+
     // The tree itself, rendered where DSH's workspace browser was. `props.t` is the host's
     // translator, but every string here is a key in this plugin's dictionary, so `T()` resolves it.
     function SidebarTree(props) {
@@ -35,7 +46,19 @@
       // Every accepted open invalidates the previous asynchronous content jump, including an
       // unmount cleanup, so an old lookup cannot scroll a newly opened conversation.
       const jumpGenerationRef = useRef(0);
-      useEffect(() => () => { jumpGenerationRef.current += 1; }, []);
+      // A bootstrap response is only usable while it is still the newest request and no later
+      // pin/archive answer has replaced its session flags.
+      const loadGenerationRef = useRef(0);
+      const sessionFlagsRevisionRef = useRef(0);
+      // Latest known authoritative pin/archive lists. DSH's own More menu changes these in its
+      // public workspace snapshot without calling our routes, so this is also the native path's
+      // immediate update. A write answer may fill just one list while a snapshot is not ready yet.
+      const workspaceFlagsRef = useRef(null);
+      const sessionActionQueueRef = useRef(Promise.resolve());
+      useEffect(() => () => {
+        jumpGenerationRef.current += 1;
+        loadGenerationRef.current += 1;
+      }, []);
       const [query, setQuery] = useState("");
       // Official content hits for the current needle. A response from an older needle is discarded
       // by the effect cleanup, and the projection below ignores hits whose query is not the needle.
@@ -92,6 +115,7 @@
       // public menu contribution and its click land in the latest mounted tree.
       const sidebarWorkspaceActionRef = useRef(null);
       const sidebarFolderRenameRef = useRef(null);
+      const sidebarFolderDeleteRef = useRef(null);
       // DSH's client status is what its own rows draw; reading the service keeps the rail's dots
       // in step with the panel's.
       const dshStatuses = useDshSessionStatus();
@@ -169,11 +193,18 @@
 
 
       const load = useCallback(async (refresh) => {
+        const generation = ++loadGenerationRef.current;
+        const revision = sessionFlagsRevisionRef.current;
         setBoot((previous) => ({ ...previous, busy: true }));
         try {
           const data = await apiGet(refresh ? "/bootstrap?refresh=1" : "/bootstrap");
-          setBoot({ data, error: "", busy: false });
+          // A slower, older response must not undo a newer load or a pin/archive already shown.
+          if (generation !== loadGenerationRef.current || revision !== sessionFlagsRevisionRef.current) return;
+          // A native menu write may have completed while this older bootstrap was on the wire.
+          // Reconcile with the latest public flags before showing any of its session rows.
+          setBoot({ data: withWorkspaceSessionFlags(data, workspaceFlagsRef.current), error: "", busy: false });
         } catch (error) {
+          if (generation !== loadGenerationRef.current || revision !== sessionFlagsRevisionRef.current) return;
           setBoot((previous) => ({ ...previous, error: String(error?.message ?? error), busy: false }));
         }
       }, []);
@@ -236,6 +267,57 @@
           }
         };
       }, [load, reloadFromLive]);
+
+      // DSH's More menu and its own sidebar call the public workspace controller directly; those
+      // writes never pass through our HTTP routes or announce themselves as live updates. Its
+      // public list source does publish every confirmed flag set (and only once the baseline is
+      // ready), so apply that change to the rows without another bootstrap or a polling delay.
+      useEffect(() => {
+        const registry = serviceOf("workspaces");
+        const source = registry?.list;
+        if (!source || typeof source.getSnapshot !== "function" || typeof source.subscribe !== "function") return;
+        let stopped = false;
+        const same = (left, right) => Array.isArray(left) && Array.isArray(right)
+          && left.length === right.length && left.every((id, index) => String(id) === String(right[index]));
+        const sync = () => {
+          if (stopped) return;
+          let snapshot;
+          try {
+            snapshot = source.getSnapshot();
+          } catch {
+            return;
+          }
+          if (!snapshot || snapshot.phase !== "ready"
+            || !Array.isArray(snapshot.pinnedSessionIds) || !Array.isArray(snapshot.archivedSessionIds)) return;
+          const next = {
+            pinnedSessionIds: snapshot.pinnedSessionIds,
+            archivedSessionIds: snapshot.archivedSessionIds,
+          };
+          const previous = workspaceFlagsRef.current;
+          if (previous && same(previous.pinnedSessionIds, next.pinnedSessionIds)
+            && same(previous.archivedSessionIds, next.archivedSessionIds)) return;
+          workspaceFlagsRef.current = next;
+          // The first baseline is not a newer user action: do not discard the bootstrap that is
+          // already loading. It is reconciled with this baseline above when it arrives.
+          if (previous !== null) sessionFlagsRevisionRef.current += 1;
+          setBoot((before) => before?.data
+            ? { ...before, data: withWorkspaceSessionFlags(before.data, next) }
+            : before);
+        };
+        let unsubscribe;
+        try {
+          sync();
+          unsubscribe = source.subscribe(sync);
+        } catch {
+          return;
+        }
+        return () => {
+          stopped = true;
+          if (typeof unsubscribe === "function") {
+            try { unsubscribe(); } catch { /* already detached by the host */ }
+          }
+        };
+      }, []);
 
       // Which row is open is the host's fact: the panel polls the same reference for its
       // highlight, and there is no event — the object is replaced, not mutated.
@@ -498,17 +580,24 @@
         return () => document.removeEventListener("click", onClick, true);
       }, []);
 
-      // DSH's registry owns the menu. This contribution supplies only the folder action and calls
+      // DSH's registry owns the menu. These contributions supply only the folder actions and call
       // back into the mounted tree, keeping that tree out of application-global state.
       useEffect(() => {
-        const handler = (folder) => {
+        const rename = (folder) => {
           if (typeof sidebarFolderRenameRef.current !== "function") return false;
           void sidebarFolderRenameRef.current(folder);
           return true;
         };
-        sidebarFolderRenameHandlers.add(handler);
+        const remove = (folder) => {
+          if (typeof sidebarFolderDeleteRef.current !== "function") return false;
+          void sidebarFolderDeleteRef.current(folder);
+          return true;
+        };
+        sidebarFolderRenameHandlers.add(rename);
+        sidebarFolderDeleteHandlers.add(remove);
         return () => {
-          sidebarFolderRenameHandlers.delete(handler);
+          sidebarFolderRenameHandlers.delete(rename);
+          sidebarFolderDeleteHandlers.delete(remove);
         };
       }, []);
 
@@ -582,8 +671,32 @@
         }
       };
 
+      // Deleting a folder lifts everything inside it one level rather than destroying its contents.
+      // The confirm and hint use the same plugin dialog and host route as the panel's folder action.
+      const deleteFolder = async (folder) => {
+        const folderId = String(folder?.folderId ?? "").trim();
+        if (!folderId) return;
+        const current = String(folder?.displayTitle ?? "");
+        const confirmed = await dialogs.confirm({
+          title: T("common.deleteFolder"),
+          message: T("mutations.deleteContentsMoveOneLevelNothingLost", [current || T("common.folder")]),
+          confirmLabel: T("common.delete"),
+          cancelLabel: T("common.cancel"),
+          danger: true,
+        });
+        if (!confirmed) return;
+        try {
+          await apiSend("DELETE", "/folders/" + encodeURIComponent(folderId) + "?lift=1");
+          setHint(T("mutations.folderDeleted"));
+          await load(true);
+        } catch (error) {
+          setHint(String(error?.message ?? error));
+        }
+      };
+
       sidebarWorkspaceActionRef.current = (hit) => (hit.action === "delete" ? deleteWorkspace(hit.workspace) : renameWorkspace(hit.workspace));
       sidebarFolderRenameRef.current = renameFolder;
+      sidebarFolderDeleteRef.current = deleteFolder;
 
 
       // new workspace is the host's flow in the host's order: pick a directory, then register it. A
@@ -632,18 +745,41 @@
         });
       };
 
-      // pin / archive are host writes (POST /sessions/:id/pin|unpin|archive|unarchive,
-      // src/routes/sessions.js:69-96), so the answer is the host's list and load() re-reads.
+      // The write answers with the host's complete pinned/archived list. Apply that answer now,
+      // without waiting for a full tree read; the refresh afterwards reconciles everything else.
       // An archived row stays dimmed so the same button takes it back: this rail has no show-archived.
-      const runSessionAction = async (id, action, note) => {
-        setHint("");
-        try {
-          await apiSend("POST", "/sessions/" + encodeURIComponent(id) + "/" + action, {}, { ifMatch: false });
-          setHint(note);
-          await load(true);
-        } catch (error) {
-          setHint(String(error?.message ?? error));
-        }
+      const applySessionFlags = (action, result) => {
+        const archived = action === "archive" || action === "unarchive";
+        const ids = result?.[archived ? "archivedSessionIds" : "pinnedSessionIds"];
+        if (!Array.isArray(ids)) return;
+        const key = archived ? "archivedSessionIds" : "pinnedSessionIds";
+        workspaceFlagsRef.current = {
+          pinnedSessionIds: workspaceFlagsRef.current?.pinnedSessionIds ?? null,
+          archivedSessionIds: workspaceFlagsRef.current?.archivedSessionIds ?? null,
+          [key]: ids,
+        };
+        sessionFlagsRevisionRef.current += 1;
+        setBoot((previous) => {
+          if (!previous?.data) return previous;
+          return { ...previous, data: withWorkspaceSessionFlags(previous.data, { [key]: ids }) };
+        });
+      };
+
+      // Serialize writes so an earlier response can never replace a later click's flags or note.
+      const runSessionAction = (id, action, note) => {
+        const task = sessionActionQueueRef.current.then(async () => {
+          setHint("");
+          try {
+            const result = await apiSend("POST", "/sessions/" + encodeURIComponent(id) + "/" + action, {}, { ifMatch: false });
+            applySessionFlags(action, result);
+            setHint(note);
+            await load(true);
+          } catch (error) {
+            setHint(String(error?.message ?? error));
+          }
+        });
+        sessionActionQueueRef.current = task;
+        return task;
       };
 
       const pinSessionRow = (row) => {
@@ -912,8 +1048,8 @@
         if (filing.length === 0 && nodeIds.length === 0) return;
         try {
           // Sessions take the call the panel's own drop makes, `move: true` included: a folder in
-          // another workspace pulls the session in first, instead of the row wearing a label while
-          // the transcript stays behind (src/client/13f-hook-clipboard.js).
+          // another workspace first transfers workspace membership through DSH's public registry,
+          // then places the session inside the folder (src/client/13f-hook-clipboard.js).
           let movedCount = 0;
           let problem = "";
           if (filing.length > 0) {
@@ -927,8 +1063,8 @@
           // one request per node, so the rail and the tree pane file a node alike.
           await sendNodeMoves(nodeIds, targetId);
           if (movedCount > 0) {
-            // A real move rewrote the session header's cwd, and the host's sidebar keeps the old
-            // workspace until it re-pulls — ask it to, exactly as cut/paste does.
+            // A workspace membership transfer changes the host sidebar's grouping. Ask it to refresh,
+            // exactly as cut/paste does.
             await requestDshRefresh();
           }
           setHint(problem);
@@ -1435,36 +1571,58 @@
     function installSidebarSwap(ctx) {
       ctx.effect?.(() => {
         let dispose = null;
-        let disposeFolderMenu = null;
-        // A real folder has no native menu target of its own. Contribute Rename under a private
+        const disposeFolderMenus = [];
+        // A real folder has no native menu target of its own. Contribute Rename and Delete under a private
         // target kind through DSH's public registry; its own trigger, button factory and overlay
         // then draw the native menu. Missing service (or a host refusal) simply leaves folders
-        // without this extra action rather than breaking the rail.
+        // without these extra actions rather than breaking the rail.
         try {
           const contextMenus = serviceOf("contextMenus");
           if (contextMenus && typeof contextMenus.register === "function") {
-            disposeFolderMenu = contextMenus.register({
-              id: "folder-rename",
-              target: SIDEBAR_FOLDER_MENU_KIND,
-              order: 100,
-              resolve(value, signal) {
-                if (signal?.aborted || typeof value?.folderId !== "string" || !value.folderId) return [];
-                const folder = { folderId: value.folderId, displayTitle: String(value.displayTitle ?? "") };
-                return [{
-                  id: "rename",
-                  label: T("menu.renameFolder"),
-                  icon: { key: "workspace.rename" },
-                  run: () => {
-                    for (const handler of [...sidebarFolderRenameHandlers]) {
-                      if (handler(folder) === true) return;
-                    }
-                  },
-                }];
+            const contributions = [
+              {
+                id: "folder-rename",
+                order: 100,
+                handlers: sidebarFolderRenameHandlers,
+                action: () => ({ id: "rename", label: T("menu.renameFolder"), icon: { key: "workspace.rename" } }),
               },
-            }) ?? null;
+              {
+                id: "folder-delete",
+                order: 110,
+                handlers: sidebarFolderDeleteHandlers,
+                action: () => ({
+                  id: "delete", label: T("common.deleteFolder"), icon: { key: "workspace.delete" },
+                  danger: true, separatorBefore: true,
+                }),
+              },
+            ];
+            for (const contribution of contributions) {
+              try {
+                const disposeMenu = contextMenus.register({
+                  id: contribution.id,
+                  target: SIDEBAR_FOLDER_MENU_KIND,
+                  order: contribution.order,
+                  resolve(value, signal) {
+                    if (signal?.aborted || typeof value?.folderId !== "string" || !value.folderId.trim()) return [];
+                    const folder = { folderId: value.folderId.trim(), displayTitle: String(value.displayTitle ?? "") };
+                    return [{
+                      ...contribution.action(),
+                      run: () => {
+                        for (const handler of [...contribution.handlers]) {
+                          if (handler(folder) === true) return;
+                        }
+                      },
+                    }];
+                  },
+                });
+                if (typeof disposeMenu === "function") disposeFolderMenus.push(disposeMenu);
+              } catch {
+                // Keep the other folder action available if this contribution is refused.
+              }
+            }
           }
         } catch {
-          disposeFolderMenu = null;
+          /* an unavailable menu service leaves the rail without these extra actions */
         }
         // Read before drawing: a boot with tree saved must come up in the tree, not DSH's list.
         // The store starts native so nothing is shadowed on a host that cannot answer.
@@ -1504,12 +1662,13 @@
           unsubscribe();
           if (dispose) dispose();
           dispose = null;
-          try {
-            disposeFolderMenu?.();
-          } catch {
-            /* the host may already have disposed its registry */
+          for (const disposeMenu of disposeFolderMenus.splice(0)) {
+            try {
+              disposeMenu();
+            } catch {
+              /* the host may already have disposed its registry */
+            }
           }
-          disposeFolderMenu = null;
         };
       }, "session-navigator: sidebar swap");
     }

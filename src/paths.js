@@ -384,14 +384,12 @@ export function resolveDataDir(env = process.env) {
 export function dataPaths(dir = pluginDataDir()) {
   return {
     root: dir,
-    // The directory itself, for files that are not documents of their own — the
-    // move journal writes `<dataDir>/move-journal.v1.json` beside the folders.
+    // The directory itself, for data that is not one of the plugin's documents.
     dataDir: dir,
     // The documents are split in two: `userdata/` is the part a user would miss
     // after a reinstall, `cache/` the part that can be rebuilt. Everything else
-    // (trash, wallpaper, quarantine, `.tmp`, component/, detached/, the move
-    // journal) stays at the root, so a purge or a cache wipe names the same
-    // paths it always named.
+    // (trash, wallpaper, quarantine, `.tmp`, component/, detached/) stays at
+    // the root, so a purge or a cache wipe names the same paths it always named.
     userdata: join(dir, USERDATA_DIR_NAME),
     cache: join(dir, CACHE_DIR_NAME),
     tree: join(dir, USERDATA_DIR_NAME, "tree.v1.json"),

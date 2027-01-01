@@ -296,8 +296,7 @@
      * @returns {{ cls: string, text: string }} */
     function statusOf(session) {
       const id = session.id;
-      // A trashed session cannot be running — its process stopped before the payload moved, and idle would
-      // imply it is ready to open.
+      // A trashed session is cold: the bin refuses sessions still open in DSH, and idle would imply it is ready to open.
       if (session.trashed) return { cls: "", text: T("presentation.deleted") };
       const dsh = session.dsh ?? null;
       const pending = dsh?.pending ? PENDING_LABEL[dsh.pending] : null;

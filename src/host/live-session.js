@@ -237,23 +237,6 @@ export async function flushSession(ctx, sessionId) {
 }
 
 /**
- * Take the file locks off a session a move is about to relocate: "open it once and
- * it can never be moved again" is the write-behind re-creating the log at the old
- * path. Dropping the agent's registry row would release it too, but `detach()` emits
- * `session/disposed` and every client drops the row the user is looking at, so the
- * row stands; a caller that still cannot rename goes one step further by itself.
- *
- * @param {any} ctx
- * @param {string} sessionId
- * @returns {Promise<void>}
- */
-export async function releaseForMove(ctx, sessionId) {
-  // Buffered events first, then the handle: the flush appends through the
-  // writer, so it has to happen before the writer goes away.
-  await flushSession(ctx, sessionId);
-  await releaseWriters(ctx, sessionId);
-}
-/**
  * Point the in-memory copies at the header the payload now carries. The write
  * handle's `header` decides where the next append reopens the log — left alone, the
  * next turn recreates the old project directory and splits the conversation across

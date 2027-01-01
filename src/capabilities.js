@@ -4,7 +4,7 @@
  * The snapshot goes back with /bootstrap so the UI disables what is absent instead of failing silently.
  */
 /**
- * Read one Cordis service off the plugin context through `ctx.get()`, the accessor DSH 0.3.0+
+ * Read one Cordis service off the plugin context through the public `ctx.get()` accessor.
  * exposes. An accessor that throws is treated as absent.
  *
  * @param {any} ctx
@@ -28,20 +28,21 @@ export function capabilities(ctx, extra = {}) {
   const sessions = getService(ctx, "sessions");
   const persistence = getService(ctx, "sessionPersistence");
   const agents = getService(ctx, "agents");
+  const controller = getService(ctx, "workspaceController");
 
-  const archiveApi = typeof workspaces?.archiveSession === "function";
-  const pinApi = typeof workspaces?.pinSession === "function";
+  const archiveApi = typeof controller?.archiveSession === "function";
+  const pinApi = typeof controller?.pinSession === "function";
 
   return {
     webServer: typeof webServer?.register === "function",
     /* Detached windows need the optional Electron component; "absent" is the normal state and the settings page offers the install. */
     component: extra.component ?? "absent",
-    workspaces: Boolean(workspaces),
+    workspaces: typeof workspaces?.list === "function",
     archive: archiveApi,
     pin: pinApi,
-    /* Moving across workspaces needs the live registry (bookkeeping swap) plus attachSession/detachSession on the controller;
-       reading it off the registry is exactly what the move path itself requires. */
-    move: typeof workspaces?.list === "function" && typeof workspaces?.enqueueOperation === "function",
+    /* Membership transfer uses WorkspaceRegistry.list() and each Workspace's public
+       attachSession/detachSession methods. Archive and pin are WorkspaceController RPCs. */
+    move: typeof workspaces?.list === "function",
     sessions: Boolean(sessions),
     /* A resolvable registry means the service resolved. */
     sessionPersistence: Boolean(persistence),

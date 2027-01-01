@@ -1,842 +1,184 @@
-/**
- * Cross-workspace move and copy, tested against real filesystems: the artifact
- * lands in the target's directory under DSH's encoding, its header cwd is
- * rewritten, events stay byte-identical, and a failed swap puts the bytes back.
- */
-
+/** Moving changes membership only; copying delegates to the public SessionController.fork. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFile, chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { zstdCompressSync } from "node:zlib";
+import { readArtifact, inheritedCutOf, isContiguousLog } from "../src/sources/artifact.js";
+import { moveSessions } from "../src/host/move.js";
+import { attachReleasingOwners } from "../src/host/workspace-target.js";
+import { LOG, apiWith, fakeRegistry, ownershipRegistry, sandbox, writeSession } from "./support/move-fixtures.mjs";
 
-import {
-  encodeSegment,
-  projectKey,
-  readArtifact,
-  inheritedCutOf,
-  isContiguousLog,
-} from "../src/sources/artifact.js";
-import { moveSessions, reconcileMoves } from "../src/host/move.js";
-import { recordMove, journalPath } from "../src/host/move-journal.js";
-import { dataPaths } from "../src/paths.js";
-import {
-  LOG,
-  apiWith,
-  environmentRegistry,
-  fakeRegistry,
-  ownershipRegistry,
-  sandbox,
-  writeSession,
-} from "./support/move-fixtures.mjs";
+function pair() {
+  return fakeRegistry([
+    { id: "w-source", title: "source", sessionIds: ["s1"] },
+    { id: "w-target", title: "target", sessionIds: [] },
+    { id: "w-other", title: "other", sessionIds: ["s2"] },
+  ]);
+}
 
-// ── path encoding ───────────────────────────────────────────────────────────
-
-test("projectKey reproduces DSH's directory names", () => {
-  assert.equal(projectKey("C:\\Users\\alice\\Desktop\\session-navigator"), "--C-Users-alice-Desktop-session-navigator--");
-  assert.equal(projectKey("C:\\Users\\alice\\.dsh\\dsh_orb"), "--C-Users-alice-.dsh-dsh_orb--");
-  // The observed escaped names: spaces become ~0020, parentheses ~0028/~0029.
-  assert.equal(
-    projectKey("C:\\Users\\alice\\Downloads\\新建文件夹 (2)"),
-    "--C-Users-alice-Downloads-~65B0~5EFA~6587~4EF6~5939~0020~00282~0029--",
-  );
-  assert.equal(projectKey("C:\\Users\\alice\\Downloads\\新建文件夹"), "--C-Users-alice-Downloads-~65B0~5EFA~6587~4EF6~5939--");
+test("moving changes public membership and leaves every log byte-identical in place", async () => {
+  const box = await sandbox();
+  const registry = pair();
+  try {
+    const api = apiWith(box.home, registry);
+    const { log } = await writeSession(box.home, "proj", "s1");
+    const before = await readArtifact(log);
+    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
+    assert.deepEqual(result.results, [{ sessionId: "s1", ok: true, moved: true, fromWorkspaceIds: ["w-source"], toWorkspaceId: "w-target", toWorkspaceTitle: "target" }]);
+    assert.deepEqual(registry.find("w-source").sessionIds, []);
+    assert.deepEqual(registry.find("w-target").sessionIds, ["s1"]);
+    assert.deepEqual(await readArtifact(log), before, "the plugin never rewrites a session log");
+    assert.equal(api.reader.invalidated, 1);
+  } finally { await box.cleanup(); }
 });
 
-test("encodeSegment escapes exactly what DSH escapes", () => {
-  assert.equal(encodeSegment("session-c312bb10-0f03-4d1c-a6f3-140f7725d4ab"), "session-c312bb10-0f03-4d1c-a6f3-140f7725d4ab");
-  assert.equal(encodeSegment("."), "~002E");
-  assert.equal(encodeSegment(".."), "~002E~002E");
-  assert.equal(encodeSegment("a~b"), "a~007Eb");
-  assert.equal(encodeSegment("a:b"), "a~003Ab");
+test("exclusive ownership releases the old owner before attach, including hidden durable owners", async () => {
+  const registry = ownershipRegistry([
+    { id: "w-source", title: "source", sessionIds: ["s1"] },
+    { id: "w-target", title: "target", sessionIds: [] },
+  ]);
+  const api = apiWith("/unused", registry);
+  assert.equal((await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } })).results[0].moved, true);
+  assert.deepEqual(registry.find("w-source").sessionIds, []);
+  assert.deepEqual(registry.find("w-target").sessionIds, ["s1"]);
+
+  const hidden = fakeRegistry([{ id: "old", title: "old", sessionIds: [] }, { id: "next", title: "next", sessionIds: [] }]);
+  let attempts = 0;
+  const baseDetach = hidden.find("old").detachSession;
+  hidden.find("old").detachSession = async function (id) { await baseDetach.call(this, id); };
+  const baseAttach = hidden.find("next").attachSession;
+  hidden.find("next").attachSession = async function (id) {
+    attempts += 1;
+    if (attempts === 1) throw Object.assign(new Error("still owned"), { code: "WORKSPACE_SESSION_OWNED" });
+    return baseAttach.call(this, id);
+  };
+  await attachReleasingOwners(hidden, hidden.find("next"), "ghost");
+  assert.equal(attempts, 2, "the target attach is retried once after every listed owner is released");
+  assert.deepEqual(hidden.find("next").sessionIds, ["ghost"]);
 });
 
-// ── artifact I/O ────────────────────────────────────────────────────────────
+test("a refused attach restores public owners and throws when nothing in the batch moved", async () => {
+  const registry = pair();
+  const target = registry.find("w-target");
+  target.attachSession = async () => { throw Object.assign(new Error("registry read-only"), { code: "gateway/internal" }); };
+  const api = apiWith("/unused", registry);
+  await assert.rejects(() => moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } }), /registry read-only/);
+  assert.deepEqual(registry.find("w-source").sessionIds, ["s1"]);
+  assert.deepEqual(target.sessionIds, []);
+});
 
-test("readArtifact decodes every frame and keeps event order", async () => {
+test("a mixed batch keeps the successful move and reports the refused one without changing it", async () => {
+  const registry = pair();
+  registry.find("w-target").attachSession = async function (id) {
+    if (id === "s1") throw Object.assign(new Error("cannot take s1"), { code: "gateway/internal" });
+    this.sessionIds.push(id);
+  };
+  const api = apiWith("/unused", registry);
+  const result = await moveSessions(api, { ids: ["s1", "s2"], target: { workspaceId: "w-target" } });
+  assert.equal(result.results.length, 2);
+  assert.deepEqual([result.results[0].sessionId, result.results[0].ok, result.results[0].code], ["s1", false, "gateway/internal"]);
+  assert.equal(result.results[1].moved, true);
+  assert.deepEqual(registry.find("w-source").sessionIds, ["s1"]);
+  assert.deepEqual(registry.find("w-other").sessionIds, []);
+  assert.deepEqual(registry.find("w-target").sessionIds, ["s2"]);
+});
+
+test("a running open session can change membership while its open log remains untouched", async () => {
+  const box = await sandbox();
+  const registry = pair();
+  try {
+    const api = apiWith(box.home, registry);
+    const agent = { id: "s1", status: "running" };
+    api.ctx.agents = { get: (id) => (id === "s1" ? agent : undefined) };
+    api.ctx.sessions = { get: () => ({ id: "s1" }) };
+    const { log } = await writeSession(box.home, "proj", "s1");
+    const before = await readArtifact(log);
+    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
+    assert.equal(result.results[0].moved, true);
+    assert.equal(agent.status, "running");
+    assert.equal(api.ctx.sessions.get("s1").id, "s1");
+    assert.deepEqual(await readArtifact(log), before);
+  } finally { await box.cleanup(); }
+});
+
+test("invalid targets and a missing registry are coded failures before any membership changes", async () => {
+  const registry = pair();
+  const api = apiWith("/unused", registry);
+  await assert.rejects(() => moveSessions(api, { ids: ["s1"], target: { workspaceId: "nope" } }), (error) => error.code === "workspace-not-found");
+  await assert.rejects(() => moveSessions(api, { ids: [], target: { workspaceId: "w-target" } }), (error) => error.code === "bad-request");
+  assert.deepEqual(registry.find("w-source").sessionIds, ["s1"]);
+  await assert.rejects(() => moveSessions(apiWith("/unused", {}), { ids: ["s1"], target: { workspaceId: "w-target" } }), (error) => error.code === "capability-missing");
+});
+
+test("copy delegates identity to public fork, then renames the child and transfers only its membership", async () => {
+  const box = await sandbox();
+  const registry = pair();
+  try {
+    const api = apiWith(box.home, registry);
+    api.reader.snapshot = async () => ({ sessions: [{ id: "s1", displayTitle: "Plan" }, { id: "child", displayTitle: "Plan（副本）" }] });
+    const calls = [];
+    api.ctx.sessionController = {
+      async fork(request) { calls.push(["fork", request]); return { sessionId: "child" }; },
+      async rename(request) { calls.push(["rename", request]); return { seq: 8 }; },
+    };
+    const { log } = await writeSession(box.home, "proj", "s1");
+    const before = await readArtifact(log);
+    const result = await moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } });
+    assert.deepEqual(calls, [["fork", { sessionId: "s1" }], ["rename", { sessionId: "child", title: "Plan（副本 2）" }]]);
+    assert.equal(result.results[0].sessionId, "child");
+    assert.equal(result.results[0].parentSessionId, "s1");
+    assert.equal(result.results[0].copied, true);
+    assert.equal(Object.hasOwn(result.results[0], "artifactTo"), false, "no plugin-authored copy file is reported");
+    assert.deepEqual(registry.find("w-source").sessionIds, ["s1"]);
+    assert.deepEqual(registry.find("w-target").sessionIds, ["child"]);
+    assert.deepEqual(await readArtifact(log), before);
+    assert.equal(existsSync(join(box.home, "sessions", "proj", "child")), false, "the plugin writes no session payload");
+  } finally { await box.cleanup(); }
+});
+
+test("a failed rename does not undo a successful public fork and transfer", async () => {
+  const registry = pair();
+  const api = apiWith("/unused", registry);
+  api.ctx.sessionController = {
+    async fork() { return { sessionId: "child" }; },
+    async rename() { throw new Error("title service unavailable"); },
+  };
+  const result = await moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } });
+  assert.equal(result.results[0].copied, true);
+  assert.deepEqual(registry.find("w-target").sessionIds, ["child"]);
+  assert.deepEqual(registry.find("w-source").sessionIds, ["s1"]);
+});
+
+test("a child that cannot attach is put back with its source, and the failure is surfaced", async () => {
+  const registry = pair();
+  const target = registry.find("w-target");
+  target.attachSession = async () => { throw Object.assign(new Error("cannot attach child"), { code: "gateway/internal" }); };
+  const api = apiWith("/unused", registry);
+  api.ctx.sessionController = { async fork() { return { sessionId: "child" }; } };
+  await assert.rejects(() => moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } }), /cannot attach child/);
+  assert.deepEqual(registry.find("w-source").sessionIds, ["child", "s1"]);
+  assert.deepEqual(target.sessionIds, []);
+});
+
+test("copy requires public SessionController.fork and rejects a host that returns the source id", async () => {
+  const registry = pair();
+  const api = apiWith("/unused", registry);
+  await assert.rejects(() => moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } }), (error) => error.code === "capability-missing");
+  api.ctx.sessionController = { async fork() { return { sessionId: "s1" }; } };
+  await assert.rejects(() => moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } }), (error) => error.code === "fork-failed");
+  assert.deepEqual(registry.find("w-source").sessionIds, ["s1"]);
+  assert.deepEqual(registry.find("w-target").sessionIds, []);
+});
+
+test("the retained artifact helpers still read contiguous logs and inherited cut markers", async () => {
   const box = await sandbox();
   try {
     const { log } = await writeSession(box.home, "proj", "s1");
     const artifact = await readArtifact(log);
     assert.equal(artifact.header.id, "s1");
     assert.equal(artifact.events.length, 2);
-    assert.deepEqual(artifact.events.map((event) => event.seq), [0, 1]);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a log whose tail is still being written exports everything before it", async () => {
-  const box = await sandbox();
-  try {
-    const { log } = await writeSession(box.home, "proj", "s1");
-    // A writer halfway through appending an event: the frame is torn, so the
-    // file no longer ends with a complete line.
-    const torn = zstdCompressSync(Buffer.from(JSON.stringify({ seq: 2, type: "turn/start" })));
-    await appendFile(log, torn.subarray(0, 8));
-
-    await assert.rejects(
-      () => readArtifact(log),
-      (error) => error.code === "session-corrupt",
-      "a rewrite must still refuse to guess what the torn frame held",
-    );
-    const artifact = await readArtifact(log, { tolerateTail: true });
-    assert.deepEqual(artifact.events.map((event) => event.seq), [0, 1], "the complete frames are all exported");
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("an export drops the half-written JSON line instead of failing", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "se-artifact-"));
-  try {
-    const log = join(dir, "session.v4.jsonl");
-    const lines = [
-      JSON.stringify({ type: "session", version: 4, id: "s1", cwd: "C:/work" }),
-      JSON.stringify({ seq: 0, type: "turn/start" }),
-      '{"seq":1,"type":"tur',
-    ];
-    await writeFile(log, lines.join("\n"));
-
-    await assert.rejects(() => readArtifact(log), (error) => error.code === "session-corrupt");
-    const artifact = await readArtifact(log, { tolerateTail: true });
-    assert.deepEqual(artifact.events.map((event) => event.seq), [0]);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("inheritedCutOf finds the final inherited marker", () => {  assert.equal(inheritedCutOf([{ seq: 0 }, { seq: 1, type: "session/end-seed", data: { inherited: true } }]), 2);
-  assert.equal(inheritedCutOf([{ seq: 0 }, { seq: 1, type: "session/end-seed", data: {} }]), null);
-  assert.equal(isContiguousLog([{ seq: 0 }, { seq: 1 }]), true);
-  assert.equal(isContiguousLog([{ seq: 0 }, { seq: 2 }]), false);
-});
-
-// ── move ────────────────────────────────────────────────────────────────────
-
-test("moving a session rewrites cwd and swaps the registry accounting", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const { dir, log } = await writeSession(box.home, "proj", "s1");
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results[0].moved, true);
-    assert.deepEqual(result.results[0].fromWorkspaceIds, ["w-source"]);
-
-    assert.equal(existsSync(dir), false, "the source directory must be gone");
-    const movedLog = result.results[0].artifactTo;
-    const moved = await readArtifact(movedLog);
-    assert.equal(moved.header.cwd, targetPath);
-    assert.equal(moved.header.id, "s1");
-    assert.equal(moved.header.createdAt, 1_700_000_000_000, "header fields other than cwd are preserved");
-    assert.equal(moved.events.length, 2, "the events survive the move");
-
-    assert.deepEqual(registry.find("w-source").record.sessionIds, []);
-    assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
-    assert.equal(registry.headers.get("s1").cwd, targetPath);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("the registry index is refreshed through the host's list API", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-// A running host has already indexed this session, so its cache names the old cwd —
-// and for a session that is not live the host answers from that cache
-// (workspace/src/index.ts:1025-1026) until it restarts.
-    registry.headers.set("s1", { id: "s1", cwd: "C:\\work\\source" });
-    registry.headers.set("s2", { id: "s2", cwd: "C:\\work\\elsewhere" });
-    const api = apiWith(box.home, registry);
-    await writeSession(box.home, "proj", "s1");
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-
-    assert.equal(result.results[0].moved, true);
-// The double's `indexHeader` throws, so a successful move proves the plugin never
-// reached for the private per-session call. The replacement list has to carry the
-// untouched sessions too, or the refresh would erase them.
-    assert.equal(registry.headers.get("s1").cwd, targetPath, "the index follows the payload");
-    assert.equal(registry.headers.get("s2").cwd, "C:\\work\\elsewhere", "other sessions keep their entry");
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a failed registry attach rolls both the bytes and the accounting back", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const target = registry.find("w-target");
-    target.attachSession = async () => {
-      throw Object.assign(new Error("registry is read-only right now"), { code: "gateway/internal" });
-    };
-    const api = apiWith(box.home, registry);
-    const { dir } = await writeSession(box.home, "proj", "s1");
-
-    await assert.rejects(
-      () => moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } }),
-      /read-only/,
-    );
-
-    assert.equal(existsSync(join(dir, LOG)), true, "the artifact must be back where it started");
-    const restored = await readArtifact(join(dir, LOG));
-    assert.equal(restored.header.cwd, "C:\\work\\source", "the original header is restored");
-    assert.equal(registry.headers.get("s1").cwd, "C:\\work\\source");
-    assert.deepEqual(registry.find("w-source").record.sessionIds, ["s1"]);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a registry that refuses a second owner gets the old account released first", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = ownershipRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    await writeSession(box.home, "proj", "s1");
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-
-    assert.equal(result.results[0].moved, true);
-    assert.deepEqual(registry.find("w-source").record.sessionIds, [], "the old owner is released first");
-    assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
-    const moved = await readArtifact(result.results[0].artifactTo);
-    assert.equal(moved.header.cwd, targetPath);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("moving into the workspace that already owns the session is a no-op", async () => {
-  const box = await sandbox();
-  try {
-    const registry = fakeRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-    ]);
-    const api = apiWith(box.home, registry);
-// The payload has to be where the registry says it is for the no-op to be a no-op:
-// a session the registry calls "home" while its log sits in another project
-// directory is exactly the state L5 refused to report as success.
-    const project = projectKey("C:\\work\\source");
-    const { dir } = await writeSession(box.home, project, "s1", { cwd: "C:\\work\\source" });
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-source" } });
-    assert.equal(result.results[0].moved, false);
-    assert.equal(existsSync(join(dir, LOG)), true);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a session the registry calls home but the payload is not in is put where it belongs", async () => {
-  const box = await sandbox();
-  try {
-    const workspacePath = join(box.root, "source");
-    await mkdir(workspacePath, { recursive: true });
-    const registry = fakeRegistry([{ id: "w-source", title: "source", path: workspacePath, sessionIds: ["s1"] }]);
-    const api = apiWith(box.home, registry);
-    const { dir } = await writeSession(box.home, "proj", "s1", { cwd: workspacePath });
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-source" } });
-    assert.equal(result.results[0].moved, true);
-    assert.equal(existsSync(join(dir, LOG)), false);
-    assert.equal(existsSync(join(box.home, "sessions", projectKey(workspacePath), "s1", LOG)), true);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a subagent moves on its own", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-// A delegation's log is a session directory like any other, so the row the user
-// picked is the row that moves. Its parent keeps pointing at the id, which does not
-// change.
-    const { dir } = await writeSession(box.home, "proj", "s1", { origin: "subagent", delegationDepth: 1 });
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results[0].moved, true);
-    assert.deepEqual(result.results[0].children, { moved: [], failed: [] });
-    assert.equal(existsSync(join(dir, LOG)), false);
-    assert.equal(existsSync(join(box.home, "sessions", projectKey(targetPath), "s1", LOG)), true);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("moving a parent takes its delegations along", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const parent = await writeSession(box.home, "proj", "s1");
-    const child = await writeSession(box.home, "proj", "s2", { origin: "subagent", parentSession: "s1", delegationDepth: 1 });
-    const grandchild = await writeSession(box.home, "proj", "s3", { origin: "subagent", parentSession: "s2", delegationDepth: 2 });
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results[0].moved, true);
-    assert.deepEqual(result.results[0].children, { moved: ["s2", "s3"], failed: [] });
-    const targetProject = join(box.home, "sessions", projectKey(targetPath));
-    for (const id of ["s1", "s2", "s3"]) {
-      assert.equal(existsSync(join(targetProject, id, LOG)), true, `${id} followed the parent`);
-    }
-    assert.equal(existsSync(parent.dir), false);
-    assert.equal(existsSync(child.dir), false, "the delegation does not stay behind in the old workspace");
-    assert.equal(existsSync(grandchild.dir), false);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a fork is not a delegation and does not follow anything", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-// A fork names a parent but declares no origin and depth 0: it is a copy the user
-// asked for, and moving the original must not drag it along.
-    await writeSession(box.home, "proj", "s1");
-    const fork = await writeSession(box.home, "proj", "s2", { parentSession: "s1" });
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.deepEqual(result.results[0].children, { moved: [], failed: [] });
-    assert.equal(existsSync(join(fork.dir, LOG)), true);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a generating session is refused instead of being moved under its writer", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    // Open *and* streaming: the agent holds a writer on the log.
-    api.ctx.sessions = { get: (id) => (id === "s1" ? { id: "s1" } : undefined) };
-    api.ctx.agents = { get: (id) => (id === "s1" ? { id: "s1", status: "running" } : undefined) };
-    await writeSession(box.home, "proj", "s1");
-
-    await assert.rejects(
-      () => moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } }),
-      (error) => error.code === "session-active",
-      "a batch where nothing moved surfaces the failure instead of a 200 of refusals",
-    );
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("an open but idle session is flushed, closed and moved without being taken off screen", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const calls = [];
-    const row = { id: "s1", detach() { calls.push("detach"); } };
-// The persistence write handle the agent leaves behind. Closing it is what makes the
-// rename legal on Windows; a scope dispose also closes it, but at the price of
-// unloading the host's agent-creation scope.
-    const handle = { id: "s1", access: "write", close() { calls.push("close-writer"); } };
-    const services = {
-      sessions: {
-        get: (id) => (id === "s1" ? row : undefined),
-        store: { get: (id) => (id === "s1" ? row : undefined) },
-        async flush(session) { calls.push(`flush:${session?.id ?? "?"}`); },
-      },
-      agents: {
-        get: (id) => (id === "s1" ? agent : undefined),
-        store: { delete: (id) => calls.push(`agents.delete:${id}`) },
-      },
-      sessionPersistence: {
-        tracker: { writers: new Map([["s1", handle]]), openHandles: new Set([handle]) },
-        coordinator: { retirements: new Map(), states: new Map() },
-      },
-    };
-// An agent record that is open but not generating: no reason to refuse. The move
-// still has to close it — a live agent keeps the log writer open, and Windows
-// refuses the directory rename until that handle is gone.
-    const agent = {
-      id: "s1",
-      status: "idle",
-      cancel(cause) { calls.push(`cancel:${JSON.stringify(cause)}`); },
-      whenIdle() { calls.push("whenIdle"); return Promise.resolve(); },
-// Never called: disposing the loop fiber unloads the Cordis scope the host creates
-// agents on, and the next "new session" then fails with
-// `cannot create effect on inactive context`.
-      scope: { dispose() { calls.push("dispose"); } },
-    };
-    api.ctx.get = (name) => (name === "workspaceRegistry" ? registry : services[name]);
-    const { dir } = await writeSession(box.home, "proj", "s1");
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results[0].moved, true, "an idle open session moves");
-    assert.deepEqual(
-      calls,
-      ["flush:s1", "close-writer"],
-      "flush, then close the writer: dropping the agent row would take the row off every client",
-    );
-    assert.equal(
-      services.sessions.get("s1"),
-      row,
-      "the session the user has on screen is still the live row after the move",
-    );
-    assert.equal(
-      calls.includes("dispose"),
-      false,
-      "the loop fiber is never disposed: that is what breaks the next createSession",
-    );
-    assert.equal(existsSync(join(dir, LOG)), false);
-    assert.equal(existsSync(join(box.home, "sessions", projectKey(targetPath), "s1", LOG)), true);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a session DSH still has open moves out of the cwd it was opened from", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    const sourcePath = join(box.root, "source-workspace");
-    await mkdir(targetPath, { recursive: true });
-    await mkdir(sourcePath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-  // A live session's cwd is deep-frozen (core/session/src/index.ts:566-574), so an
-  // attach is compared against the workspace it was opened from; the fix teaches the
-  // index the new path instead of closing the session, whose row stays in `rows`.
-    const rows = new Map();
-    const services = {
-      sessions: {
-        get: (id) => rows.get(id),
-        store: { get: (id) => rows.get(id) },
-      },
-    };
-    rows.set("s1", {
-      id: "s1",
-      header: { id: "s1", cwd: sourcePath },
-      detach() { rows.delete("s1"); },
-    });
-    const target = registry.find("w-target");
-    const plainAttach = target.attachSession.bind(target);
-    target.attachSession = async (sessionId) => {
-      const open = services.sessions.get(sessionId);
-      if (open && open.header.cwd !== target.path) {
-        throw new Error(
-          `cannot attach session '${sessionId}' to workspace 'w-target': its cwd resolves to '${open.header.cwd}'`,
-        );
-      }
-      await plainAttach(sessionId);
-    };
-    const api = apiWith(box.home, registry);
-    api.ctx.get = (name) => (name === "workspaceRegistry" ? registry : services[name]);
-    const { dir } = await writeSession(box.home, "proj", "s1", { cwd: sourcePath });
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results[0].moved, true, JSON.stringify(result.results[0]));
-    assert.equal(existsSync(dir), false, "the log left the source project directory");
-    assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
-    const moved = await readArtifact(join(box.home, "sessions", projectKey(targetPath), "s1", LOG));
-    assert.equal(moved.header.cwd, targetPath);
-    assert.equal(
-      registry.host.sessionPaths.get("s1"),
-      targetPath,
-      "the registry index is taught the new path, so the workspace keeps listing the session",
-    );
-    assert.notEqual(
-      services.sessions.get("s1"),
-      undefined,
-      "the open session is left open: detaching it would drop the row from every client",
-    );
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a log marked read-only is replaced instead of reported as EPERM", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const { log } = await writeSession(box.home, "proj", "s1");
-// A read-only attribute survives a directory rename, and Windows refuses to replace
-// such a file — the byte-for-byte shape of the `io-error: EPERM` a user hit on a log
-// nobody was holding.
-    await chmod(log, 0o444);
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results[0].moved, true, JSON.stringify(result.results[0]));
-    const movedLog = result.results[0].artifactTo;
-    assert.equal((await readArtifact(movedLog)).header.cwd, targetPath);
-    // The retry must leave a log the host can still append to.
-    await appendFile(movedLog, Buffer.alloc(0));
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("one refused id does not cancel the ids that could move", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(targetPath, { recursive: true });
-    const registry = fakeRegistry([
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    api.ctx.sessions = { get: (id) => (id === "s1" ? { id: "s1" } : undefined) };
-    api.ctx.agents = { get: (id) => (id === "s1" ? { id: "s1", status: "running" } : undefined) };
-    const live = await writeSession(box.home, "proj", "s1");
-    const idle = await writeSession(box.home, "proj", "s2");
-
-    const result = await moveSessions(api, { ids: ["s1", "s2"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results.length, 2, "every id gets an entry, in the order it was asked for");
-    assert.deepEqual(
-      result.results.map((row) => [row.sessionId, row.ok, row.code]),
-      [
-        ["s1", false, "session-active"],
-        ["s2", true, undefined],
-      ],
-      "the live session is reported, and the idle one still moves",
-    );
-    assert.equal(existsSync(join(live.dir, LOG)), true, "the refused session keeps its log where it was");
-    assert.equal(existsSync(idle.dir), false);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a workspace whose directory was deleted is re-created instead of refused", async () => {
-  const box = await sandbox();
-  try {
-    // The registry row is the workspace; the folder named by its path is just
-    // where the logs go, and the user is free to delete it from Explorer.
-    const targetPath = join(box.root, "deleted-workspace");
-    const registry = fakeRegistry([
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const { dir } = await writeSession(box.home, "proj", "s1");
-    assert.equal(existsSync(targetPath), false, "the folder really is gone");
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results[0].moved, true, "a missing folder is not a missing workspace");
-    assert.equal(existsSync(targetPath), true, "the folder is re-created for the move");
-    assert.equal(existsSync(join(box.home, "sessions", projectKey(targetPath), "s1", LOG)), true);
-    assert.equal(existsSync(join(dir, LOG)), false);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a workspace recorded under another spelling of its own folder still takes sessions", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-workspace");
-    await mkdir(join(box.root, "detour"), { recursive: true });
-    await mkdir(targetPath, { recursive: true });
-// One folder, two spellings: what a hand-added workspace, a re-created folder or a
-// stale record looks like. DSH's attach compares `realpath(header.cwd) ===
-// record.path` (entity.ts:152), so the move must land anyway instead of refusing.
-    const otherSpelling = join(box.root, "detour", "..", "target-workspace");
-    const registry = fakeRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: otherSpelling, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const { dir } = await writeSession(box.home, "proj", "s1");
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results[0].moved, true);
-    assert.equal(existsSync(dir), false, "the payload left the old project directory");
-    const moved = await readArtifact(result.results[0].artifactTo);
-    assert.equal(moved.header.cwd, targetPath, "the header carries the realpath spelling every registry stores");
-    assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
-    assert.equal(registry.host.sessionPaths.get("s1"), targetPath, "the index and the ledger agree");
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("copying into a workspace whose directory was deleted re-creates it too", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "deleted-workspace");
-    const registry = fakeRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    await writeSession(box.home, "proj", "s1");
-
-    const result = await moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } });
-    const copy = result.results[0];
-    assert.equal(copy.copied, true);
-    assert.equal(existsSync(targetPath), true);
-    const duplicated = await readArtifact(copy.artifactTo);
-    assert.equal(duplicated.header.cwd, targetPath, "the copy is filed under the re-created folder");
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("moving into a DSH 0.4 workspace resolves its environment and follows it", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-env");
-    await mkdir(targetPath, { recursive: true });
-    const registry = environmentRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const original = [
-      { seq: 0, type: "environment/change", time: 1, data: { id: "env-w-source" } },
-      { seq: 1, type: "turn/start", time: 2, data: { turn: 1 } },
-      { seq: 2, type: "turn/end", time: 3, data: { turn: 1 } },
-    ];
-    await writeSession(box.home, "proj", "s1", { events: original });
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    assert.equal(result.results[0].moved, true);
-    const moved = await readArtifact(result.results[0].artifactTo);
-    assert.equal(moved.header.cwd, targetPath, "the directory came from the target environment");
-    assert.deepEqual(moved.events.slice(0, 3), original, "existing events stay untouched");
-    assert.equal(moved.events.at(-1).type, "environment/change");
-    assert.equal(moved.events.at(-1).seq, 3);
-    assert.deepEqual(moved.events.at(-1).data, { id: "env-w-target" });
-    assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a DSH 0.4 move leaves a log with no recorded environment byte-identical", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-adopt");
-    await mkdir(targetPath, { recursive: true });
-    const registry = environmentRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    await writeSession(box.home, "proj", "s1");
-
-    const result = await moveSessions(api, { ids: ["s1"], target: { workspaceId: "w-target" } });
-    const moved = await readArtifact(result.results[0].artifactTo);
-    assert.equal(moved.header.cwd, targetPath);
-    assert.equal(moved.events.length, 2, "no environment event is invented; DSH adopts the target default itself");
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("copying into a DSH 0.4 workspace sequences the environment event before the title", async () => {
-  const box = await sandbox();
-  try {
-    const targetPath = join(box.root, "target-copy-env");
-    await mkdir(targetPath, { recursive: true });
-    const registry = environmentRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: targetPath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    await writeSession(box.home, "proj", "s1", {
-      events: [
-        { seq: 0, type: "environment/change", time: 1, data: { id: "env-w-source" } },
-        { seq: 1, type: "turn/start", time: 2, data: { turn: 1 } },
-        { seq: 2, type: "turn/end", time: 3, data: { turn: 1 } },
-      ],
-    });
-
-    const result = await moveSessions(api, { ids: ["s1"], copy: true, target: { workspaceId: "w-target" } });
-    const duplicated = await readArtifact(result.results[0].artifactTo);
-    assert.equal(duplicated.header.cwd, targetPath);
-    assert.deepEqual(duplicated.events.slice(-2).map((event) => event.type), ["environment/change", "session/title"]);
-    assert.deepEqual(duplicated.events.slice(-2).map((event) => event.seq), [3, 4]);
-    assert.deepEqual(duplicated.events.at(-2).data, { id: "env-w-target" });
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("an unknown target workspace is refused before anything moves", async () => {
-  const box = await sandbox();
-  try {
-    const registry = fakeRegistry([
-      { id: "w-source", title: "source", path: "C:\\work\\source", sessionIds: ["s1"] },
-    ]);
-    const api = apiWith(box.home, registry);
-    const { dir } = await writeSession(box.home, "proj", "s1");
-
-    await assert.rejects(
-      () => moveSessions(api, { ids: ["s1"], target: { workspaceId: "nope" } }),
-      (error) => error.code === "workspace-not-found",
-    );
-    assert.equal(existsSync(join(dir, LOG)), true);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-// ── copy ────────────────────────────────────────────────────────────────────
-
-// ── intent journal ──────────────────────────────────────────────────────────
-
-test("the paths a boot hands over carry the data directory the journal lives in", () => {
-// The journal is written beside the sidecars, so the paths object has to name the
-// directory: without this key every journal write is skipped and reconcile becomes
-// a no-op that reports nothing.
-  const dir = join(tmpdir(), "se-paths-data");
-  assert.equal(dataPaths(dir).dataDir, dir);
-});
-
-test("a move interrupted after the payload arrived is finished at the next start", async () => {
-  const box = await sandbox();
-  try {
-    const workspacePath = join(box.root, "target");
-    await mkdir(workspacePath, { recursive: true });
-    const registry = fakeRegistry([{ id: "w-target", title: "target", path: workspacePath, sessionIds: [] }]);
-    const api = apiWith(box.home, registry);
-    api.paths = dataPaths(join(box.root, "data"));
-    await mkdir(api.paths.dataDir, { recursive: true });
-
-    // The state a crash leaves behind: the payload is at the destination, the
-    // registry has not heard about it, and the journal still names the move.
-    const project = projectKey(workspacePath);
-    const { dir } = await writeSession(box.home, project, "s1", { cwd: workspacePath });
-    await recordMove(api.paths, {
-      sessionId: "s1",
-      from: join(box.home, "sessions", "elsewhere"),
-      to: dir,
-      logName: LOG,
-      workspaceId: "w-target",
-      header: { id: "s1", cwd: workspacePath },
-      startedAt: Date.now(),
-    });
-
-    const result = await reconcileMoves(api);
-    assert.deepEqual(result.finished, ["s1"]);
-    assert.deepEqual(result.dropped, []);
-    assert.deepEqual(registry.entities[0].record.sessionIds, ["s1"]);
-    assert.equal(registry.headers.get("s1").cwd, workspacePath);
-    assert.equal(existsSync(journalPath(api.paths)), false);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("finishing an interrupted move releases the old owner before attaching", async () => {
-  const box = await sandbox();
-  try {
-    const workspacePath = join(box.root, "target");
-    await mkdir(workspacePath, { recursive: true });
-    const registry = ownershipRegistry([
-      { id: "w-source", title: "source", path: join(box.root, "source"), sessionIds: ["s1"] },
-      { id: "w-target", title: "target", path: workspacePath, sessionIds: [] },
-    ]);
-    const api = apiWith(box.home, registry);
-    api.paths = dataPaths(join(box.root, "data"));
-    await mkdir(api.paths.dataDir, { recursive: true });
-
-    const project = projectKey(workspacePath);
-    const { dir } = await writeSession(box.home, project, "s1", { cwd: workspacePath });
-    await recordMove(api.paths, {
-      sessionId: "s1",
-      from: join(box.home, "sessions", "elsewhere"),
-      to: dir,
-      logName: LOG,
-      workspaceId: "w-target",
-      header: { id: "s1", cwd: workspacePath },
-      startedAt: Date.now(),
-    });
-
-    const result = await reconcileMoves(api);
-
-    assert.deepEqual(result.finished, ["s1"]);
-    assert.deepEqual(registry.find("w-source").record.sessionIds, [], "the old owner is released first");
-    assert.deepEqual(registry.find("w-target").record.sessionIds, ["s1"]);
-  } finally {
-    await box.cleanup();
-  }
-});
-
-test("a journal entry whose payload never left is dropped, not repaired", async () => {
-  const box = await sandbox();
-  try {
-    const registry = fakeRegistry([{ id: "w-target", title: "target", path: join(box.root, "t"), sessionIds: [] }]);
-    const api = apiWith(box.home, registry);
-    api.paths = dataPaths(join(box.root, "data"));
-    await mkdir(api.paths.dataDir, { recursive: true });
-    await recordMove(api.paths, {
-      sessionId: "s1",
-      from: join(box.home, "sessions", "proj", "s1"),
-      to: join(box.home, "sessions", "other", "s1"),
-      logName: LOG,
-      workspaceId: "w-target",
-      header: { id: "s1", cwd: "C:\\work\\source" },
-      startedAt: Date.now(),
-    });
-
-    const result = await reconcileMoves(api);
-    assert.deepEqual(result.finished, []);
-    assert.deepEqual(result.dropped, ["s1"]);
-    assert.deepEqual(registry.entities[0].record.sessionIds, []);
-    assert.equal(existsSync(journalPath(api.paths)), false);
-  } finally {
-    await box.cleanup();
-  }
+    assert.equal(inheritedCutOf([{ seq: 0 }, { seq: 1, type: "session/end-seed", data: { inherited: true } }]), 2);
+    assert.equal(isContiguousLog(artifact.events), true);
+  } finally { await box.cleanup(); }
 });

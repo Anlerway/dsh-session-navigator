@@ -12,8 +12,8 @@
         return list.filter((id) => typeof id === "string" && id.length > 0);
       }
 
-      // Error codes → a sentence naming the next step. The host's own English text
-      // advises closing a session, which the panel gives no way to do; unknown text passes through.
+      // Error codes → a sentence naming the next step. A session still open in DSH is refused by
+      // the host; the panel explains how to close it in DSH. Unknown host text passes through.
             /**
        * @param {any} error
        * @returns {string}
@@ -393,8 +393,8 @@
           setChecked(new Set());
           return;
         }
-        // Delete is the one verb a subagent can run itself: the bin moves the payload and
-        // restore puts it back, so the parent's run is untouched. Shortcuts are listed like
+        // Delete is the one verb a subagent can run itself: when it is cold, the bin moves its payload
+        // and restore puts it back without touching the parent. Shortcuts are listed like
         // rows and stay deletable — deleting one removes the pointer, never the payload.
         const shortcuts = selectionNow.filter((id) => tree?.nodes?.[id]?.kind === "shortcut");
         if (ids.length === 0 && folders.length === 0 && shortcuts.length === 0 && workspaces.length === 0) {
@@ -444,8 +444,8 @@
         if (folders.length > 0) doneParts.push(T("mutations.deletedFolders", [folders.length]));
         if (ids.length > 0) doneParts.push(T("mutations.movedSessionsBin", [ids.length]));
         if (shortcuts.length > 0) doneParts.push(T("mutations.removedShortcuts", [shortcuts.length]));
-        // A running session is stopped before its payload moves, so the question mentions
-        // it; counting the same rows the delete acts on keeps the number honest.
+        // A session still open in DSH is refused before its payload moves, so the question names
+        // those rows and tells the user to close them in DSH first. Count the rows the delete acts on.
         const running = ids.filter((id) => sessionsById.get(id)?.running === true).length;
         const warning = running > 0 ? " " + T("mutations.themRunningDeletingInterruptsThemFirst", [running]) : "";
         const confirmed = await dialogs.confirm({

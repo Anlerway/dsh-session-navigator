@@ -23,8 +23,8 @@ export function openDocuments(paths = dataPaths()) {
     quarantineDir: paths.quarantine,
     version: SIDECAR_VERSION,
   // `shortcuts` holds shortcut nodes — references, never moves; `sessionPlacement` maps a
-    // session id to the container it is *shown* in, grouping only, because DSH derives the
-    // workspace from the header `cwd` and this plugin never moves a directory.
+    // session id to the container it is *shown* in. This is grouping only: workspace membership
+    // is owned by DSH's public registry, independent of the sidecar and the header's `cwd`.
     empty: () => ({ folders: {}, placement: {}, workspaceOrder: {}, shortcuts: {}, pins: {}, quickAccess: {}, sessionPlacement: {}, rowOrder: {} }),
     migrate: migrateTree,
   });

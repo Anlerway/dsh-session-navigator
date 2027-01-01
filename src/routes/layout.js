@@ -8,12 +8,12 @@ import { optionalObject, requireIdArray } from "../validate.js";
 
 export const layoutRoutes = {
 
-  /** Re-home sessions: show a session under another container, moving its payload only when a cross-workspace drop asks for it. DSH derives the workspace from the header `cwd`, so a virtual drop into ungrouped (or back into the same workspace) only writes a grouping override to the sidecar; `move: true` lets a drop onto another workspace (its row or a folder inside it) run the real `/move` transaction first. `{ ids, parent, move? }`: `parent` is a container node id, and omitting it or passing the node the session already lives in clears the override. Failure codes bad-request, session-not-found. */
+  /** File sessions under virtual containers in the tree sidecar without touching their payloads. `move: true` asks the host to transfer workspace membership through DSH's public registry first when a drop onto another workspace (its row or a folder inside it) needs it. `{ ids, parent, move? }`: `parent` is a container node id, and omitting it or passing the node the session already lives in clears the placement override. Failure codes bad-request, session-not-found. */
   "POST /sessions/placement": async (api, req) => {
     const body = optionalObject(req.body);
     const ids = requireIdArray(body.ids, "ids", { message: "ids is required" });
     const parent = typeof body.parent === "string" && body.parent ? body.parent : "";
-    // `move: true` turns a cross-workspace drop into a real move: a folder is a sub-group of its own workspace and a session from elsewhere would be refused underneath it, and a workspace row has the same ownership rule. With move the payload changes home into the destination workspace first (header cwd rewritten, directories moved, the same transaction as cut and paste); the placement then puts it in the folder or on the workspace row. Without it this stays purely virtual.
+    // `move: true` lets a cross-workspace drop transfer membership first: a folder is a sub-group of its own workspace and a session from elsewhere would be refused underneath it. The host's `/move` updates DSH's public workspace membership, then the placement puts the session in the folder or on the workspace row. Without it this stays purely virtual.
     const wantsMove = body.move === true;
     // One listing answers every question: which ids exist, which are subagents, what the parent accepts, who sits in another workspace.
     const snapshot = await api.reader.snapshot({});

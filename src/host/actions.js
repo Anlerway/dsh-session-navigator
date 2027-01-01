@@ -124,14 +124,14 @@ export async function deleteWorkspace(api, workspaceId) {
 }
 
 /**
- * Reveal a path in the OS file manager, asking the OS directly and falling back to DSH: `session.openWorkspacePath`
- * **resolves successfully** where there is no desktop host to receive it (the Web GUI), which is how the panel came to
- * report "opened" while no window had opened, whereas a native spawn either starts a process or fails.
+ * Reveal a path in the OS file manager through the native opener, or the injected opener used by tests. Report
+ * success only when that opener actually launched. Arbitrary paths need this public operating-system capability;
+ * never guess at a controller method or claim a window opened when the opener failed.
  * @param {any} api
  * @param {string} path
  * @param {{ select?: boolean }} [options] `select` reveals the item inside its parent window instead of opening the
  *   path itself — right for a file, wrong for a folder.
- * @returns {Promise<{ path: string, opened: boolean, via: "native" | "dsh" }>}
+ * @returns {Promise<{ path: string, opened: boolean, via: "native" }>}
  */
 export async function revealPath(api, path, options = {}) {
   const target = String(path ?? "");
@@ -155,15 +155,9 @@ export async function revealPath(api, path, options = {}) {
     const detail = typeof outcome === "object" && outcome !== null ? outcome.detail : undefined;
     return { path: target, opened: true, via: "native", ...(typeof detail === "string" && detail ? { detail } : {}) };
   }
-  const controller = sessionControllerOf(api.ctx);
-  if (typeof controller.openWorkspacePath !== "function") {
-    throw codedError("capability-missing", "this DSH build cannot open a path in the file manager");
-  }
-  // No `action` by default: `reveal` *selects* the item inside its parent, right for a file and wrong
-  // for "show me this folder" — opening the path hands the directory to Explorer.
-  if (options.select === true) await controller.openWorkspacePath({ path: target, action: "reveal" });
-  else await controller.openWorkspacePath({ path: target });
-  return { path: target, opened: true, via: "dsh" };
+  // The native OS opener is the only public way to reveal an arbitrary path.
+  // Report the missing capability when it fails rather than guessing at another interface.
+  throw codedError("capability-missing", "this DSH build cannot open a path in the file manager");
 }
 
 /**

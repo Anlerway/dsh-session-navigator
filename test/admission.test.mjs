@@ -82,7 +82,7 @@ test("the provider admits only a request carrying the exact cookie, as an owner 
     {
       get(name) {
         if (name === "connection") return connection;
-        return name === "connection.authentication" ? authentication : undefined;
+        return name === "connection:authentication" ? authentication : undefined;
       },
     },
     { token, log: (level, message) => logs.push([level, message]) },
@@ -147,7 +147,8 @@ test("the Host route keeps the default admission and registers the cookie provid
   assert.ok(start >= 0);
   assert.doesNotMatch(host.slice(start, start + 200), /\bauth\s*:/, "no auth policy on the API route");
   assert.doesNotMatch(host, /auth:\s*["']anonymous["']/);
-  assert.match(host, /ctx\.inject\?\.\(\["connection", "connection\.authentication"\], \(connectionCtx\) => \{/);
+  assert.match(host, /ctx\.inject\?\.\(\["connection", "connection:authentication"\], \(connectionCtx\) => \{/);
+  assert.doesNotMatch(host, /connection\.authentication/, "0.4 associates services with colon keys");
   assert.match(host, /registerAdmission\(connectionCtx, \{[\s\S]*?token: apiToken/);
   assert.match(host, /createDetachedController\(\{[\s\S]*?apiToken,/);
 });

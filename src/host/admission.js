@@ -95,7 +95,7 @@ export function matchesAdmissionToken(expected, actual) {
  * Register the API's authentication provider on a scope that has `connection`. The provider returns an owner Peer
  * only for a request inside the API prefix carrying the exact cookie this load minted, and undefined (no provider
  * admits it) for anything else; the credential never grants its owner Peer on another Host route. The registration is an effect of the calling scope: Cordis removes the provider when that scope is disposed,
- * which is why callers pass the child context of `ctx.inject(['connection', 'connection.authentication'], ...)`, not the plugin's own context.
+ * which is why callers pass the child context of `ctx.inject(['connection', 'connection:authentication'], ...)`, not the plugin's own context.
  * @param {any} scope
  * @param {{ token: string, log?: (level: "info" | "warn" | "error", message: string) => void }} options
  * @returns {boolean} whether a provider was registered
@@ -105,7 +105,7 @@ export function registerAdmission(scope, options) {
   const log = options?.log ?? (() => {});
   if (typeof token !== "string" || token === "") return false;
   const connection = getService(scope, "connection");
-  const authentication = getService(scope, "connection.authentication");
+  const authentication = getService(scope, "connection:authentication");
   if (
     typeof connection?.createPeer !== "function" ||
     !authentication ||

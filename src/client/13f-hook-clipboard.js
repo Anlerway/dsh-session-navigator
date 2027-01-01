@@ -1,5 +1,5 @@
     // ── Panel hook: the clipboard ──────────────────────────────────────────
-    // The panel's own clipboard, not the OS one: it names ids and a mode, never a file, so a cut that was never pasted leaves every payload where it was. The host route underneath is a real cross-workspace move (artifact re-homed, header cwd rewritten; src/host/move.js).
+    // The panel's own clipboard, not the OS one: it names ids and a mode, never a file, so a cut that was never pasted leaves every payload where it was. The host route underneath transfers workspace membership through DSH's public registry without rewriting the session log or its header (src/host/move.js).
 
     /** Cut / copy / paste, the two paste targets and the drag-move transaction. The setters it writes (`hint`, `errorText`, the undo stack) stay in Panel: every other write in the panel reports through the same three. */
     function useClipboard({
@@ -73,17 +73,17 @@
         return { nodeId: node.id, name: nodeLabel(node, tree) };
       }, [scope, tree]);
 
-      /** Put sessions into a container *without* touching their directory: a session that belongs to a workspace can only be re-homed by moving it (DSH reads the workspace from the header `cwd`, and hard constraint 1 forbids rewriting `sessions/`), so the host stores a grouping override in the tree sidecar and this is the one call that writes it. */
+      /** Put sessions into a container. The host stores the placement in the tree sidecar; a folder in another workspace also needs a workspace membership transfer because the tree only accepts sessions from its own workspace. Session logs and headers are never rewritten. */
       const placeSessions = useCallback(
         async (ids, parentId) => {
           if (!ids?.length || !parentId) return false;
           const name = nodeLabel(tree?.nodes?.[parentId], tree) || T("common.ungrouped");
-          // The workspace each session is filed in *now*, so undo can put a payload that had to be re-homed back where it came from.
+          // The workspace each session is filed in *now*, so undo can move sessions that changed workspace back where they came from.
           const before = new Map();
           for (const id of ids) before.set(id, sessionsById.get(id)?.workspaceId ?? null);
           let result = null;
           try {
-            // `move: true`: a folder that sits in another workspace pulls the payload into that workspace first and only then files it inside the folder — a real move, not a label the row wears while the file stays behind. A same-workspace target keeps the purely virtual write.
+            // `move: true`: for a folder in another workspace, the host first transfers workspace membership and then files the session inside the folder. A same-workspace target keeps the purely virtual write.
             result = await apiSend("POST", "/sessions/placement", { ids, parent: parentId, move: true });
             await load(true);
           } catch (error) {
@@ -95,7 +95,7 @@
           const moved = Array.isArray(result?.moved) ? result.moved.filter((id) => typeof id === "string") : [];
           const failed = Array.isArray(result?.failed) ? result.failed.filter((row) => row?.sessionId) : [];
           if (moved.length > 0) {
-            // A real move changed the header cwd, so DSH's own sidebar shows a stale workspace until it re-pulls: tell it, exactly as cut/paste does.
+            // A workspace transfer changes DSH's own sidebar grouping. Notify it to refresh, exactly as cut/paste does.
             await requestDshRefresh();
           }
           if (failed.length > 0) {
@@ -120,7 +120,7 @@
             run: async () => {
               await apiSend("POST", "/sessions/placement", { ids, parent: "" });
               if (moved.length === 0) return;
-              // Undoing a re-home is a move back, grouped by the workspace each session came from.
+              // Undoing a workspace transfer moves each session back to the workspace it came from.
               const groups = new Map();
               for (const id of moved) {
                 const workspaceId = before.get(id) ?? null;
@@ -172,7 +172,7 @@
           setHint(T("common.movedFolders", [moving.length, nodePasteTarget.name]));
           return;
         }
-        // Standing inside a folder makes that folder the destination: a cut is a real move into the folder's workspace plus a placement inside the folder, a copy duplicates the payload and then files the *new* ids. Without this branch the paste landed in the workspace root, one level above the folder the user had just opened.
+        // Standing inside a folder makes that folder the destination: A cut transfers workspace membership when needed and then places the session inside the folder; a copy asks DSH to fork the sessions and files the *new* ids. Without this branch the paste landed in the workspace root, one level above the folder the user had just opened.
         const hereNode = tree?.nodes?.[scope] ?? null;
         const folderHere =
           hereNode && hereNode.type === "folder" && hereNode.kind === "folder" && !hereNode.fixed ? hereNode : null;
@@ -228,7 +228,7 @@
           (payload) => moveFailureHint(payload, copy),
         );
         if (!ok) return;
-        // A cut is consumed by a successful paste; a copy stays on the clipboard for several workspaces. DSH's sidebar does not know the file moved until it re-pulls its baseline, so refresh before the undo entry, while the toast is still on screen.
+        // A cut is consumed by a successful paste; a copy stays on the clipboard for several workspaces. Notify DSH's sidebar of a workspace membership change before the undo entry, while the toast is still on screen.
         await requestDshRefresh();
         if (!copy) {
           setClipboard({ mode: null, ids: [], nodes: [] });
@@ -275,7 +275,7 @@
           const target = Object.values(tree?.nodes ?? {}).find((node) => node.workspaceId === workspaceId);
           const name = target?.name ?? workspaceId;
           const previous = ids.map((id) => sessionsById.get(id)).filter(Boolean);
-          // A session already *shown* in this workspace only needs its virtual placement cleared; a real move would rewrite the header cwd and relocate the payload for no visible change. `homeOverride` is the host's answer to "does a placement override exist", so the client never reads the placement map itself.
+          // A session already *shown* in this workspace only needs its virtual placement cleared; moving it there would detach and reattach the same workspace membership for no visible change. `homeOverride` is the host's answer to "does a placement override exist", so the client never reads the placement map itself.
           const settled = copy
             ? []
             : ids.filter((id) => {

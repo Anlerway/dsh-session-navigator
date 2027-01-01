@@ -14,7 +14,7 @@ import { scanHeaders } from "../sources/heads.js";
 import { readLogFacts } from "../sources/logfacts.js";
 import { readManifest, sameVersion, writeManifest } from "../sources/manifest.js";
 import { projcacheDir, readProjcache } from "../sources/projcache.js";
-import { readWorkspaceFile, readWorkspaceService } from "../sources/workspaces.js";
+import { readWorkspaceService } from "../sources/workspaces.js";
 
 /** How long a header scan stays fresh, in milliseconds. */
 const HEADER_TTL_MS = 1500;
@@ -450,30 +450,13 @@ export function createReader(options) {
     return known.writing;
   }
 
-  /** Registry: live service first, durable file second. @returns {Promise<any | null>} */
+  /** Workspace registry: public snapshots only, never its storage file. @returns {Promise<any | null>} */
   async function readRegistry() {
-    const file = await readWorkspaceFile(options.dshHome()).catch(() => null);
     try {
-      const service = options.workspaceService?.();
-      const live = readWorkspaceService(service);
-      if (live && live.workspaceIds.length > 0) {
-        // The live service exposes no `defaultWorkspaceId`, but the tree needs it
-        // to mark one workspace as the default. The durable file still carries it, so
-        // take the file's value — and only when it names a Workspace that is
-        // still registered. A dangling id is not replaced by the first entry:
-        // DSH keeps the deleted first-use Workspace's id in its state forever
-        // (`initializeDefault` returns early on it), so after that deletion the
-        // profile genuinely has no default Workspace and must show none.
-        const defaultWorkspaceId =
-          file?.defaultWorkspaceId && live.workspaces.has(file.defaultWorkspaceId)
-            ? file.defaultWorkspaceId
-            : null;
-        return { ...live, defaultWorkspaceId };
-      }
+      return readWorkspaceService(options.workspaceService?.());
     } catch {
-      /* fall through to the file */
+      return null;
     }
-    return file;
   }
 
   /** @returns {Set<string>} */

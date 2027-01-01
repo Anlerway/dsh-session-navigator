@@ -1,13 +1,12 @@
 /**
- * Session log path: `<dshHome>/sessions/<projectKey(cwd)>/<encodeSegment(id)>/session.v<gen>.jsonl.zstd`; both segments
- * come from the persistence backend's encoders, replicated from `@deepseek-ai/dsh-session-persistence-jsonl` since no walk
- * reveals a write path. Editing the JSON header frame means decode, swap, re-encode — event bytes stay as they were.
+ * Session log readers. Project directory keys follow the persistence backend's encoder, replicated from
+ * `@deepseek-ai/dsh-session-persistence-jsonl` because listings do not reveal the write path.
+ * Reads decode whole zstd frames; only export opts into tolerating a trailing frame still being written.
  */
 
-import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { zstdCompressSync, zstdDecompressSync } from "node:zlib";
+import { zstdDecompressSync } from "node:zlib";
 
 import { codedError } from "../store/sidecar.js";
 import { scanZstdFrames } from "../dsh/zstd.js";
@@ -19,31 +18,8 @@ export const SESSION_FORMAT_VERSION = 4;
 export const SESSION_LOG_FILE = `session.v${SESSION_FORMAT_VERSION}.jsonl.zstd`;
 
 /**
- * Encode a path segment the way the DSH persistence backend does: `A-Za-z0-9._-` (not `~`) verbatim, everything else as
- * `~XXXX` (four upper-case hex digits per UTF-16 code unit); `.` and `..` are escaped too, so a session id cannot traverse.
- * Throws `bad-request` for an empty segment.
- *
- * @param {string} raw
- * @returns {string}
- */
-export function encodeSegment(raw) {
-  const text = String(raw ?? "");
-  if (text.length === 0) throw codedError("bad-request", "cannot encode an empty path segment");
-  if (text === ".") return "~002E";
-  if (text === "..") return "~002E~002E";
-  let out = "";
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    const ch = String.fromCharCode(code);
-    if (ch !== "~" && /^[A-Za-z0-9._-]$/.test(ch)) out += ch;
-    else out += `~${code.toString(16).toUpperCase().padStart(4, "0")}`;
-  }
-  return out;
-}
-
-/**
  * Encode a project cwd into a readable directory key: separators and the drive colon collapse into one `-` and unsafe code
- * units use {@link encodeSegment}'s escapes, with the result capped at 251 units so even a deep cwd fits one filesystem
+ * units use `~XXXX` escapes, with the result capped at 251 units so even a deep cwd fits one filesystem
  * component. Throws `bad-request` for an empty path.
  *
  * @param {string} cwd
@@ -137,33 +113,6 @@ export async function readArtifact(filePath, options = {}) {
 }
 
 /**
- * Physical layout of header and event body written back to an artifact: the header gets a frame of its own (an L2 reader
- * decodes one frame), the events another; a plain-text artifact stays plain text.
- *
- * @param {any} header
- * @param {string} rest text after the header line, including the final newline
- * @param {boolean} compressed
- * @returns {Buffer}
- */
-export function encodeArtifact(header, rest, compressed) {
-  const headerLine = `${JSON.stringify(header)}\n`;
-  if (!compressed) return Buffer.from(headerLine + rest, "utf8");
-  const headerFrame = zstdCompressSync(Buffer.from(headerLine, "utf8"));
-  if (rest === "") return headerFrame;
-  return Buffer.concat([headerFrame, zstdCompressSync(Buffer.from(rest, "utf8"))]);
-}
-
-/**
- * A temporary path beside the final target: same directory, so publishing is one rename and never crosses a volume.
- *
- * @param {string} finalPath
- * @returns {string}
- */
-export function tempPathFor(finalPath) {
-  return `${finalPath}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-}
-
-/**
  * Seed the inheritance cut a new session was created with, derived from its own log: the last `session/end-seed` whose
  * `data.inherited === true`. DSH keeps the cut in persisted state rather than the header, so re-folding the projection
  * cache can only recover it from events; `null` means "not provable", and the caller must skip the re-fold rather than
@@ -180,44 +129,6 @@ export function inheritedCutOf(events) {
     }
   }
   return null;
-}
-
-/** The event DSH writes when a model delivery is accepted; `data.sessionId` names the owner and a v4 reader verifies
-  * it, so a current-generation marker pointing at another session means the log is corrupt. */
-const DELIVERY_MARKER = "session-log-deepseek/delivery-accepted";
-
-/**
- * Point this generation's delivery markers at `sessionId`. A copy reuses the source's events byte for byte, so the markers
- * all point at the source and DSH refuses it; the new id is therefore the only thing a copy must rewrite, and only in its
- * own generation — everything below `cut` is inherited from the parent and has to keep pointing at it, which is exactly
- * the shape DSH exempts. Anything unrecognized (a ragged line, another event, a marker already pointing at the target) is
- * passed through unchanged.
- *
- * @param {string} rest the text after the header line, including its final newline
- * @param {string} sessionId the id the copy is written under
- * @param {number} [cut] the first seq of the current generation
- * @returns {string}
- */
-export function retargetDeliveryMarkers(rest, sessionId, cut = 0) {
-  const floor = Number.isFinite(cut) ? cut : 0;
-  if (typeof rest !== "string" || !rest.includes(DELIVERY_MARKER)) return rest;
-  const lines = rest.split("\n");
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (!line.includes(DELIVERY_MARKER)) continue;
-    let event;
-    try {
-      event = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (event?.type !== DELIVERY_MARKER) continue;
-    const data = event.data;
-    if (!data || typeof data.sessionId !== "string" || data.sessionId === sessionId) continue;
-    if (Number.isFinite(event.seq) && event.seq < floor) continue;
-    lines[index] = JSON.stringify({ ...event, data: { ...data, sessionId } });
-  }
-  return lines.join("\n");
 }
 
 /**

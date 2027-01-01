@@ -1,7 +1,7 @@
 /**
  * Restoring the shadowed browser also restores DSH's context-menu triggers for Workspaces and folders.
  * Native workspace Rename/Delete get their dialog host back through the plugin; folders contribute
- * their rename action to DSH's own menu registry, so both keep the native look and keyboard handling.
+ * their rename and delete actions to DSH's own menu registry, so all keep the native look and keyboard handling.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { FIXED_NODES } from "../src/constants.js";
 import { loadClientBundle, recordingFetch } from "./support/client-bundle.mjs";
 
-const EXPOSE = ["SidebarTree", "SidebarRow", "dialogStore", "T", "nativeWorkspaceMenuAction", "targetOf"];
+const EXPOSE = ["SidebarTree", "SidebarRow", "dialogStore", "T", "nativeWorkspaceMenuAction", "targetOf", "sidebarSessionsWithFlags"];
 const ROOT = FIXED_NODES.root;
 const WORKSPACE_KEY = "w-ws-1";
 const WORKSPACE_ID = "ws-1";
@@ -149,6 +149,12 @@ const tick = async (turns = 12) => {
   for (let i = 0; i < turns; i += 1) await new Promise((resolve) => setImmediate(resolve));
 };
 
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+};
+
 const listeners = () => {
   const map = new Map();
   return {
@@ -237,10 +243,28 @@ function nativeMenuItem(label) {
  * Mount the actual SidebarTree. DSH is only represented at its public boundaries: triggers and the
  * More-button factory, plus the contextMenus service also consumed by installSidebarSwap.
  */
-function sidebar(t, { rejectRename = false, rejectFolder = false, rejectDelete = false, contextMenus = makeContextMenus() } = {}) {
+function sidebar(t, { rejectRename = false, rejectFolder = false, rejectDelete = false, rejectFolderDelete = false, sessions = [], expanded = [], rejectSessionAction = false, holdRefresh = null, contextMenus = makeContextMenus(), workspaceSnapshot = null } = {}) {
   let title = "session";
   let folderName = "研究";
   let deleted = false;
+  let folderDeleted = false;
+  const hostSessions = sessions.map((session) => ({ ...session }));
+  // The public client WorkspaceSource: a synchronous snapshot plus a subscription. Tests publish
+  // the same new snapshot the host's own More-menu controller produces after its write confirms.
+  let currentWorkspaceSnapshot = workspaceSnapshot;
+  const workspaceListeners = new Set();
+  const workspaceSource = workspaceSnapshot ? {
+    getSnapshot: () => currentWorkspaceSnapshot,
+    subscribe(listener) {
+      workspaceListeners.add(listener);
+      return () => workspaceListeners.delete(listener);
+    },
+  } : null;
+  const publishWorkspace = (patch) => {
+    assert.ok(workspaceSource, "the sidebar test has a public workspace source");
+    currentWorkspaceSnapshot = { ...currentWorkspaceSnapshot, ...patch };
+    for (const listener of [...workspaceListeners]) listener();
+  };
   const events = listeners();
   const document = {
     visibilityState: "visible",
@@ -255,10 +279,13 @@ function sidebar(t, { rejectRename = false, rejectFolder = false, rejectDelete =
   const fetchImpl = recordingFetch((call) => {
     const path = call.url.replace(/^.*\/session-navigator\/api/, "");
     if (call.method === "GET" && path === "/settings") {
-      return { ok: true, result: { settings: { shell: { sidebar: { layout: "tree", archive: "hide" } } } } };
+      return { ok: true, result: { settings: { shell: { sidebar: { layout: "tree", archive: "hide", expanded } } } } };
     }
     if (call.method === "GET" && path.startsWith("/bootstrap")) {
-      return {
+      const current = hostSessions.map((session) => ({ ...session }));
+      const archivedIds = current.filter((session) => session.archived === true).map((session) => session.id);
+      const shown = api.sidebarSessionsWithFlags(current, true, archivedIds);
+      const answer = {
         ok: true,
         result: {
           tree: {
@@ -270,14 +297,21 @@ function sidebar(t, { rejectRename = false, rejectFolder = false, rejectDelete =
                   workspaceId: WORKSPACE_ID, homeWorkspaceId: WORKSPACE_ID, parent: ROOT, accepts: {},
                 },
               } : {}),
-              [FOLDER_KEY]: { id: FOLDER_KEY, type: "folder", kind: "folder", name: folderName, parent: ROOT, accepts: {} },
+              ...(!folderDeleted ? {
+                [FOLDER_KEY]: { id: FOLDER_KEY, type: "folder", kind: "folder", name: folderName, parent: ROOT, accepts: {} },
+              } : {}),
             },
-            children: { [ROOT]: deleted ? [FOLDER_KEY] : [WORKSPACE_KEY, FOLDER_KEY], [WORKSPACE_KEY]: [], [FOLDER_KEY]: [] },
+            children: {
+              [ROOT]: [...(deleted ? [] : [WORKSPACE_KEY]), ...(folderDeleted ? [] : [FOLDER_KEY])],
+              [WORKSPACE_KEY]: [], [FOLDER_KEY]: [],
+            },
           },
-          sessions: [],
+          sessions: shown,
           ...(deleted ? { workspaces: [] } : {}),
         },
       };
+      if (path.includes("refresh=1") && holdRefresh) return holdRefresh(answer);
+      return answer;
     }
     if (call.method === "POST" && path === "/workspaces/" + WORKSPACE_ID + "/rename") {
       if (rejectRename) return { ok: false, error: "A workspace with that name already exists" };
@@ -294,6 +328,22 @@ function sidebar(t, { rejectRename = false, rejectFolder = false, rejectDelete =
       folderName = call.body.name;
       return { ok: true, result: { id: FOLDER_KEY, folder: { id: FOLDER_KEY, name: folderName }, revision: 5 } };
     }
+    if (call.method === "DELETE" && path === "/folders/" + FOLDER_KEY + "?lift=1") {
+      if (rejectFolderDelete) return { ok: false, error: "Folder deletion failed" };
+      folderDeleted = true;
+      return { ok: true, result: { id: FOLDER_KEY, liftContents: true, revision: 5 } };
+    }
+    const action = call.method === "POST" ? /^\/sessions\/([^/]+)\/(pin|unpin|archive|unarchive)$/.exec(path) : null;
+    if (action) {
+      if (rejectSessionAction) return { ok: false, error: "The host refused the session action" };
+      const session = hostSessions.find((item) => item.id === decodeURIComponent(action[1]));
+      if (action[2] === "pin" || action[2] === "unpin") {
+        if (session) session.pinned = action[2] === "pin";
+        return { ok: true, result: { pinnedSessionIds: hostSessions.filter((item) => item.pinned === true).map((item) => item.id) } };
+      }
+      if (session) session.archived = action[2] === "archive";
+      return { ok: true, result: { archivedSessionIds: hostSessions.filter((item) => item.archived === true).map((item) => item.id) } };
+    }
     return { ok: true, result: {} };
   });
   const hooks = createHooks();
@@ -308,7 +358,11 @@ function sidebar(t, { rejectRename = false, rejectFolder = false, rejectDelete =
       if (typeof dispose === "function") disposers.push(dispose);
       return () => {};
     },
-    get(name) { return name === "contextMenus" ? contextMenus.service : undefined; },
+    get(name) {
+      if (name === "contextMenus") return contextMenus.service;
+      if (name === "workspaces" && workspaceSource) return { list: workspaceSource };
+      return undefined;
+    },
   };
   bundle.apply(host);
   const nativeTriggers = [];
@@ -337,8 +391,15 @@ function sidebar(t, { rejectRename = false, rejectFolder = false, rejectDelete =
   const workspaceProps = () => propsWith((row) => row.workspaceId === WORKSPACE_ID);
   const folderProps = () => propsWith((row) => row.kind === "folder" && row.id === FOLDER_KEY);
   const hint = () => find((element) => String(element.props?.className ?? "").split(" ").includes("se-sbtree-hint"));
+  const sessionRows = () => collect(mounted.tree(), (element) => element.type === api.SidebarRow && element.props?.row?.type === "session").map((element) => element.props.row);
+  const sessionAction = (id, handler) => {
+    const element = find((candidate) => candidate.type === api.SidebarRow && candidate.props?.row?.type === "session" && candidate.props.row.id === id);
+    assert.ok(element, "the session row is drawn");
+    element.props[handler](element.props.row);
+  };
+  const refreshes = () => fetchImpl.calls.filter((call) => call.method === "GET" && call.url.includes("/bootstrap?refresh=1"));
   const writes = (method) => fetchImpl.calls.filter((call) => call.method === method && !call.url.startsWith("data:"));
-  return { api, mounted, fetch: fetchImpl, events, nativeTriggers, hostContextMenu, factoryCalls, workspaceProps, folderProps, writes, hint, find };
+  return { api, mounted, fetch: fetchImpl, events, nativeTriggers, hostContextMenu, factoryCalls, workspaceProps, folderProps, sessionRows, sessionAction, refreshes, writes, hint, find, publishWorkspace, workspaceListeners };
 }
 
 function folderTarget(page) {
@@ -506,14 +567,17 @@ test("Native Delete gets a confirmation, writes only after confirming, then relo
   assert.equal(page.find((element) => element.type === page.api.SidebarRow && element.props?.row?.workspaceId === WORKSPACE_ID), null, "the deleted workspace disappears after the reload");
 });
 
-test("The sidebar registers one native folder menu action backed by its plugin-owned prompt", async (t) => {
+test("The sidebar registers the native folder Rename action backed by its plugin-owned prompt", async (t) => {
   const contextMenus = makeContextMenus();
   const page = sidebar(t, { contextMenus });
   await tick();
-  assert.equal(contextMenus.state.registered.length, 1);
-  const provider = contextMenus.state.registered[0];
+  assert.deepEqual(contextMenus.state.registered.map((item) => [item.id, item.target, item.order]), [
+    ["folder-rename", "session-navigator.folder", 100],
+    ["folder-delete", "session-navigator.folder", 110],
+  ]);
+  const provider = contextMenus.state.registered.find((item) => item.id === "folder-rename");
+  assert.ok(provider);
   assert.equal(provider.target, "session-navigator.folder");
-  assert.equal(provider.id, "folder-rename");
   const target = folderTarget(page).value;
   const actions = provider.resolve(target, new AbortController().signal);
   assert.equal(actions.length, 1);
@@ -571,7 +635,7 @@ test("A refused folder rename reports the host error and does not optimistically
   const contextMenus = makeContextMenus();
   const page = sidebar(t, { contextMenus, rejectFolder: true });
   await tick();
-  const action = contextMenus.state.registered[0].resolve(folderTarget(page).value, new AbortController().signal)[0];
+  const action = contextMenus.state.registered.find((item) => item.id === "folder-rename").resolve(folderTarget(page).value, new AbortController().signal)[0];
   action.run();
   await tick();
   page.api.dialogStore.settle("已有文件夹");
@@ -579,6 +643,98 @@ test("A refused folder rename reports the host error and does not optimistically
   assert.equal(page.writes("PATCH").length, 1);
   assert.equal(page.folderProps().row.title, "研究");
   assert.equal(textOf(page.hint()).includes("already exists"), true);
+  assert.equal(page.fetch.calls.some((call) => call.url.includes("refresh=1")), false);
+  assert.equal(page.api.dialogStore.getSnapshot(), null);
+});
+
+test("The native folder Delete action presents danger styling and resolves only for a non-empty folder", async (t) => {
+  const contextMenus = makeContextMenus();
+  const page = sidebar(t, { contextMenus });
+  await tick();
+  const provider = contextMenus.state.registered.find((item) => item.id === "folder-delete");
+  assert.ok(provider);
+  const target = folderTarget(page).value;
+  const actions = provider.resolve(target, new AbortController().signal);
+  assert.equal(actions.length, 1);
+  const { run, ...presentation } = actions[0];
+  assert.deepEqual(presentation, {
+    id: "delete",
+    label: page.api.T("common.deleteFolder"),
+    icon: { key: "workspace.delete" },
+    danger: true,
+    separatorBefore: true,
+  });
+  assert.equal(actions[0].disabled, undefined);
+  assert.equal(typeof run, "function");
+  assert.deepEqual(provider.resolve({}, new AbortController().signal), []);
+  assert.deepEqual(provider.resolve({ folderId: "   ", displayTitle: "研究" }, new AbortController().signal), []);
+  const aborted = new AbortController();
+  aborted.abort();
+  assert.deepEqual(provider.resolve(target, aborted.signal), []);
+  for (const id of ["folder-rename", "folder-delete"]) {
+    const resolve = contextMenus.state.registered.find((item) => item.id === id).resolve;
+    assert.deepEqual(resolve({ folderId: " \t " }, new AbortController().signal), [], id + " ignores an empty folder id");
+  }
+});
+
+test("Native folder Delete confirms the one-level lift, then deletes through the host and reloads", async (t) => {
+  const contextMenus = makeContextMenus();
+  const page = sidebar(t, { contextMenus });
+  await tick();
+  const target = folderTarget(page).value;
+  const action = contextMenus.state.registered.find((item) => item.id === "folder-delete")
+    .resolve(target, new AbortController().signal)[0];
+  const isFolderRow = (element) => element.type === page.api.SidebarRow && element.props?.row?.id === FOLDER_KEY;
+  assert.ok(page.find(isFolderRow), "the folder is drawn before deletion");
+
+  action.run();
+  await tick();
+  let dialog = page.api.dialogStore.getSnapshot();
+  assert.equal(dialog?.kind, "confirm");
+  assert.equal(dialog.title, page.api.T("common.deleteFolder"));
+  assert.equal(dialog.message, page.api.T("mutations.deleteContentsMoveOneLevelNothingLost", ["研究"]));
+  assert.equal(dialog.confirmLabel, page.api.T("common.delete"));
+  assert.equal(dialog.cancelLabel, page.api.T("common.cancel"));
+  assert.equal(dialog.danger, true);
+  page.api.dialogStore.settle(false);
+  await tick();
+  assert.equal(page.writes("DELETE").length, 0, "cancelling deletion writes nothing");
+  assert.equal(page.fetch.calls.some((call) => call.url.includes("refresh=1")), false);
+  assert.ok(page.find(isFolderRow), "the folder stays visible");
+
+  action.run();
+  await tick();
+  dialog = page.api.dialogStore.getSnapshot();
+  assert.equal(dialog?.kind, "confirm");
+  page.api.dialogStore.settle(true);
+  await tick();
+  const deletes = page.writes("DELETE");
+  assert.equal(deletes.length, 1);
+  assert.match(deletes[0].url, /\/folders\/n-f-notes\?lift=1$/);
+  assert.equal(deletes[0].body, undefined);
+  assert.equal(page.writes("PATCH").length, 0);
+  assert.equal(page.writes("POST").length, 0);
+  assert.equal(textOf(page.hint()).includes(page.api.T("mutations.folderDeleted")), true);
+  assert.ok(page.fetch.calls.some((call) => call.url.includes("/bootstrap?refresh=1")));
+  assert.equal(page.find(isFolderRow), null, "the deleted folder disappears after the forced reload");
+  assert.ok(page.workspaceProps(), "the sibling workspace stays visible");
+  assert.equal(page.api.dialogStore.getSnapshot(), null);
+});
+
+test("A refused folder deletion reports the host error and keeps the folder visible without reloading", async (t) => {
+  const contextMenus = makeContextMenus();
+  const page = sidebar(t, { contextMenus, rejectFolderDelete: true });
+  await tick();
+  const action = contextMenus.state.registered.find((item) => item.id === "folder-delete")
+    .resolve(folderTarget(page).value, new AbortController().signal)[0];
+  action.run();
+  await tick();
+  page.api.dialogStore.settle(true);
+  await tick();
+  assert.equal(page.writes("DELETE").length, 1);
+  assert.equal(page.writes("PATCH").length, 0);
+  assert.equal(page.folderProps().row.title, "研究");
+  assert.equal(textOf(page.hint()).includes("Folder deletion failed"), true);
   assert.equal(page.fetch.calls.some((call) => call.url.includes("refresh=1")), false);
   assert.equal(page.api.dialogStore.getSnapshot(), null);
 });
@@ -619,4 +775,224 @@ test("The view filter button opens the menu, toggles closed, and saves a chosen 
   filterButton().props.onClick();
   await tick();
   assert.deepEqual(checked(), [page.api.T("sidebar.singleList"), page.api.T("sidebar.sortDefault"), page.api.T("sidebar.hideArchived")]);
+});
+
+test("Pin and archive flag patches follow the host lists, preserve inheritance, and leave prior rows untouched", async (t) => {
+  const page = sidebar(t);
+  await tick();
+  const rows = [
+    Object.freeze({ id: "parent", pinned: false, archived: false, isSubagent: false }),
+    Object.freeze({ id: "child", parentSession: "parent", pinned: false, archived: false, isSubagent: true }),
+    Object.freeze({ id: "grandchild", parentSession: "child", pinned: false, archived: false, isSubagent: true }),
+    Object.freeze({ id: "other", pinned: false, archived: false, isSubagent: false }),
+  ];
+  const archived = page.api.sidebarSessionsWithFlags(rows, true, ["parent"]);
+  assert.deepEqual(archived.map((row) => row.archived), [true, true, true, false]);
+  assert.equal(rows.every((row) => row.archived === false), true, "the patch never mutates the previous render");
+  assert.equal(archived[3], rows[3], "an unchanged row keeps its identity");
+  const restored = page.api.sidebarSessionsWithFlags(archived, true, []);
+  assert.equal(restored.every((row) => row.archived === false), true, "clearing an ancestor also clears its inherited state");
+  const pinned = page.api.sidebarSessionsWithFlags(rows, false, ["child"]);
+  assert.deepEqual(pinned.map((row) => row.pinned), [false, true, false, false], "pins are direct, not inherited");
+  assert.equal(rows.every((row) => row.pinned === false), true);
+});
+
+test("Pinning moves the row before the refresh finishes, and a slower earlier refresh cannot undo it", async (t) => {
+  const older = deferred();
+  const current = deferred();
+  let held = 0;
+  const page = sidebar(t, {
+    expanded: [WORKSPACE_KEY],
+    sessions: [
+      { id: "older", title: "Older", home: WORKSPACE_KEY, activityAt: 100 },
+      { id: "newer", title: "Newer", home: WORKSPACE_KEY, activityAt: 200 },
+    ],
+    holdRefresh: async (answer) => {
+      held += 1;
+      if (held === 1) { await older.promise; return answer; }
+      if (held === 2) { await current.promise; return answer; }
+      return answer;
+    },
+  });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => row.id), ["newer", "older"]);
+
+  page.events.get("visibilitychange")[0]();
+  await new Promise((resolve) => setTimeout(resolve, 330));
+  await tick();
+  assert.equal(page.refreshes().length, 1, "the live refresh is still in flight");
+
+  page.sessionAction("older", "onPin");
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]]);
+  assert.equal(textOf(page.hint()).includes(page.api.T("common.pinned")), true);
+  assert.equal(page.refreshes().length, 2, "the full refresh has started but has not answered");
+
+  older.resolve();
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]], "the earlier snapshot cannot put the row back");
+  assert.equal(textOf(page.hint()).includes(page.api.T("common.pinned")), true);
+
+  current.resolve();
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]]);
+  assert.equal(page.writes("POST").length, 1);
+  assert.equal(held, 2);
+});
+
+test("Archiving hides the row immediately and keeps it hidden when the refresh settles", async (t) => {
+  const refresh = deferred();
+  const page = sidebar(t, {
+    expanded: [WORKSPACE_KEY],
+    sessions: [
+      { id: "keep", title: "Keep", home: WORKSPACE_KEY, activityAt: 100 },
+      { id: "archive", title: "Archive", home: WORKSPACE_KEY, activityAt: 200 },
+    ],
+    holdRefresh: async (answer) => { await refresh.promise; return answer; },
+  });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => row.id), ["archive", "keep"]);
+
+  page.sessionAction("archive", "onArchive");
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => row.id), ["keep"], "the archived row disappears without waiting for bootstrap");
+  assert.equal(textOf(page.hint()).includes(page.api.T("common.archived")), true);
+  assert.equal(page.refreshes().length, 1);
+  assert.match(page.writes("POST")[0].url, /\/sessions\/archive\/archive$/);
+
+  refresh.resolve();
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => row.id), ["keep"]);
+  assert.equal(textOf(page.hint()).includes(page.api.T("common.archived")), true);
+});
+
+test("A confirmed workspace snapshot moves a pinned row immediately, without one of our requests", async (t) => {
+  const page = sidebar(t, {
+    expanded: [WORKSPACE_KEY],
+    sessions: [
+      { id: "older", title: "Older", home: WORKSPACE_KEY, activityAt: 100 },
+      { id: "newer", title: "Newer", home: WORKSPACE_KEY, activityAt: 200 },
+    ],
+    workspaceSnapshot: { items: [], pinnedSessionIds: [], archivedSessionIds: [], state: "idle", phase: "ready", error: null },
+  });
+  await tick();
+  assert.equal(page.workspaceListeners.size, 1, "the real public workspace source is observed");
+  assert.deepEqual(page.sessionRows().map((row) => row.id), ["newer", "older"]);
+  const calls = page.fetch.calls.length;
+  // DSH's own More-menu controller writes the session, then publishes this confirmed list.
+  page.publishWorkspace({ pinnedSessionIds: ["older"] });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]]);
+  assert.equal(page.fetch.calls.length, calls, "the row moves without another bootstrap read or a write");
+  assert.equal(page.writes("POST").length, 0);
+  page.publishWorkspace({ pinnedSessionIds: [] });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["newer", false], ["older", false]]);
+  assert.equal(page.fetch.calls.length, calls);
+  page.mounted.unmount();
+  assert.equal(page.workspaceListeners.size, 0, "unmounting detaches from the public source");
+});
+
+test("A confirmed workspace snapshot hides and restores an archived row immediately", async (t) => {
+  const page = sidebar(t, {
+    expanded: [WORKSPACE_KEY],
+    sessions: [
+      { id: "keep", title: "Keep", home: WORKSPACE_KEY, activityAt: 100 },
+      { id: "archive", title: "Archive", home: WORKSPACE_KEY, activityAt: 200 },
+    ],
+    workspaceSnapshot: { items: [], pinnedSessionIds: [], archivedSessionIds: [], state: "idle", phase: "ready", error: null },
+  });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => row.id), ["archive", "keep"]);
+  const calls = page.fetch.calls.length;
+  page.publishWorkspace({ archivedSessionIds: ["archive"] });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => row.id), ["keep"], "the row disappears as soon as the native write is confirmed");
+  assert.equal(page.fetch.calls.length, calls, "no refresh or custom write is needed");
+  assert.equal(page.writes("POST").length, 0);
+  page.publishWorkspace({ archivedSessionIds: [] });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => row.id), ["archive", "keep"], "the original row is restored from the same bootstrap data");
+  assert.equal(page.fetch.calls.length, calls);
+});
+
+test("A pending native baseline is ignored and the first ready baseline does not discard an in-flight bootstrap", async (t) => {
+  const refresh = deferred();
+  const page = sidebar(t, {
+    expanded: [WORKSPACE_KEY],
+    sessions: [
+      { id: "older", title: "Older", home: WORKSPACE_KEY, activityAt: 100 },
+      { id: "newer", title: "Newer", home: WORKSPACE_KEY, activityAt: 200 },
+    ],
+    workspaceSnapshot: { items: [], pinnedSessionIds: [], archivedSessionIds: [], state: "loading", phase: "pending", error: null },
+    holdRefresh: async (answer) => {
+      await refresh.promise;
+      answer.result.sessions[0].title = "Fresh title";
+      return answer;
+    },
+  });
+  await tick();
+  page.events.get("visibilitychange")[0]();
+  await new Promise((resolve) => setTimeout(resolve, 330));
+  await tick();
+  assert.equal(page.refreshes().length, 1, "a bootstrap is in flight");
+  page.publishWorkspace({ phase: "pending", pinnedSessionIds: ["older"] });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["newer", false], ["older", false]], "a baseline still loading is not authoritative");
+  page.publishWorkspace({ phase: "ready", pinnedSessionIds: ["older"] });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]]);
+  refresh.resolve();
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned, row.title]), [["older", true, "Fresh title"], ["newer", false, "Newer"]], "the ready baseline is reconciled with, and does not invalidate, the refresh");
+});
+
+test("A newer native menu write cannot be undone by an older bootstrap response", async (t) => {
+  const refresh = deferred();
+  const page = sidebar(t, {
+    expanded: [WORKSPACE_KEY],
+    sessions: [
+      { id: "older", title: "Older", home: WORKSPACE_KEY, activityAt: 100 },
+      { id: "newer", title: "Newer", home: WORKSPACE_KEY, activityAt: 200 },
+    ],
+    workspaceSnapshot: { items: [], pinnedSessionIds: [], archivedSessionIds: [], state: "idle", phase: "ready", error: null },
+    holdRefresh: async (answer) => { await refresh.promise; return answer; },
+  });
+  await tick();
+  page.events.get("visibilitychange")[0]();
+  await new Promise((resolve) => setTimeout(resolve, 330));
+  await tick();
+  assert.equal(page.refreshes().length, 1, "the older bootstrap is still on the wire");
+  page.publishWorkspace({ pinnedSessionIds: ["older"] });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]]);
+  refresh.resolve();
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]], "the older unpinned response is stale");
+});
+
+test("Our own pin button still reconciles immediately when the workspace snapshot catches up", async (t) => {
+  const refresh = deferred();
+  const page = sidebar(t, {
+    expanded: [WORKSPACE_KEY],
+    sessions: [
+      { id: "older", title: "Older", home: WORKSPACE_KEY, activityAt: 100 },
+      { id: "newer", title: "Newer", home: WORKSPACE_KEY, activityAt: 200 },
+    ],
+    workspaceSnapshot: { items: [], pinnedSessionIds: [], archivedSessionIds: [], state: "idle", phase: "ready", error: null },
+    holdRefresh: async (answer) => { await refresh.promise; return answer; },
+  });
+  await tick();
+  page.sessionAction("older", "onPin");
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]]);
+  assert.equal(page.writes("POST").length, 1);
+  assert.equal(page.refreshes().length, 1);
+  page.publishWorkspace({ pinnedSessionIds: ["older"] });
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]], "the matching public snapshot is already reflected");
+  refresh.resolve();
+  await tick();
+  assert.deepEqual(page.sessionRows().map((row) => [row.id, row.pinned]), [["older", true], ["newer", false]]);
+  assert.equal(page.writes("POST").length, 1, "observing the snapshot never sends a duplicate write");
 });

@@ -728,32 +728,23 @@ test("a payload directory name cannot escape the trash directory", () => {
 });
 
 
-/** A stand-in for DSH's workspace registry: one `sessionIds` array per workspace, every write serialised through `enqueueOperation`, and a session belonging to a workspace exactly when its id is in that array. `state.refuse` models a registry that answers with an error instead of writing — a read-only host, or a record locked by another window. */
+/** A stand-in for DSH's public workspace registry: one `sessionIds` array per workspace, membership changed only through `attachSession` / `detachSession`. `state.refuse` models a registry that answers with an error instead of writing. */
 function fakeRegistry(workspaces, { refuse = false } = {}) {
   const state = { refuse };
   const entities = workspaces.map((workspace) => ({
     id: workspace.id,
-    path: workspace.path ?? "C:/work",
-    record: { sessionIds: [...(workspace.sessionIds ?? [])] },
+    title: workspace.title ?? workspace.id,
+    sessionIds: [...(workspace.sessionIds ?? [])],
     async detachSession(sessionId) {
       if (state.refuse) throw new Error("the registry refused the write");
-      this.record.sessionIds = this.record.sessionIds.filter((id) => id !== sessionId);
+      this.sessionIds = this.sessionIds.filter((id) => id !== sessionId);
     },
     async attachSession(sessionId) {
       if (state.refuse) throw new Error("the registry refused the write");
-      if (!this.record.sessionIds.includes(sessionId)) this.record.sessionIds.push(sessionId);
+      if (!this.sessionIds.includes(sessionId)) this.sessionIds.push(sessionId);
     },
   }));
-  return {
-    state,
-    entities,
-    writes: 0,
-    list: () => entities,
-    async enqueueOperation(operation) {
-      this.writes += 1;
-      return operation();
-    },
-  };
+  return { state, entities, list: () => entities };
 }
 
 test("trashing also drops the session from DSH's workspace list", async () => {
@@ -773,8 +764,7 @@ test("trashing also drops the session from DSH's workspace list", async () => {
     // This is the bug the registry call exists for: the panel reads the disk, so
     // it forgot the row the moment the directory moved, while DSH kept drawing
     // it from `sessionIds` — and kept a tab alive for a session that was gone.
-    assert.deepEqual(registry.entities[0].record.sessionIds, ["s2"]);
-    assert.equal(registry.writes, 1, "the write goes through the registry's own chain");
+    assert.deepEqual(registry.entities[0].sessionIds, ["s2"]);
   } finally {
     await box.cleanup();
   }
@@ -816,11 +806,11 @@ test("restoring puts the session back into its workspace", async () => {
     });
     await writeSession(box.home, "proj", "s1");
     await trashSessions(api, ["s1"]);
-    assert.deepEqual(registry.entities[0].record.sessionIds, []);
+    assert.deepEqual(registry.entities[0].sessionIds, []);
 
     const restored = await restoreSessions(api, ["s1"]);
     assert.deepEqual(restored.restored, ["s1"]);
-    assert.deepEqual(registry.entities[0].record.sessionIds, ["s1"]);
+    assert.deepEqual(registry.entities[0].sessionIds, ["s1"]);
   } finally {
     await box.cleanup();
   }
@@ -843,7 +833,7 @@ test("a registry that refuses the attach does not turn a restore into a failure"
     const restored = await restoreSessions(api, ["s1"]);
     assert.deepEqual(restored.restored, ["s1"], "the bytes are back, which is what a restore promises");
     assert.deepEqual(restored.errors, []);
-    assert.deepEqual(registry.entities[0].record.sessionIds, [], "and the panel still lists it from disk");
+    assert.deepEqual(registry.entities[0].sessionIds, [], "and the panel still lists it from disk");
   } finally {
     await box.cleanup();
   }
@@ -866,8 +856,7 @@ test("a start clears the workspace list of entries the bin already holds", async
     const api = fakeApi({ home: box.home, dataDir: box.dataDir, registry, sessions: [] });
     await reconcileTrash(api);
 
-    assert.deepEqual(registry.entities[0].record.sessionIds, [], "the next start heals what an older build left");
-    assert.equal(registry.writes, 1, "and writes nothing when there is nothing to heal");
+    assert.deepEqual(registry.entities[0].sessionIds, [], "the next start heals what an older build left");
   } finally {
     await box.cleanup();
   }

@@ -267,9 +267,8 @@ export function buildTree({ registry, sessions, trashedIds, userTree, listSettin
 
   // A container's number counts the sessions living *under* it (`sessionsUnderNode`), while the list it
   // draws holds only what it holds directly — the root has always drawn exactly that distinction. A
-  // *virtual* placement pulls a session out of its workspace without moving a byte (DSH derives the
-  // workspace from `cwd`, and hard constraint 1 forbids restructuring `sessions/`), so it lives in the
-  // sidecar, affects grouping only, and resolves once into `sessionHome`.
+  // placement shows a session under another container without changing its workspace membership;
+  // it lives in the sidecar, affects grouping only, and resolves once into `sessionHome`.
   const sessionPlacement =
     userTree?.sessionPlacement && typeof userTree.sessionPlacement === "object" ? userTree.sessionPlacement : {};
 

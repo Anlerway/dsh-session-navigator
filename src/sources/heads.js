@@ -17,7 +17,7 @@ export { SESSION_FORMAT_VERSION, SESSION_LOG_FILE };
  * @param {string} dshHome
  * @returns {string} the sessions root
  */
-export function sessionsDir(dshHome) {
+function sessionsDir(dshHome) {
   return join(dshHome, "sessions");
 }
 

@@ -16,7 +16,6 @@ import { createApiToken, registerAdmission } from "./host/admission.js";
 import { createBridge } from "./host/bridge.js";
 import { notesLanguage, readNotes } from "./host/changelog.js";
 import { migrateFlagsToShortcuts } from "./host/flags.js";
-import { reconcileMoves } from "./host/move.js";
 import { readNotesSeen } from "./host/notes-seen.js";
 import { createPendingDrafts } from "./host/pending-drafts.js";
 import { flushSessionProjection } from "./host/projection.js";
@@ -248,10 +247,6 @@ export function apply(ctx) {
    * while it is being defined; `getLlm` is a getter for the same reason — llm may activate later. */
   api.summarizer = createSummarizer({
     getLlm: () => getService(ctx, "llm"),
-    /* Use the GUI's own model catalog: the route the settings page offers carries the same name and effort id as the rest
-     * of DSH, not a second set of this plugin's; a profile without sessionController falls back to walking the llm
-     * registry. */
-    getSessionController: () => getService(ctx, "sessionController"),
     /* Both closures read `documents`: a migration replaces it, and a captured sidecar would keep writing the old files. */
     summaries: {
       read: () => documents.summaries.read(),
@@ -328,7 +323,6 @@ export function apply(ctx) {
   // Repair for a crash between "index written" and "payload moved": promote when it arrived, drop it when it did not.
   // Best effort, and a failure must not affect serving.
   reconcileTrash(api).catch(() => {});
-  reconcileMoves(api).catch(() => {});
   // Favourites / todos used to be annotation marks and are now shortcut containers: a one-way, idempotent, best-effort
   // migration, see src/host/flags.js.
   migrateFlagsToShortcuts(api, newId).catch(() => {});
@@ -362,7 +356,7 @@ export function apply(ctx) {
   // plugin: its API keeps the default requirement and the detached window cannot be admitted there. A nested service
   // must be injected by name as well, so the authentication sub-service is listed beside its parent. The child fiber
   // belongs to this plugin, and disposing it removes the provider and ends its Peer.
-  ctx.inject?.(["connection", "connection.authentication"], (connectionCtx) => {
+  ctx.inject?.(["connection", "connection:authentication"], (connectionCtx) => {
     registerAdmission(connectionCtx, {
       token: apiToken,
       log: (level, message) => log(ctx, level, message),

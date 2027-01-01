@@ -38,7 +38,7 @@ export function sessionStateOf(documents, id) {
   const favoriteShortcut = membershipOf(documents?.shortcuts, id, FIXED_NODES.favorites);
   const todoShortcut = membershipOf(documents?.shortcuts, id, FIXED_NODES.todos);
   // favoriteShortcut/todoShortcut: the strip's un-favorite deletes the shortcut, it does not write a flag.
-  // trashed: bin record or DSH's settling flag; running: a delete interrupts the run first.
+  // trashed: bin record or DSH's settling flag; running is independent — trashing an open session is refused.
   return {
     id,
     favorite: favoriteShortcut !== null,

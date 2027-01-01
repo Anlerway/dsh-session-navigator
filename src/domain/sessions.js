@@ -27,8 +27,8 @@ export function displayTitleOf(session) {
 }
 
 // `createdAt` + the log format are the identity witness: a mismatch means the cache belongs to a
-// recycled id (or a rewritten log) and is dropped, not merged. `cwd` is deliberately not compared
-// — a cross-workspace move rewrites it and DSH rewrites the cache a moment later.
+// recycled id (or a rewritten log) and is dropped, not merged. `cwd` is deliberately not compared:
+// workspace membership is independent of it, and DSH may update the cached header separately.
 /**
  * @param {object} identity cache `record.identity`
  * @param {object} header session header

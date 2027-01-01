@@ -800,7 +800,7 @@
       const rowsOf = (list) => nestSessions(list, collapsed).map(rowOf);
 
       // Rows for container nodes, wired to the right id space. A workspace row is also a drop target
-      // (cross-workspace move) through the same `onDropSessions` the paste uses; `highlight` is the browser's
+      // (membership transfer or fork copy) through the same `onDropSessions` the paste uses; `highlight` is the browser's
       // own native cue, so no custom overlay is needed.
       const timeOfRow = (node) => {
         if (!node || node.fixed === true) return "";

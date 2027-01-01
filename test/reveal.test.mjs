@@ -133,38 +133,35 @@ test("跳转至文件位置 selects the file, it does not open its folder", asyn
   assert.deepEqual(opened, []);
 });
 
-test("DSH resolving is not evidence that anything opened", async () => {
-// Field symptom: "opened" is reported and no window appears. In the Web GUI
-// `session.openWorkspacePath` resolves without doing anything, so the success
-// signal is untrustworthy — only the plugin spawning the process counts.
+test("a successful public file-manager hand-off is reported as native", async () => {
   const api = apiWithLogs({ sessions: [{ id: "s1", logPath: liveLog }] });
   api.openInFileManager = async () => true;
   const result = await revealSessionFile(api, "s1");
-  assert.equal(result.via, "native");
+  assert.deepEqual(result, { path: liveLog, opened: true, via: "native", name: "session.v4.jsonl.zstd" });
   assert.deepEqual(opened, []);
 });
 
-test("when the OS has no opener, DSH still gets the hand-off", async () => {
+test("a refused public file-manager hand-off is an explicit capability error", async () => {
   opened.length = 0;
   const api = apiWithLogs({ sessions: [{ id: "s1", logPath: liveLog }] });
   api.openInFileManager = async () => false;
-  assert.deepEqual(await revealSessionFile(api, "s1"), {
-    path: liveLog,
-    opened: true,
-    via: "dsh",
-    name: "session.v4.jsonl.zstd",
+  await assert.rejects(() => revealSessionFile(api, "s1"), (error) => {
+    assert.equal(error.code, "capability-missing");
+    assert.match(error.message, /this DSH build cannot open a path in the file manager/);
+    return true;
   });
-  // `action: 'reveal'` is the select gesture on DSH's side.
-  assert.deepEqual(opened, [{ path: liveLog, action: "reveal" }]);
+  assert.deepEqual(opened, []);
 });
 
-test("neither the OS nor DSH can open the path: the error surfaces", async () => {
+test("reveal never guesses the private session-controller path operation", async () => {
   const api = apiWithLogs({ sessions: [{ id: "s1", logPath: liveLog }] });
   api.openInFileManager = async () => false;
-  api.ctx.get("sessionController").openWorkspacePath = async () => {
-    throw new Error("Path has no verified Host path");
-  };
-  await assert.rejects(() => revealSessionFile(api, "s1"), /no verified Host path/);
+  let guessed = 0;
+  const controller = api.ctx.get("sessionController");
+  Object.defineProperty(controller, "openWorkspacePath", { get() { guessed += 1; throw new Error("private method read"); } });
+  await assert.rejects(() => revealSessionFile(api, "s1"), (error) => error.code === "capability-missing");
+  assert.equal(guessed, 0);
+  assert.deepEqual(opened, []);
 });
 
 test("在文件管理器中显示 opens the session's cwd, not its log folder", async () => {

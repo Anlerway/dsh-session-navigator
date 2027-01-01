@@ -131,8 +131,8 @@ export const ERROR_CODES = {
   },
   "session-active": {
     status: 409,
-    zh: "这个会话正在生成回复，暂时不能移动或删除；等这次运行结束（或先停止它）再试",
-    en: "This session is still generating, so it cannot be moved or deleted yet; let the run finish (or stop it) and try again",
+    zh: "这个会话仍在 DSH 中打开；请先在 DSH 中关闭它，再移到回收站或永久删除",
+    en: "This session is still open in DSH; close it in DSH before moving it to the trash or deleting it permanently",
   },
   "session-busy": {
     status: 409,

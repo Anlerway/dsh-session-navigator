@@ -1,7 +1,7 @@
 /**
- * POST /sessions/placement: a folder inside a workspace re-homes the session for real when
- * `move: true` is passed. A drop on Ungrouped stays virtual (the payload stays where DSH put it),
- * while a drop on another workspace or a folder inside it moves the payload.
+ * POST /sessions/placement: `move: true` transfers public workspace membership when a
+ * session is dropped outside its home. Membership changes do not relocate logs; a drop
+ * within the same workspace and a drop on Ungrouped remain virtual placements.
  */
 
 import test from "node:test";
@@ -60,21 +60,17 @@ function fakeRegistry(workspaces) {
   const entities = workspaces.map((record) => ({
     id: record.id,
     title: record.title,
-    path: record.path,
-    record,
+    sessionIds: [...record.sessionIds],
     async attachSession(sessionId) {
-      if (!record.sessionIds.includes(sessionId)) record.sessionIds.unshift(sessionId);
+      if (!this.sessionIds.includes(sessionId)) this.sessionIds.unshift(sessionId);
     },
     async detachSession(sessionId) {
-      record.sessionIds = record.sessionIds.filter((id) => id !== sessionId);
+      this.sessionIds = this.sessionIds.filter((id) => id !== sessionId);
     },
   }));
   return {
     entities,
     list: () => entities,
-    async enqueueOperation(operation) {
-      return operation();
-    },
     find(id) {
       return entities.find((entity) => entity.id === id);
     },
@@ -106,8 +102,8 @@ function fakeApi({ home, registry, tree, sessions, running = [] }) {
         return this[name];
       },
       sessions: { get: (id) => (running.includes(id) ? { id } : undefined) },
-      // "open" alone no longer blocks a move: only a generating agent does, so
-      // the fixture has to show the run, not just the row on screen.
+      // Membership moves are independent of live execution: agents and loaded
+      // sessions stay present while the registry moves their ids.
       agents: { get: (id) => (running.includes(id) ? { id, status: "running" } : undefined) },
     },
     dshHome: () => home,
@@ -177,38 +173,37 @@ test("a drop on a folder in another workspace is still refused without `move`", 
   }
 });
 
-test("`move: true` re-homes the payload and then files it inside the folder", async () => {
-  const { api, logs, cleanup, home, targetPath } = await scene();
+test("`move: true` transfers public membership and then files the session inside the folder", async () => {
+  const { api, logs, cleanup, home, targetPath, registry } = await scene();
   try {
+    const before = await readArtifact(logs.s1);
     const result = await placement(api, { body: { ids: ["s1"], parent: "d-group", move: true }, headers: {} });
     assert.deepEqual(result.moved, ["s1"]);
     assert.deepEqual(result.failed, []);
     assert.equal(result.parent, "d-group");
     assert.equal(result.sessionPlacement.s1, "d-group");
-    const movedLog = logIn(home, targetPath, "s1");
-    assert.ok(existsSync(movedLog), "the log now sits under the target workspace's project key");
-    assert.ok(!existsSync(logs.s1), "and it is gone from the source workspace");
-    const artifact = await readArtifact(movedLog);
-    assert.equal(artifact.header.cwd, targetPath, "the header cwd follows the payload");
-    assert.deepEqual(artifact.events.map((event) => event.seq), [0, 1], "the events are carried over unchanged");
+    assert.deepEqual(registry.find("ws-source").sessionIds, []);
+    assert.deepEqual(registry.find("ws-target").sessionIds, ["s1"]);
+    assert.ok(existsSync(logs.s1), "a membership move does not relocate the source log");
+    assert.ok(!existsSync(logIn(home, targetPath, "s1")), "the plugin writes no log into the target");
+    assert.deepEqual(await readArtifact(logs.s1), before, "the payload is untouched");
   } finally {
     await cleanup();
   }
 });
 
-test("`move: true` re-homes the payload when dropped on another workspace row", async () => {
-  const { api, logs, cleanup, home, targetPath } = await scene();
+test("`move: true` transfers public membership when dropped on another workspace row", async () => {
+  const { api, logs, cleanup, home, targetPath, registry } = await scene();
   try {
     const result = await placement(api, { body: { ids: ["s1"], parent: "w-ws-target", move: true }, headers: {} });
     assert.deepEqual(result.moved, ["s1"]);
     assert.deepEqual(result.failed, []);
     assert.equal(result.parent, "w-ws-target");
     assert.equal(result.sessionPlacement.s1, "w-ws-target");
-    const movedLog = logIn(home, targetPath, "s1");
-    assert.ok(existsSync(movedLog), "the log now sits under the target workspace's project key");
-    assert.ok(!existsSync(logs.s1), "and it is gone from the source workspace");
-    const artifact = await readArtifact(movedLog);
-    assert.equal(artifact.header.cwd, targetPath, "the header cwd follows the payload");
+    assert.deepEqual(registry.find("ws-source").sessionIds, []);
+    assert.deepEqual(registry.find("ws-target").sessionIds, ["s1"]);
+    assert.ok(existsSync(logs.s1), "the source payload remains in place");
+    assert.ok(!existsSync(logIn(home, targetPath, "s1")), "no payload is copied or moved to the target");
   } finally {
     await cleanup();
   }
@@ -243,32 +238,38 @@ test("a folder in the session's own workspace stays a virtual placement", async 
   }
 });
 
-test("a session that cannot be re-homed is reported and left unfiled", async () => {
-  const { api, logs, cleanup, home, targetPath } = await scene({ ids: ["s1", "s2"], running: ["s1"] });
+test("an open generating session can change membership without disturbing its live log", async () => {
+  const { api, logs, cleanup, home, targetPath, registry } = await scene({ ids: ["s1", "s2"], running: ["s1"] });
   try {
     const result = await placement(api, { body: { ids: ["s1", "s2"], parent: "d-group", move: true }, headers: {} });
-    assert.deepEqual(result.moved, ["s2"]);
-    assert.equal(result.failed.length, 1);
-    assert.equal(result.failed[0].sessionId, "s1");
-    assert.equal(result.failed[0].code, "session-active");
-    assert.equal(result.sessionPlacement.s2, "d-group", "the one that moved is filed");
-    assert.equal(result.sessionPlacement.s1, undefined, "the one that did not move keeps its old home");
+    assert.deepEqual(result.moved, ["s1", "s2"]);
+    assert.deepEqual(result.failed, []);
+    assert.equal(api.ctx.agents.get("s1").status, "running");
+    assert.equal(result.sessionPlacement.s1, "d-group");
+    assert.equal(result.sessionPlacement.s2, "d-group");
+    assert.deepEqual(registry.find("ws-source").sessionIds, []);
+    assert.deepEqual(registry.find("ws-target").sessionIds.sort(), ["s1", "s2"]);
     assert.ok(existsSync(logs.s1));
-    assert.ok(existsSync(logIn(home, targetPath, "s2")));
+    assert.ok(existsSync(logs.s2));
+    assert.ok(!existsSync(logIn(home, targetPath, "s1")));
+    assert.ok(!existsSync(logIn(home, targetPath, "s2")));
   } finally {
     await cleanup();
   }
 });
 
-test("a batch where nothing can move throws instead of returning empty rows", async () => {
-  const { api, logs, cleanup } = await scene({ running: ["s1"] });
+test("a target attach failure leaves the requested batch unfiled with its public home restored", async () => {
+  const { api, logs, cleanup, registry } = await scene();
   try {
+    const target = registry.find("ws-target");
+    target.attachSession = async () => { throw Object.assign(new Error("registry refuses attach"), { code: "gateway/internal" }); };
     await assert.rejects(
       () => placement(api, { body: { ids: ["s1"], parent: "d-group", move: true }, headers: {} }),
-      (error) => error.code === "session-active",
+      (error) => error.code === "gateway/internal",
     );
     assert.equal(api.state.revision, 7);
     assert.equal(api.state.sessionPlacement.s1, undefined);
+    assert.deepEqual(registry.find("ws-source").sessionIds, ["s1"]);
     assert.ok(existsSync(logs.s1));
   } finally {
     await cleanup();

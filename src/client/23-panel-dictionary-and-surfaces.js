@@ -311,8 +311,8 @@
         delete: async () => {
           const confirmed = await askConfirm({
             title: t("hdrDeleteTitle"),
-            // A live session is stopped first, so the question says so. The answer is the same either way — this
-            // only keeps the user from reading "move it to the bin" as "nothing running is affected".
+            // Deleting does not stop a session that is still open in DSH: the host refuses it before touching
+            // the payload. The question tells the user to close it in DSH first.
             message: t(state?.running === true ? "hdrDeleteRunningMessage" : "hdrDeleteMessage"),
             confirmLabel: t("hdrDelete"),
             cancelLabel: t("hdrCancel"),
@@ -401,8 +401,8 @@
       const sessionId = typeof props.sessionId === "string" ? props.sessionId : "";
       const [busy, setBusy] = useState(false);
       // The hook has to run before the early return below (rules of hooks); it is a no-op without an id. Its
-      // `state` does not gate delete for a subagent — the bin takes a child's own payload — so the row is offered
-      // for every session, and only the destructive verbs above stay the parent's.
+      // `state` does not gate delete for a subagent — the bin takes a cold child's own payload — so the row stays
+      // available on every session; only the destructive verbs above stay the parent's.
       const { state } = useSessionActions(sessionId);
       // The surface-entry page's row-menu section names the rows to leave out. The list is an opt-out read from the
       // same /settings document the header strip reads, so a checkbox lands on the next right-click, and a host that

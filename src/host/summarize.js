@@ -32,8 +32,7 @@ const RUN_TIMEOUT_MS = 180_000;
 /**
  * @param {{
  *   getLlm: () => any,
- *   getSessionController?: () => any,
- *   summaries: { read: () => Promise<any>, mutate: (mutator: (draft: any) => any, revision?: number) => Promise<any> },
+ *  *   summaries: { read: () => Promise<any>, mutate: (mutator: (draft: any) => any, revision?: number) => Promise<any> },
  *   settings: () => Promise<any>,
  *   read?: typeof readArtifact,
  *   now?: () => number,
@@ -42,7 +41,6 @@ const RUN_TIMEOUT_MS = 180_000;
  */
 export function createSummarizer(options) {
   const getLlm = options.getLlm;
-  const getSessionController = options.getSessionController ?? (() => undefined);
   // The tag vocabulary already in use by this user, read per session rather than cached for the run: a batch of
   // twelve can outlive a tag the user adds mid-batch, and the newer list is the better hint.
   const existingTags = options.existingTags ?? (async () => []);
@@ -85,71 +83,18 @@ export function createSummarizer(options) {
   /** @type {AbortController | null} */
   let abort = null;
 
-    /**
-   * The models this build may offer, grouped by provider: `sessionController.modelCatalog()` when the deployment has it (the same projection the host's model picker draws, so the settings view offers the routes DSH offers), else the llm registry walked one `resolveModelInfo` per model. Cached because the settings page asks on every open; provider failures land in `failures` and are skipped so one broken route cannot hide the others.
+  /**
+   * Models grouped by provider from the public `llm` service: listProviders,
+   * listModels and resolveModelInfo. Cached because the settings page asks on
+   * every open; a failed provider is reported in `failures` without hiding others.
    * @param {boolean} [fresh]
    * @returns {Promise<any>}
    */
   async function catalog(fresh = false) {
     if (!fresh && catalogCache && now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.value;
-    const fromController = await catalogFromController();
-    const value = fromController ?? await catalogFromLlm();
+    const value = await catalogFromLlm();
     catalogCache = { at: now(), value };
     return value;
-  }
-
-  /** `{ providers, failures, at }` as the session controller describes it, or null when this deployment has no such service. @returns {Promise<any | null>} */
-  async function catalogFromController() {
-    const controller = getSessionController();
-    if (!controller || typeof controller.modelCatalog !== "function") return null;
-    let answer;
-    try {
-      answer = await controller.modelCatalog();
-    } catch (failure) {
-      // A controller that cannot answer is not fatal: the registry is still there, so fall through to it.
-      log("warn", `summarize: modelCatalog failed: ${messageOf(failure)}`);
-      return null;
-    }
-
-    /** @type {any[]} */
-    const providers = [];
-    for (const group of Array.isArray(answer?.groups) ? answer.groups : []) {
-      const id = typeof group?.id === "string" ? group.id : "";
-      if (id === "") continue;
-      /** @type {any[]} */
-      const models = [];
-      for (const model of Array.isArray(group?.models) ? group.models : []) {
-        const modelId = typeof model?.id === "string" ? model.id : "";
-        if (modelId === "") continue;
-        /** @type {{ id: string, name: string }[]} */
-        const efforts = [];
-        const reasoning = model?.reasoning;
-        if (reasoning && Array.isArray(reasoning.efforts)) {
-          for (const effort of reasoning.efforts) {
-            if (typeof effort?.id !== "string" || effort.id === "") continue;
-            efforts.push({ id: effort.id, name: typeof effort.name === "string" && effort.name !== "" ? effort.name : effort.id });
-          }
-        }
-        models.push({
-          id: modelId,
-          name: typeof model?.name === "string" && model.name !== "" ? model.name : modelId,
-          description: typeof model?.description === "string" ? model.description : "",
-          efforts,
-          defaultEffort: typeof reasoning?.defaultEffort === "string" ? reasoning.defaultEffort : "",
-        });
-      }
-      if (models.length === 0) continue;
-      providers.push({ id, name: typeof group?.name === "string" && group.name !== "" ? group.name : id, models });
-    }
-
-    /** @type {string[]} */
-    const failures = [];
-    for (const failure of Array.isArray(answer?.failures) ? answer.failures : []) {
-      const id = typeof failure?.id === "string" ? failure.id : "";
-      const message = typeof failure?.message === "string" ? failure.message : "";
-      failures.push(id === "" ? message : `${id}: ${message}`);
-    }
-    return { providers, failures, at: now() };
   }
 
   /** `{ providers, failures, at }` assembled from the llm registry itself. @returns {Promise<any>} */

@@ -632,7 +632,7 @@
                 const sessionDrag = types.includes(SESSION_DRAG_TYPE);
                 const nodeDrag = !sessionDrag && types.includes("text/plain");
                 if (!sessionDrag && !nodeDrag) return;
-                // Sessions: a workspace (a real move), a folder inside one (a placement) or
+                // Sessions: a workspace (membership transfer or fork copy), a folder inside one (a placement) or
                 // pinned/todo (a shortcut). Containers: the tree's rules, so an illegal one greys
                 // out here too. `dropTarget` is the row's own "this accepts sessions".
                 const legal = sessionDrag
@@ -674,8 +674,8 @@
                 if (sessionDrag) {
                   const ids = draggedSessionIds(event);
                   if (ids.length === 0) return;
-                  // A workspace receives the rows themselves (cross-workspace move); a folder inside one
-                  // receives them as a filing, so only the filing changes; pinned/todo receive
+                  // A workspace can transfer the sessions' membership through the public registry; a folder inside one
+                  // receives them as a placement; pinned/todo receive
                   // references. One gesture, three meanings — chosen by the target's answers.
                   if (isWorkspace && typeof dropTarget === "function") dropTarget(ids, event.ctrlKey || event.metaKey);
                   else if (typeof onDropShortcut === "function") onDropShortcut(ids);

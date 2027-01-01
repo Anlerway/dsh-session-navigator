@@ -206,11 +206,12 @@
     // placement, icons, keyboard navigation and dismissal all stay native.
     const SIDEBAR_FOLDER_MENU_KIND = "session-navigator.folder";
     const sidebarFolderRenameHandlers = new Set();
+    const sidebarFolderDeleteHandlers = new Set();
 
     const isSidebarFolderRow = (row) => Boolean(row) && row.type === "node" && row.kind === "folder" && row.shortcut !== true && row.fixed !== true && typeof row.id === "string" && row.id.length > 0;
 
     // The host menu target one row describes: sessions and Workspaces use the host's built-ins,
-    // real folders its menu plus this plugin's rename contribution. References have no target of
+    // real folders its menu plus this plugin's rename and delete contributions. References have no target of
     // their own. The same object feeds the right-click binding and the More button.
         /**
      * @param {object} row
@@ -275,7 +276,7 @@
 
     // ── dragging and search ─────────────────────────────────────────────────────────
     // A sidebar that cannot file things is a table of contents. Drops go through the panel's
-    // own routes (/sessions/placement for a virtual re-home, /nodes/:id/move for a real move).
+    // own routes (/sessions/placement for a grouping-only drop, /move for a workspace membership transfer).
     const SIDEBAR_DRAG_TYPE = "application/x-dsh-session-ids";
     // The payload of the drag in flight, kept where a drop can still see it: a native drop may
     // carry no data, and the pointer gesture has no `dataTransfer` at all.
@@ -501,6 +502,31 @@
       if (sidebarSessionTagsOf(session).some((tag) => tag.toLowerCase().includes(needle))) return 'tags';
       if (typeof session?.note === 'string' && session.note.toLowerCase().includes(needle)) return 'note';
       return '';
+    }
+
+    /** Apply the host's complete pin/archive list without mutating the rows that are already rendered.
+     * Archived children inherit from their parent just as buildSessionView does in the bootstrap. */
+    function sidebarSessionsWithFlags(sessions, archiveAction, ids) {
+      const marked = new Set((Array.isArray(ids) ? ids : []).map(String));
+      const byId = new Map(sessions.map((session) => [String(session.id), session]));
+      const inherited = new Map();
+      const isArchived = (session) => {
+        if (marked.has(String(session.id))) return true;
+        if (inherited.has(session.id)) return inherited.get(session.id);
+        inherited.set(session.id, false);
+        const parent = session.parentSession ? byId.get(session.parentSession) : null;
+        const value = parent ? isArchived(parent) : false;
+        inherited.set(session.id, value);
+        return value;
+      };
+      return sessions.map((session) => {
+        if (!archiveAction) {
+          const pinned = marked.has(String(session.id));
+          return session.pinned === pinned ? session : { ...session, pinned };
+        }
+        const archived = session.isSubagent ? isArchived(session) : marked.has(String(session.id));
+        return session.archived === archived ? session : { ...session, archived };
+      });
     }
 
     // The rows both layouts draw. Split out of the component so the search rule is testable without a

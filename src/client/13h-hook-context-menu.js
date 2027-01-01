@@ -306,7 +306,7 @@
           // Every session row is the session itself: "all sessions" lists the real logs, so its menu is the session menu and delete bins the file. Only favorite / todo draw shortcut rows, and those go through kind === "shortcut".
           if (kind === "session") {
             const session = sessionsById.get(id) ?? payload;
-            // A subagent is an ordinary session row for the three gestures that only move its own log: cut / copy (the cross-workspace move in src/host/move.js) and delete. The verbs writing into its *parent's* run (favorite / todo / pin / archive / rename / fork) belong to the parent (domain/subagents.js) and the host refuses them, so they stay off this menu rather than produce a hint after a round-trip.
+            // A subagent is an ordinary session row for the three gestures that act on its own id: cut transfers its workspace membership, copy forks it through DSH (src/host/move.js), and delete bins its payload when it is cold. The verbs writing into its *parent's* run (favorite / todo / pin / archive / rename / fork) belong to the parent (domain/subagents.js) and the host refuses them, so they stay off this menu rather than produce a hint after a round-trip.
             if (session?.isSubagent === true) {
               // Go to session origin answers a question only favorite / todo raise: there the row is a membership, so where it really lives is not on screen.
               if (memberScope) {
@@ -324,7 +324,7 @@
                 },
               });
               items.push({ sep: true });
-              // Moving a delegation moves its own directory; the parent's run keeps resolving it by id, and moving the *parent* takes this row along (followChildren in src/host/move.js), so both gestures agree about where the run lives.
+              // Moving a delegation transfers only that session's workspace membership through DSH's registry; it never moves its log directory or rewrites its header. Cut and copy act on the selected row's id.
               items.push({
                 label: T("menu.cut"),
                 icon: "cut",
@@ -358,7 +358,7 @@
                 },
               });
               items.push({ sep: true });
-              // Delete touches only the payload: the bin moves it and restore puts it back, so the parent's run is untouched and its transcript keeps resolving the child it points at. Inside the bin the same row offers the bin's two verbs.
+              // Delete touches only the session's payload, and the bin accepts it only when DSH no longer has that session open. Restore puts the payload back; DSH's parent transcript keeps resolving the child by id. Inside the bin the same row offers the bin's two verbs.
               if (session?.trashed) {
                 items.push({ label: T("common.restore"), icon: "restore", run: () => restoreSelection([id]) });
                 items.push({ sep: true });

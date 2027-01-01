@@ -277,8 +277,8 @@
         const answers = {
           canDropNode: (id, draggedKind) => {
             if (draggedKind === "session") {
-              // A workspace or ungrouped re-homes the session, any other reference container takes it as a
-              // shortcut; without this the row never highlights and the drop is refused before `onDrop`.
+              // A workspace or ungrouped can take a session through membership transfer or placement; any other
+              // reference container takes it as a shortcut. Without this the row never highlights and the drop is refused before `onDrop`.
               const node = nodes[id];
               if (!node) return false;
               if (node.accepts?.session) return true;
@@ -309,8 +309,8 @@
             }
             onMove?.(legal, id);
           },
-          // Dropping *sessions* re-homes them: a workspace gets a real move, ungrouped a virtual placement (the
-          // payload stays in its workspace on disk — hard constraint 1), a user folder only a shortcut.
+          // Dropping *sessions* changes where they are filed: a workspace can transfer membership or fork a copy,
+          // ungrouped uses placement only, and a user folder takes a placement or a shortcut. No payload is relocated.
           onDrop:
             onDropSessions || onPlaceSessions || onDropShortcut
               ? (id, event) => {
