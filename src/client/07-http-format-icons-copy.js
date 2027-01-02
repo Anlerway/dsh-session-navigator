@@ -247,7 +247,7 @@
       spark: '<path d="M7.1 2.2l1.3 3 3 1.3-3 1.3-1.3 3-1.3-3-3-1.3 3-1.3z"/><path class="accent" d="M12.1 9.9l.55 1.25 1.25.55-1.25.55-.55 1.25-.55-1.25-1.25-.55 1.25-.55z"/>',
     };
 
-    function Icon({ name, size = 16, className }) {
+    function Icon({ name, size = 16, className, marker }) {
       const markup = ICONS[name];
       if (!markup) return null;
       return h("svg", {
@@ -260,6 +260,7 @@
         strokeLinecap: "round",
         strokeLinejoin: "round",
         className,
+        "data-se-native-menu-own": marker,
         "aria-hidden": "true",
         dangerouslySetInnerHTML: { __html: markup },
       });
@@ -377,4 +378,54 @@
         });
       }
       return text;
+    }
+
+    // ── mutation report copy ─────────────────────────────────────────────
+    // Pure so the panel and the tests use the same sentence for the same host report. The hook only adds the
+    // clipboard side effect. Unknown host text passes through unchanged.
+    /** @param {any} error @param {(key: string, params?: any[]) => string} t @returns {string} */
+    function mutationErrorText(error, t) {
+      const code = String(error?.code ?? "");
+      const raw = String(error?.message ?? error ?? "").trim();
+      if (code === "session-active") return t("mutations.sessionStillGeneratingReplyCannotMovedDeleted");
+      if (code === "subagent-unsupported") return t("mutations.pickParentSession");
+      if (code === "target-exists") return t("mutations.sessionNameAlreadyNothingOverwritten");
+      if (code === "workspace-not-found") return t("mutations.workspaceGoneFolderLongerExists");
+      if (code === "session-not-found") return t("mutations.sessionExistPurged");
+      if (code === "node-not-found") return t("mutations.placeGoneRefreshTry");
+      if (code === "revision-conflict") return t("mutations.anotherWindowChangedDataReloadedPleaseTry");
+      if (code === "workspace-path-mismatch") return t("mutations.workspaceStoredPathLongerMatchesFolderDisk");
+      if (code === "official-delete-pending" || code === "official-delete-unconfirmed") return t("mutations.officialDeletionUnconfirmedBackupRestorable");
+      if (code === "official-delete-failed") return t("mutations.officialDeletionFailedBackupKept");
+      if (code === "official-delete-journal") return t("mutations.officialDeletionReceiptNotRecordedBackupKept");
+      if (code === "official-backup-delete-failed") return t("mutations.officialDeletionConfirmedBackupRemains");
+      if (!raw) return t("mutations.actionFailedPleaseTry");
+      return raw;
+    }
+
+    /** Session-addressed errors from /trash, /restore or /purge; a report without them is not a failure. */
+    /** @param {string} verb @param {any} payload @param {(error: any) => string} describe @param {(key: string, params?: any[]) => string} t @returns {string | null} */
+    function binFailureText(verb, payload, describe, t) {
+      const errors = Array.isArray(payload?.errors) ? payload.errors.filter((entry) => entry?.sessionId) : [];
+      if (errors.length === 0) return null;
+      return t("mutations.failedSessionS", [errors.length, verb, describe(errors[0])]);
+    }
+
+    /** A partial purge names the failed sessions first, then the plugin records that could not be cleaned. */
+    /** @param {string} verb @param {any} payload @param {(error: any) => string} describe @param {(key: string, params?: any[]) => string} t @returns {string | null} */
+    function purgeFailureText(verb, payload, describe, t) {
+      const failure = binFailureText(verb, payload, describe, t);
+      if (!failure) return null;
+      const recordsError = String(payload?.recordsError ?? "").trim();
+      return recordsError ? failure + " " + t("mutations.recordsCleanupFailed", [recordsError]) : failure;
+    }
+
+    /** A purge can remove sessions yet leave plugin records behind. Only a wholly official batch gets the DSH wording. */
+    /** @param {string} done @param {string} officialDone @param {any} payload @param {(key: string, params?: any[]) => string} t @returns {string} */
+    function purgeSuccessText(done, officialDone, payload, t) {
+      const removed = Array.isArray(payload?.purged) ? payload.purged.length : 0;
+      const official = Array.isArray(payload?.official) ? payload.official.length : 0;
+      const text = official > 0 && official === removed ? officialDone : done;
+      const recordsError = String(payload?.recordsError ?? "").trim();
+      return recordsError ? text + " " + t("mutations.recordsCleanupFailed", [recordsError]) : text;
     }

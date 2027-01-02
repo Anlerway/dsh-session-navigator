@@ -202,8 +202,10 @@ export function defaultSettings() {
       // Tour — the version whose tour was last finished (see GUIDE_VERSION in the client). "" means never,
       // which covers a fresh install and a document written before this key existed.
       guide: { seen: "" },
-      // Session context menu — `hidden` is the opt-out list (see MENU_ACTION_KEYS).
-      menu: { hidden: [] },
+      // Session context menu — `hidden` is the opt-out list for this plugin's rows (see MENU_ACTION_KEYS).
+      // DSH's own official-delete footer row is hidden by default; the plugin still offers its delete and
+      // the trash bin, and an older host simply ignores the key.
+      menu: { hidden: [], hideOfficialDelete: true },
       // Recent-session strip — a row of sessions above the conversation, the way a browser lines up its tabs.
       // Off out of the box: it is a second way to switch sessions, and a header that grows a row is not what
       // every user wants first. `mode` picks what the row lists (see STRIP_MODES) and `limit` how many of the
@@ -338,9 +340,13 @@ export function mergeSettings(current, patch) {
         ...incoming.shell.guide,
       };
     }
-    // Session context menu — a row list replaced whole: the client always sends the full opt-out list.
+    // Session context menu — each switch is saved on its own: the plugin rows send the full opt-out list,
+    // while the native-row switch sends just its boolean. A missing key keeps what the document already had.
     if (incoming.shell.menu && typeof incoming.shell.menu === "object") {
-      shell.menu = { hidden: incoming.shell.menu.hidden ?? [] };
+      const menu = { ...(shell.menu && typeof shell.menu === "object" ? shell.menu : {}) };
+      if (Array.isArray(incoming.shell.menu.hidden)) menu.hidden = incoming.shell.menu.hidden;
+      if (typeof incoming.shell.menu.hideOfficialDelete === "boolean") menu.hideOfficialDelete = incoming.shell.menu.hideOfficialDelete;
+      shell.menu = menu;
     }
     // Recent-session strip — merged like the other switches, so the settings page may send the switch alone.
     if (incoming.shell.strip && typeof incoming.shell.strip === "object") {
@@ -472,6 +478,7 @@ export function normalizeSettings(raw) {
 
   const menu = shell.menu && typeof shell.menu === "object" ? shell.menu : {};
   out.shell.menu.hidden = onlyKnownKeys(menu.hidden, MENU_ACTION_KEYS);
+  if (typeof menu.hideOfficialDelete === "boolean") out.shell.menu.hideOfficialDelete = menu.hideOfficialDelete;
 
   const strip = shell.strip && typeof shell.strip === "object" ? shell.strip : {};
   // Only a real boolean turns the strip on; a hand-edited string leaves it off rather than drawing a row the

@@ -36,9 +36,9 @@ test("功能入口 offers 自动 / 仅显示图标 / 关闭 and a checkbox per e
   assert.match(chips[0].props.className, /\bon\b/, "原生 is the default");
   assert.match(chips[2].props.className, /\bon\b/, "最近使用 is the strip's default mode");
   assert.match(chips[4].props.className, /\bon\b/, "自动 is the default");
-  // The tree-rail entry leads the switches — it sits with the chips it modifies, not with the buttons; then one switch per header button and per menu row.
+  // The tree-rail entry leads the switches — it sits with the chips it modifies, not with the buttons; then one switch per header button and per menu row, plus the native-delete visibility switch.
   const switches = collect(header, byClass("se-set-switch"));
-  assert.equal(switches.length, 9, "five buttons, two menu rows, 树状侧边栏入口 and the recent-sessions strip");
+  assert.equal(switches.length, 10, "five buttons, two menu rows, 树状侧边栏入口, the recent-sessions strip and the official-Delete switch");
   assert.match(textOf(header), /setSidebarEntry/, "the entry row is in this group");
   assert.ok(switches.filter((_, index) => index !== 1).every((item) => /\bon\b/.test(item.props.className)), "everything DSH already had ships drawn");
   assert.match(switches[0].props.className, /\bon\b/, "the entry ships on");

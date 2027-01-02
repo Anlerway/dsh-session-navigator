@@ -234,11 +234,13 @@ DSH 自己的归属。两者都由 host 算好，客户端不重放规则。
 | `shell.entry.mode` | `sidebar` | `sidebar` / `ball` / `both` / `off`（全部关闭：一个入口都不画，靠 `panel.open` 快捷键或 DSH 设置页进来） |
 | `shell.header.hidden` | `[]` | 会话标题栏里关掉的按钮，取值是 `HEADER_ACTION_KEYS`（archive / favorite / todo / reveal / delete），按目录顺序存 |
 | `shell.menu.hidden` | `[]` | 插件加进 DSH 会话菜单的两行里关掉的那几行（`MENU_ACTION_KEYS`：reveal / delete） |
+| `shell.menu.hideOfficialDelete` | `true` | 是否隐藏 DSH 原生会话右键菜单底部的官方删除行；只影响会话菜单的显示与键盘操作，不改变宿主的官方删除 API，也不隐藏插件自己的删除或回收站。DSH 0.4.1-alpha.2+ 提供官方会话删除；插件不接管或改写宿主注册的动作，只按 `data-context-menu` 内是否有插件标记限定范围 |
 | `shell.strip.enabled` | `false` | 会话标题栏上方那条会话标签条的开关；只有真正的布尔值才画，手改的字符串当关 |
 | `shell.strip.mode` | `opened` | 标签页列什么：`recent` 最近用过的会话（按 `updatedAt` 倒序），`opened` 本窗口打开过的会话（按打开先后从左到右，除最后一枚外各带关闭按钮；关掉当前标签会退到左边最近的标签，左边没有才退右边；列表只活在前端，重启即空） |
 | `shell.strip.limit` | `12` | `recent` 模式最多画几个标签，取值 3–20；设置页里是一个数字输入框，按下回车或离开焦点才写，越界按最近的边界算，空着或填的不是数字就保持原值。存进去的值无论如何都夹在 3–20，非数字回缺省 |
 
 - 两张名单都是**排除表**：没写就画。以后版本新增一个入口，旧文档里不会出生即隐形。
+- `shell.menu.hideOfficialDelete` 是独立的布尔开关（不参与名单），缺省 `true`：不想让两个删除入口并排时由它隐藏宿主那一行；设为 `false` 立即恢复。`mergeSettings` 只改补丁里出现的菜单键，所以旧客户端只送 `hidden` 也不会把开关重置。
 - `shell.header.style` 仍是 `auto` / `icon` / `off` 三选一，和名单互不影响：`off` 只是整排不画，
   名单照旧存着，改回 `auto` 时关掉的那几项还是关着。
 - 写名单是整体替换（同 `keys.bindings` 的理由），`normalizeSettings` 按目录顺序筛掉未知 id 与重复；
@@ -361,8 +363,8 @@ DSH 自己的归属。两者都由 host 算好，客户端不重放规则。
 | `POST /move` | `{ ids, target: { workspaceId }, copy? }` | `{ results }` |
 | `POST /trash` | `{ ids }` | `{ trashed, skipped, errors }` |
 | `POST /restore` | `{ ids }` | `{ restored, skipped, errors }` |
-| `POST /purge` | `{ ids }` | `{ purged, skipped }` |
-| `POST /trash/empty` | — | `{ purged }` |
+| `POST /purge` | `{ ids, direct? }` | `{ purged, skipped, errors, official, records, recordsError }` |
+| `POST /trash/empty` | — | 同上（清空时 `ids` 来自整个回收站索引） |
 | `GET /export` | `?sessionId&format=md\|jsonl&download=1` | 文件本体 |
 
 前六个都是**DSH 自己的概念**，走 DSH 的服务（`src/host/actions.js`），插件不落盘：
@@ -378,6 +380,10 @@ DSH 自己的归属。两者都由 host 算好，客户端不重放规则。
 - `/trash`、`/restore`、`/purge` **不过** `assertStandalone`：删除是子智能体唯一能单独做的写操作
   （见 §3.2）。它们仍然用 `withDescendants` 把父会话的整条委派链一起带走，所以删父会话会连带
   删掉子会话，删子会话只影响它自己和它自己的下级。
+`POST /purge` 的 `direct: true` 跳过「先放回收站再清空」：会话先进入回收站的安全备份，再在同一把队列里立即按普通清空处理；成功不会留下回收站条目，失败则保留可恢复的备份并逐项返回错误。`direct` 缺省或不是 `true` 时仍只处理已在回收站里的条目。
+
+DSH 0.4.1-alpha.2+ 提供官方会话删除时，永久删除交给 `deleteSession`，插件自己的备份仍是权威副本：先把原 payload 暂存到 DSH 看得见的位置并写入 journal，只有回执明确列出被删 id 才确认；根会话成功后按回执清理随同级联的子会话。抛错、回执缺失或结果无法探测时备份与 journal 保留，接口返回 `official-delete-failed`、`official-delete-unconfirmed` 或 `official-delete-pending`，不把未确认当成成功。旧宿主或没有官方能力时照旧直接删插件备份。`official` 列出本次由 DSH 官方路径删掉的根会话，`records` / `recordsError` 是随后清理插件侧车记录的结果；会话失败与记录清理失败可以同时出现。
+
 `POST /move`（`src/host/move.js`）是唯一会**改会话文件**的操作：重写 header 的 `cwd` + 搬目录
 + 换 registry 登记，三件事一个事务；只有其中一件成功会导致下次启动找不到会话。
 `copy: true` 写第二份独立会话（新 id），不移动原会话。有会话在跑时拒绝（`session-active`）——

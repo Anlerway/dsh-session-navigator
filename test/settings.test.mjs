@@ -270,10 +270,32 @@ test("每个入口都能单独关掉，名单按目录顺序存", () => {
   const merged = mergeSettings(swept, { shell: { header: { style: "icon" } } });
   assert.deepEqual(merged.shell.header.hidden, ["archive", "delete"]);
   assert.equal(merged.shell.header.style, "icon");
-  // The session context menu is replaced whole: JSON cannot express "drop this entry", and the
-  // page always writes the full list, so an empty list means none hidden.
+  // The plugin's own row list is written whole by its checkboxes; an empty list means none hidden.
+  // The sibling official-delete switch must survive that write (and vice versa).
   const cleared = mergeSettings(swept, { shell: { menu: { hidden: [] } } });
   assert.deepEqual(cleared.shell.menu.hidden, []);
+  assert.equal(cleared.shell.menu.hideOfficialDelete, true);
+});
+
+test("官方删除默认隐藏，旧客户端只写插件行名单不会把它放出来", () => {
+  assert.equal(defaultSettings().shell.menu.hideOfficialDelete, true);
+  assert.equal(normalizeSettings({}).shell.menu.hideOfficialDelete, true);
+  for (const bad of ["off", 0, 1, null, undefined]) {
+    assert.equal(normalizeSettings({ shell: { menu: { hideOfficialDelete: bad } } }).shell.menu.hideOfficialDelete, true);
+  }
+  assert.equal(normalizeSettings({ shell: { menu: { hideOfficialDelete: false } } }).shell.menu.hideOfficialDelete, false);
+  // A checkbox for a plugin row sends only hidden; it must keep the chosen native-row visibility.
+  const custom = mergeSettings(defaultSettings(), { shell: { menu: { hidden: ["delete"], hideOfficialDelete: false } } });
+  assert.equal(custom.shell.menu.hideOfficialDelete, false);
+  assert.deepEqual(custom.shell.menu.hidden, ["delete"]);
+  const oldClient = mergeSettings(custom, { shell: { menu: { hidden: ["reveal"] } } });
+  assert.equal(oldClient.shell.menu.hideOfficialDelete, false);
+  assert.deepEqual(oldClient.shell.menu.hidden, ["reveal"]);
+  // Toggling the official row sends only its own boolean and leaves the plugin row checkboxes alone.
+  const reHidden = mergeSettings(oldClient, { shell: { menu: { hideOfficialDelete: true } } });
+  assert.equal(reHidden.shell.menu.hideOfficialDelete, true);
+  assert.deepEqual(reHidden.shell.menu.hidden, ["reveal"]);
+  assert.equal(normalizeSettings(reHidden).shell.menu.hideOfficialDelete, true);
 });
 
 test("物理效果 is on by default and travels independently of 入口位置", () => {

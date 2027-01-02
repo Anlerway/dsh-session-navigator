@@ -130,6 +130,8 @@
     // window reaches a menu that is about to open, without a reload.
     const menuPrefs = {
       hidden: [],
+      hideOfficialDelete: true,
+      view: { hidden: [], hideOfficialDelete: true },
       readAt: 0,
       listeners: new Set(),
       subscribe(listener) {
@@ -137,14 +139,19 @@
         return () => menuPrefs.listeners.delete(listener);
       },
       snapshot() {
-        return menuPrefs.hidden;
+        return menuPrefs.view;
       },
       set(next) {
         const list = Array.isArray(next) ? next : Array.isArray(next?.hidden) ? next.hidden : menuPrefs.hidden;
         const hidden = MENU_ACTION_KEYS.filter((key) => list.includes(key));
-        if (hidden.join("|") === menuPrefs.hidden.join("|")) return;
+        // An older host answers without the new key; that keeps the default (hidden), never turns it off.
+        const hideOfficialDelete = typeof next?.hideOfficialDelete === "boolean" ? next.hideOfficialDelete : menuPrefs.hideOfficialDelete;
+        if (hidden.join("|") === menuPrefs.hidden.join("|") && hideOfficialDelete === menuPrefs.hideOfficialDelete) return;
         menuPrefs.hidden = hidden;
+        menuPrefs.hideOfficialDelete = hideOfficialDelete;
+        menuPrefs.view = { hidden, hideOfficialDelete };
         for (const listener of menuPrefs.listeners) listener();
+        syncNativeMenuVisibility();
       },
     };
 

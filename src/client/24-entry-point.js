@@ -38,6 +38,8 @@
     function apply(ctx) {
       hostCtx = ctx;
       installStyle();
+      ctx.effect?.(() => installNativeMenuVisibility(), "session-navigator: native menu visibility");
+      installNativeSessionMenu(ctx);
       ctx.effect?.(() => installGlobalKeymap(), "session-navigator: global shortcuts");
       // The right sidebar is a tab type, not a slot: register it at apply time, so a restored docked tab has a body before anyone presses anything.
       installDockHost(ctx);

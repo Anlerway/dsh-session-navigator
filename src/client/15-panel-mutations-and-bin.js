@@ -19,20 +19,9 @@
        * @returns {string}
        */
       const describeError = useCallback((error) => {
-        const code = String(error?.code ?? "");
-        const raw = String(error?.message ?? error ?? "").trim();
         // The chip clamps this; the copy button hands over the whole line.
         lastErrorLog = errorLogOf(error);
-        if (code === "session-active") return T("mutations.sessionStillGeneratingReplyCannotMovedDeleted");
-        if (code === "subagent-unsupported") return T("mutations.pickParentSession");
-        if (code === "target-exists") return T("mutations.sessionNameAlreadyNothingOverwritten");
-        if (code === "workspace-not-found") return T("mutations.workspaceGoneFolderLongerExists");
-        if (code === "session-not-found") return T("mutations.sessionExistPurged");
-        if (code === "node-not-found") return T("mutations.placeGoneRefreshTry");
-        if (code === "revision-conflict") return T("mutations.anotherWindowChangedDataReloadedPleaseTry");
-        if (code === "workspace-path-mismatch") return T("mutations.workspaceStoredPathLongerMatchesFolderDisk");
-        if (!raw) return T("mutations.actionFailedPleaseTry");
-        return raw;
+        return mutationErrorText(error, T);
       }, []);
 
       // Put the whole failure on the clipboard: `lastErrorLog` is the registry's own
@@ -64,7 +53,8 @@
               setHint("");
             } else {
               setErrorText("");
-              if (successHint) setHint(successHint);
+              // A hint may depend on the result (a purge can succeed yet leave plugin records behind).
+              if (successHint) setHint(typeof successHint === "function" ? successHint(result) : successHint);
             }
             return true;
           } catch (error) {
@@ -115,12 +105,23 @@
        * @returns {string | null}
        */
       const binFailureHint = useCallback(
-        (verb, payload) => {
-          const errors = Array.isArray(payload?.errors) ? payload.errors.filter((entry) => entry?.sessionId) : [];
-          if (errors.length === 0) return null;
-          return T("mutations.failedSessionS", [errors.length, verb, describeError(errors[0])]);
-        },
+        (verb, payload) => binFailureText(verb, payload, describeError, T),
         [describeError],
+      );
+
+      // A purge report can carry two kinds of trouble at once: sessions the host did not delete, and plugin
+      // notes/shortcuts that could not be removed after deletion. The first sentence names the failed
+      // sessions; the record warning is appended so neither is hidden behind the other.
+      const purgeFailureHint = useCallback(
+        (verb, payload) => purgeFailureText(verb, payload, describeError, T),
+        [describeError],
+      );
+
+      // The purge removed everything, but it may still have left plugin records behind. Only an all-official
+      // batch gets the DSH wording; a mixed or legacy purge keeps the generic sentence.
+      const purgeSuccessHint = useCallback(
+        (done, officialDone, payload) => purgeSuccessText(done, officialDone, payload, T),
+        [],
       );
 
       // Module-level and stable, so it sits in a dependency list like any callback:
@@ -429,15 +430,15 @@
               await requestDshRefresh({ removed: ids });
               return result;
             },
-            T("mutations.permanentlyDeletedSessions", [ids.length]),
-            (payload) => binFailureHint(T("common.deletePermanently"), payload),
+            (payload) => purgeSuccessHint(T("mutations.permanentlyDeletedSessions", [ids.length]), T("mutations.permanentlyDeletedOfficialSessions", [ids.length]), payload),
+            (payload) => purgeFailureHint(T("common.deletePermanently"), payload),
           );
           return;
         }
         const parts = [];
         if (workspaces.length > 0) parts.push(T("mutations.workspacesRegistrationDeletedSessionsGoUngrouped", [workspaces.length]));
         if (folders.length > 0) parts.push(T("mutations.foldersContentsMoveOneLevel", [folders.length]));
-        if (ids.length > 0) parts.push(T("mutations.sessionsMovedTrash", [ids.length]));
+        if (ids.length > 0) parts.push(T("mutations.sessionsDeleteWithChoice", [ids.length]));
         if (shortcuts.length > 0) parts.push(T("mutations.shortcutsFileStays", [shortcuts.length]));
         const doneParts = [];
         if (workspaces.length > 0) doneParts.push(T("mutations.deletedWorkspaces", [workspaces.length]));
@@ -448,12 +449,17 @@
         // those rows and tells the user to close them in DSH first. Count the rows the delete acts on.
         const running = ids.filter((id) => sessionsById.get(id)?.running === true).length;
         const warning = running > 0 ? " " + T("mutations.themRunningDeletingInterruptsThemFirst", [running]) : "";
-        const confirmed = await dialogs.confirm({
+        const options = {
           title: T("common.delete"),
-          message: T("mutations.delete", [parts.join(T("mutations.and"))]) + warning,
+          message: deleteConfirmationMessage(parts.join(T("mutations.and")), warning),
           confirmLabel: T("common.delete"),
           danger: true,
-        });
+        };
+        // Only a batch with sessions can skip the bin. The answer is normalised because the plain confirm (folders
+        // or workspaces alone) still returns a boolean.
+        const answer = ids.length > 0 ? await dialogs.deleteConfirm(options) : await dialogs.confirm(options);
+        const confirmed = answer === true || answer?.confirmed === true;
+        const direct = ids.length > 0 && answer?.direct === true;
         if (!confirmed) return;
         // The bin answers per session; keep the payload so a partial delete is reported,
         // not implied to have all landed.
@@ -475,15 +481,38 @@
           // Checked rows are cleared only after every write has landed: clearing them first
           // left a failed trash with no selection and no way to say which rows it had been.
           if (ids.length > 0) {
-            trashed = await binWrite("POST", "/trash", { ids });
-            undoStack.current.push({
-              label: T("mutations.restoredSessions", [ids.length]),
-              run: () => binWrite("POST", "/restore", { ids }),
-            });
+            trashed = direct
+              ? await binWrite("POST", "/purge", { ids, direct: true })
+              : await binWrite("POST", "/trash", { ids });
+            // Only a recycle-bin stop is restorable. A direct delete has already removed its official payloads,
+            // so it never becomes an undo entry; partially failed official deletions stay recoverable in the bin.
+            if (!direct) {
+              undoStack.current.push({
+                label: T("mutations.restoredSessions", [ids.length]),
+                run: () => binWrite("POST", "/restore", { ids }),
+              });
+            }
           }
           setChecked(new Set());
           return trashed;
-        }, doneParts.join(T("mutations.item")), (payload) => binFailureHint(T("common.delete"), payload));
+        }, (payload) => {
+          if (!direct) return doneParts.join(T("mutations.item"));
+          // The host reports what it actually removed (a parent may cascade to bound children), so count the
+          // purged list rather than the rows originally checked. Structural removals keep their own descriptions.
+          const removed = Array.isArray(payload?.purged) ? payload.purged.length : ids.length;
+          const withSessions = (sessionDone) =>
+            [
+              ...(workspaces.length > 0 ? [T("mutations.deletedWorkspaces", [workspaces.length])] : []),
+              ...(folders.length > 0 ? [T("mutations.deletedFolders", [folders.length])] : []),
+              ...(ids.length > 0 ? [sessionDone] : []),
+              ...(shortcuts.length > 0 ? [T("mutations.removedShortcuts", [shortcuts.length])] : []),
+            ].join(T("mutations.item"));
+          return purgeSuccessHint(
+            withSessions(T("mutations.permanentlyDeletedSessions", [removed])),
+            withSessions(T("mutations.permanentlyDeletedOfficialSessions", [removed])),
+            payload,
+          );
+        }, direct ? (payload) => purgeFailureHint(T("common.deletePermanently"), payload) : (payload) => binFailureHint(T("common.delete"), payload));
       }, [
         binFailureHint,
         describeError,
@@ -492,6 +521,8 @@
         idsToActOn,
         workspaceTargets,
         mutate,
+        purgeFailureHint,
+        purgeSuccessHint,
         removeFolder,
         scope,
         selectionIds,
@@ -539,8 +570,12 @@
           acknowledgeLabel: T("common.understandCannotUndone"),
         });
         if (!confirmed) return;
-        mutate(() => binWrite("POST", "/trash/empty", {}), T("mutations.trashEmptied"));
-      }, [allSessions, dialogs, mutate]);
+        mutate(
+          () => binWrite("POST", "/trash/empty", {}),
+          (payload) => purgeSuccessHint(T("mutations.trashEmptied"), T("mutations.trashEmptiedOfficial"), payload),
+          (payload) => purgeFailureHint(T("common.emptyTrash"), payload),
+        );
+      }, [allSessions, dialogs, mutate, purgeFailureHint, purgeSuccessHint]);
 
       const toggleFlag = useCallback(
         (flag) => {

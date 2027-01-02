@@ -189,5 +189,17 @@
         MENU_ACTION_KEYS.map((key) =>
           featureRow(t, MENU_ACTION_KEYS, menuHidden, key, saving, (hidden) => save({ shell: { menu: { hidden } } })),
         ),
+        // DSH's own row is drawn by the host from its private registry. The plugin only hides that danger row in
+        // session menus, leaving the plugin delete above and workspaces/folders untouched; off restores DSH's row.
+        h(
+          SetRow,
+          { label: t("setMenuHideOfficial"), hint: t("setMenuHideOfficialHint") },
+          h(SetSwitch, {
+            on: menu?.hideOfficialDelete !== false,
+            disabled: saving === true,
+            title: t("setMenuHideOfficial"),
+            onToggle: (next) => save({ shell: { menu: { hideOfficialDelete: next } } }),
+          }),
+        ),
       );
     }

@@ -120,6 +120,17 @@ test("only the ids the Host trashed become removals", () => {
   assert.deepEqual(api.removedIdsOf("/trash", { ids: ["a", "b"] }, { skipped: ["b"] }), ["a"]);
   assert.deepEqual(api.removedIdsOf("/trash", { ids: ["a"] }, undefined), ["a"]);
   assert.deepEqual(api.removedIdsOf("/restore", { ids: ["a"] }, { restored: ["a"] }), []);
+  // A purge removes live payloads through the host (possibly an official cascade or a legacy fallback).
+  // Only purged rows may leave DSH's sidebar: refused rows and rows still in the bin stay visible.
+  assert.deepEqual(
+    api.removedIdsOf("/purge", { ids: ["a", "b"], direct: true }, { purged: ["a", "child"], skipped: ["b"], errors: [{ sessionId: "b" }], official: ["a"] }),
+    ["a", "child"],
+  );
+  assert.deepEqual(api.removedIdsOf("/purge", { ids: ["a"] }, { purged: [], skipped: ["a"], errors: [{ sessionId: "a" }] }), []);
+  assert.deepEqual(api.removedIdsOf("/trash/empty", {}, { purged: ["x"], skipped: ["y"], errors: [] }), ["x"]);
+  // Malformed responses must not turn arbitrary body ids or non-string entries into refresh removals.
+  assert.deepEqual(api.removedIdsOf("/purge", { ids: ["a"] }, undefined), []);
+  assert.deepEqual(api.removedIdsOf("/trash/empty", {}, { purged: ["", null, 3, "z"] }), ["z"]);
 });
 /** The other half of a delete: `handleSessionRemoved` takes the row out of the sidebar but leaves `uiWorkspace.mainReference` pointing at it, and a view still holding a removed id makes the next switch land on "session invalid" until the app restarts. */
 function mainView({ current, clearThrows = false } = {}) {
@@ -194,4 +205,3 @@ test("a main view that refuses to clear does not undo the removal", async () => 
   assert.deepEqual(calls, ["remove:session-a"]);
   assert.deepEqual(view.calls, []);
 });
-

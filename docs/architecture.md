@@ -552,6 +552,12 @@ reveal / delete）里关掉的，`shell.menu.hidden` 记 `MENU_ACTION_KEYS`（re
 用 `onlyKnownKeys` 按目录顺序筛掉未知 id 与重复，`mergeSettings` 只碰 patch 里出现的键，所以单改
 样式不会顺手清空名单。
 
+设置页同一组还有「隐藏官方删除」开关，缺省打开，写独立的 `shell.menu.hideOfficialDelete`，不参与名单的整体替换。DSH 的原生会话菜单由宿主私有注册表绘制，公开接口没有过滤或注销他人条目的入口，所以插件只做按范围限定的展示层隐藏：`SessionMenuItems` 在会话菜单里留下标记，`02a-native-menu-visibility.js` 只在这种 `[data-context-menu]` 内识别带危险修饰的宿主原生命令行，设 `data-se-native-menu-hidden` 交给样式隐藏同时暂时禁用键盘可达，并在设置切回、节点替换或卸载时还原；不改宿主动作、不吞事件，工作区和文件夹菜单不受影响。
+
+插件自己的「在会话资源管理器查看」和「删除」也由宿主的原生菜单接口注册：有 `contextMenus` 的宿主上，`23-panel-dictionary-and-surfaces.js` 以 `order: 650` 把两项贡献进 `afterContent` 页脚，因此它们原生地排在归档（600）之后、官方删除（700）之前，复用宿主的行高、悬停和危险色，并由宿主按 DOM 顺序处理键盘导航；删除项绘制 DSH 原生 `workspace.delete` 使用的 `IconTrashOutlineRegular`（16 视图框、1px 非缩放方头描边、随危险文字继承 currentColor），不再用插件面板那枚粗圆头垃圾桶。两项仍受 `shell.menu.hidden` 名单控制，行文字从 slot 绑定的设置词典解析（与 `hdrDelete*` 弹窗一致）；图标组件直接返回 SVG，标记 `data-se-native-menu-own` 写在 SVG 自身上：宿主已把返回值放进 inline-flex 居中的 `.itemIcon`，再套一层行内 span 会形成按基线排字的行盒，把图标顶离文字中线。隐藏官方删除时据该标记放行插件自己的危险行。较旧宿主没有该接口时回退到原 `sidebar.workspaces.session.menu.item` 槽位行。
+
+会话的删除确认来自 `askDeleteConfirm`：取消与确认都返回 `{ confirmed, direct }`，直接删除复选框每次打开都从 0 开始。勾选后标题栏、右键菜单和面板批量删除都把请求改成 `POST /purge { ids, direct: true }`，不再调用 `/trash`、不增加撤销栈，并按与回收站永久删除相同的逐项错误与记录清理提示报告结果；勾选时正文位置的说明会替换为 `directWarning` 并以红色强调删除后不可恢复，复选框旁的选项文字保持中性；取消勾选或重新打开即恢复普通消息。不勾时继续走回收站。回收站页的永久删除仍走原有的确认与删除路径。
+
 入口本身仍是四个形态（`sidebar` / `ball` / `both` / `off`）。`off` 一个入口都不画，那时进来靠
 `panel.open`（插件根那份全局 `keydown`，与按钮是否渲染无关）或 DSH 自己的设置页——
 这正是想把界面收干净的人要的。

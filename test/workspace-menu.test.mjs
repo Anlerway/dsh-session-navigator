@@ -572,6 +572,7 @@ test("The sidebar registers the native folder Rename action backed by its plugin
   const page = sidebar(t, { contextMenus });
   await tick();
   assert.deepEqual(contextMenus.state.registered.map((item) => [item.id, item.target, item.order]), [
+    ["session-actions", "session", 650],
     ["folder-rename", "session-navigator.folder", 100],
     ["folder-delete", "session-navigator.folder", 110],
   ]);

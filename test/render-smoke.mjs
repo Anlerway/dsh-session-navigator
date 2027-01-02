@@ -59,7 +59,7 @@ const React = {
     hookCalls += 1;
     return fn;
   },
-  memo: (type) => type,
+  memo: (type) => type, forwardRef: (render) => ({ $$typeof: Symbol.for("react.forward_ref"), render }),
   useSyncExternalStore: (_subscribe, getSnapshot) => {
     hookCalls += 1;
     return getSnapshot();
@@ -96,7 +96,7 @@ const fetchCalls = [];
 // store rather than swapping globalThis.fetch, which the bundle never looks at.
 let summaryRecord = null;
 globalThis.fetch = async (url, init) => {
-  fetchCalls.push({ url: String(url), method: init?.method ?? "GET" });
+  fetchCalls.push({ url: String(url), method: init?.method ?? "GET", body: init?.body });
   const path = String(url);
   if (path.includes("/summaries") && summaryRecord) {
     return {
@@ -154,10 +154,10 @@ function render(element) {
   // Children are passed as trailing arguments, exactly as React does: a
   // component that destructures `props` alone still receives its nested
   // elements through createElement's rest parameter.
-  if (typeof element.type === "function") {
+  if (typeof element.type === "function" || (element.type && typeof element.type === "object" && typeof element.type.render === "function")) {
     // A class component is constructed and rendered; a function component is
     // called. PanelBoundary is the only class in the bundle.
-    if (element.type.prototype && typeof element.type.prototype.render === "function") {
+    if (typeof element.type === "function" && element.type.prototype && typeof element.type.prototype.render === "function") {
       const instance = new element.type(element.props ?? {});
       instance.props = element.props ?? {};
       return render(instance.render());
@@ -168,14 +168,14 @@ function render(element) {
     hookCalls = 0;
     let out;
     try {
-      out = element.type(element.props, ...(element.children ?? []));
+      out = (typeof element.type === "function" ? element.type : element.type.render)(element.props, ...(element.children ?? []));
     } finally {
       const count = hookCalls;
       hookCalls = outer;
       const seen = hookCounts.get(element.type);
       if (seen === undefined) hookCounts.set(element.type, count);
       else if (seen !== count) {
-        const name = element.type.name || "an unnamed component";
+        const name = element.type.displayName || element.type.name || "an unnamed component";
         throw new Error(
           name + " used " + count + " hooks here but " + seen + " the first time it was rendered: " +
           "a hook that a branch can skip is a crash in React, not a slow render",
@@ -1457,10 +1457,8 @@ console.log("dialogs presenter: DSH primitives (Modal / RiskConfirmation)");
 // Fallback: a host that lends no primitives still gets the question, on the
 // plugin's own layer — which is only ever reached where there is no app dialog
 // to collide with.
-const savedModal = primitivesStub.Modal;
-const savedRisk = primitivesStub.RiskConfirmation;
-delete primitivesStub.Modal;
-delete primitivesStub.RiskConfirmation;
+const saved = Object.fromEntries(["Modal", "RiskConfirmation", "Button", "Checkbox"].map((key) => [key, primitivesStub[key]]));
+for (const key of Object.keys(saved)) delete primitivesStub[key];
 const fallbackConfirm = dialogsHosted({
   kind: "confirm",
   title: "删除文件夹",
@@ -1480,8 +1478,7 @@ const dialogLayer = findAll(fallbackConfirm, hasClass("fmodal"))[0];
 if (dialogLayer.props?.onMouseDown === undefined) {
   throw new Error("the fallback backdrop must dismiss on mousedown, not on any click");
 }
-primitivesStub.Modal = savedModal;
-primitivesStub.RiskConfirmation = savedRisk;
+Object.assign(primitivesStub, saved);
 console.log("dialogs fallback: local layer when the host lends no primitives");
 
 // ── DSH's own session surfaces ─────────────────────────────────────────────
@@ -1592,18 +1589,22 @@ if (fetchCalls.length !== callsBefore) {
   throw new Error("asking must not write: the delete reached the host before the answer");
 }
 
-// The question is drawn by the plugin on its own dialog layer, with a solid red
-// confirm button — the same red the delete button and menu row carry.
+// The question uses the host Modal, with the warning tone on its header and the
+// standard primary confirm button, plus the plugin class that paints it red.
 const question = render({ type: DialogHost, props: { dialog: pending, promptRef: null, onSettle: () => {} } });
 if (findAll(question, hasClass("dsh-modal-stub")).length !== 1) throw new Error("the question must be drawn by DSH's Modal");
-const confirmButtons = findAll(question, hasClass("act")).filter((button) =>
-  String(button.props.className).includes("danger-solid"),
-);
-if (confirmButtons.length !== 1) throw new Error("the confirm button must be the red danger-solid one");
+const officialButtons = findAll(question, hasClass("dsh-button"));
+const confirmButtons = officialButtons.filter((button) => button.props["data-dsh-button"] === "primary");
+if (confirmButtons.length !== 1 || officialButtons.length !== 2) throw new Error("the confirmation must use a native primary and outline Button");
+if (!String(confirmButtons[0].props.className ?? "").split(/\s+/).includes("se-dlg-danger")) throw new Error("the native primary delete Button must carry the destructive red class");
 if (textOf(confirmButtons[0]) !== "hdrDelete") throw new Error("the confirm button must read 删除");
+if (typeof pending.directOption !== "string" || pending.directOption.length === 0) throw new Error("删除 must offer the direct-delete choice in its confirm dialog");
+const directBoxes = findAll(question, hasClass("se-dlg-check")).flatMap((label) => findAll(label, hasClass("dsh-checkbox-input")));
+if (directBoxes.length !== 1 || directBoxes[0].props.checked !== false) throw new Error("the delete confirm must draw one unticked native direct-delete Checkbox");
+if (directBoxes[0].props["data-modal-autofocus"] !== true) throw new Error("the direct-delete Checkbox must claim the native Modal focus hook");
 
 // Cancel answers no and writes nothing.
-dialogStore.settle(false);
+dialogStore.settle({ confirmed: false, direct: false });
 await flush();
 if (dialogStore.getSnapshot() !== null) throw new Error("answering must clear the dialog");
 if (fetchCalls.length !== callsBefore) throw new Error("取消 must not delete the session");
@@ -1612,12 +1613,21 @@ if (fetchCalls.length !== callsBefore) throw new Error("取消 must not delete t
 deleteButton.props.onClick();
 await flush();
 if (!dialogStore.getSnapshot()) throw new Error("删除 must ask again on every click");
-dialogStore.settle(true);
+dialogStore.settle({ confirmed: true, direct: false });
 await flush();
-if (!fetchCalls.some((call) => call.method === "POST" && call.url.endsWith("/trash"))) {
-  throw new Error("answering yes must post the session to the trash, saw " + JSON.stringify(fetchCalls.slice(callsBefore)));
-}
+if (!fetchCalls.some((call) => call.method === "POST" && call.url.endsWith("/trash"))) throw new Error("answering yes must post the session to the trash, saw " + JSON.stringify(fetchCalls.slice(callsBefore)));
 if (dialogStore.getSnapshot() !== null) throw new Error("an answered dialog must leave the channel empty");
+
+// Ticking the direct choice skips the bin and sends the explicit direct purge.
+const directBefore = fetchCalls.length; deleteButton.props.onClick(); await flush();
+const directPending = dialogStore.getSnapshot(); if (!directPending?.directOption) throw new Error("删除 must offer the direct option on every click");
+dialogStore.settle({ confirmed: true, direct: true }); await flush();
+const directCalls = fetchCalls.slice(directBefore); const directPurge = directCalls.find((call) => call.method === "POST" && call.url.endsWith("/purge"));
+if (!directPurge) throw new Error("answering yes with the direct option must post a purge, saw " + JSON.stringify(directCalls));
+const directBody = JSON.parse(String(directPurge.body));
+if (directBody.direct !== true || directBody.ids?.join(",") !== "session-1") throw new Error("the direct purge must name the session and ask the host to skip the bin: " + JSON.stringify(directBody));
+if (directCalls.some((call) => call.method === "POST" && call.url.endsWith("/trash"))) throw new Error("the direct choice must not also send the session to the trash");
+if (dialogStore.getSnapshot() !== null) throw new Error("the direct-delete confirmation must leave the channel empty");
 
 // The channel is mounted beside the sidebar entry, so it exists while the panel
 // is closed and draws nothing when there is no question.
@@ -1625,9 +1635,7 @@ if (render({ type: DialogChannel }) !== null) throw new Error("the channel must 
 console.log("header strip ok:", stripButtons.length, "buttons");
 
 // DSH mounts the slot per session view; without an id there is nothing to act on.
-if (render({ type: SessionHeaderActions, props: { t: tKey } }) !== null) {
-  throw new Error("the strip must render nothing without a session id");
-}
+if (render({ type: SessionHeaderActions, props: { t: tKey } }) !== null) throw new Error("the strip must render nothing without a session id");
 
 const menuItems = render({ type: SessionMenuItems, props: { sessionId: "session-1", t: tKey } });
 if (!menuItems) throw new Error("the row menu entries must render");
@@ -1638,27 +1646,18 @@ if (!menuLabels.includes("hdrDelete")) throw new Error("the second row must be �
 // package), so both are .se-menuItem — no host row chrome is involved.
 const menuRows = findAll(menuItems, hasClass("se-menuItem"));
 if (menuRows.length !== 2) throw new Error("both entries must be .se-menuItem rows, got " + menuRows.length);
-if (menuRows.map((row) => row.props.role).join(",") !== "menuitem,menuitem") {
-  throw new Error("each row must be role=menuitem");
-}
+if (menuRows.map((row) => row.props.role).join(",") !== "menuitem,menuitem") throw new Error("each row must be role=menuitem");
 // The first row starts this group, so it carries the hairline; the second does not.
-if (!menuRows[0].props.className.includes("se-menuItem-sep")) {
-  throw new Error("the first entry must start the group with a separator");
-}
-if (menuRows[1].props.className.includes("se-menuItem-sep")) {
-  throw new Error("only the first entry of the group gets a separator");
-}
+if (!menuRows[0].props.className.includes("se-menuItem-sep")) throw new Error("the first entry must start the group with a separator");
+if (menuRows[1].props.className.includes("se-menuItem-sep")) throw new Error("only the first entry of the group gets a separator");
 // Delete is destructive here too: same red, and the same question.
-if (!String(menuRows[1].props.className).includes("se-menuItem-danger")) {
-  throw new Error("the row menu's 删除 must carry the danger class");
-}
+if (!String(menuRows[1].props.className).includes("se-menuItem-danger")) throw new Error("the row menu's 删除 must carry the danger class");
 // Both rows lead with a glyph, the way DSH's own rows do: a label-only row sat
 // a few pixels off the grid next to them. The icon cell is separate from the
 // label so the two labels still start on the same x.
 const menuIcons = findAll(menuItems, hasClass("se-menuItemIcon"));
 if (menuIcons.length !== 2) throw new Error("both row-menu entries must carry an icon cell, got " + menuIcons.length);
-for (const [index, cell] of menuIcons.entries()) {
-  const glyph = (cell.children ?? []).find((child) => child && child.type === "svg");
+for (const [index, cell] of menuIcons.entries()) { const glyph = (cell.children ?? []).find((child) => child && child.type === "svg");
   if (!glyph) throw new Error("row " + index + " must draw an svg inside its icon cell");
   if (glyph.props.width !== 14) throw new Error("row " + index + " must use the 14px glyph the host's menu rows use");
 }
@@ -1667,12 +1666,16 @@ menuRows[1].props.onClick();
 await flush();
 if (!dialogStore.getSnapshot()) throw new Error("the row menu's 删除 must ask before it deletes");
 if (fetchCalls.length !== beforeMenuAsk) throw new Error("the row menu must not delete before the answer");
-dialogStore.settle(false);
-await flush();
+const menuPending = dialogStore.getSnapshot(); if (typeof menuPending?.directOption !== "string") throw new Error("the row menu confirm must offer the direct-delete choice");
+dialogStore.settle({ confirmed: false, direct: false }); await flush();
+const beforeMenuDirect = fetchCalls.length; menuRows[1].props.onClick(); await flush(); dialogStore.settle({ confirmed: true, direct: true }); await flush();
+const menuDirectCalls = fetchCalls.slice(beforeMenuDirect); const menuDirect = menuDirectCalls.find((call) => call.method === "POST" && call.url.endsWith("/purge"));
+if (!menuDirect) throw new Error("the row menu direct choice must purge, saw " + JSON.stringify(menuDirectCalls));
+const menuDirectBody = JSON.parse(String(menuDirect.body));
+if (menuDirectBody.direct !== true || menuDirectBody.ids?.join(",") !== "session-1") throw new Error("the row menu direct purge must name the session and ask to skip the bin: " + JSON.stringify(menuDirectBody));
+if (menuDirectCalls.some((call) => call.method === "POST" && call.url.endsWith("/trash"))) throw new Error("the row menu direct choice must not also move the session to the trash");
 // No session id: nothing to view or delete, so the menu must not grow rows.
-if (render({ type: SessionMenuItems, props: { t: tKey } }) !== null) {
-  throw new Error("the row menu entries must render nothing without a session id");
-}
+if (render({ type: SessionMenuItems, props: { t: tKey } }) !== null) throw new Error("the row menu entries must render nothing without a session id");
 console.log("row menu entries ok: reveal + delete");
 
 // ── sidebar (issue #2) ─────────────────────────────────────────────────────

@@ -5,7 +5,8 @@
  */
 
 import { readdir, stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { STAGING_MARKER_PREFIX, isStagingDir } from "../fs-staging.js";
 import { readFirstRecord } from "../dsh/zstd.js";
 import { sameVersion } from "./manifest.js";
 // The log name and format version belong to the writer, sources/artifact.js, so a bump is a single edit.
@@ -225,9 +226,17 @@ export async function discoverLogs(dshHome, options = {}) {
     } catch {
       continue;
     }
+    const staged = new Set();
     for (const session of sessions) {
-      if (!session.isDirectory()) continue;
+      if (!session.isDirectory()) {
+        if (session.isFile() && session.name.startsWith(STAGING_MARKER_PREFIX)) {
+          staged.add(resolve(projectDir, session.name.slice(STAGING_MARKER_PREFIX.length)));
+        }
+        continue;
+      }
       const dir = join(projectDir, session.name);
+      // A purge stages a copy for DSH.deleteSession; it is not a session the plugin should list.
+      if (staged.has(resolve(dir)) || isStagingDir(dir)) continue;
       sessionDirs.push({ dir, projectDir: project.name, knownPath: knownByDir.get(dir) ?? null });
     }
   }

@@ -953,11 +953,26 @@ body .se-dsh-dialog.wide{width:min(620px,100%)}
    header button instead of blending in with 查看. */
 .se-menuItem-danger{color:#ff6369}
 .se-menuItem-danger:hover{background:color-mix(in srgb, #e5484d 16%, transparent);color:#ff8085}
+/* The hider marks and disables DSH's duplicate row; hiding it is what actually
+   removes the dimmed native item from layout. Only our marked rows match. */
+[data-se-native-menu-hidden="true"]{display:none!important}
 /* The confirm dialog's destructive button: solid red, the same hue as 删除. */
 .se-shell .act.danger-solid{
   background:#e5484d;border-color:transparent;color:#fff;font-weight:600;
 }
 .se-shell .act.danger-solid:hover{background:#ef5b60}
+/* Confirmations now use DSH's own Button, so its primary variant carries the
+   destructive fill on the same red as the strip and row-menu Delete. The class
+   also reaches the local fallback, keeping both frames visibly destructive. */
+.se-shell button.se-dlg-danger,
+.se-shell .act.primary.se-dlg-danger{
+  background:#e5484d;border-color:transparent;color:#fff;font-weight:600;
+}
+.se-shell button.se-dlg-danger:hover:not(:disabled),
+.se-shell .act.primary.se-dlg-danger:hover:not(:disabled){background:#ef5b60;color:#fff}
+/* The direct-delete tick replaces the message with a warning; it must leave the
+   neutral body colour and use the panel's destructive red. */
+.se-shell .se-dlg-msg.is-warning{color:var(--sm-danger, var(--dsw-alias-state-error-primary, #f25a5a))}
 
 /* ── row alignment / workspace emphasis ─────────────────────
    The prototype's .frow rule (gap:10px) also matched .row.frow and pushed the

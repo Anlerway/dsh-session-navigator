@@ -12,6 +12,10 @@
     "note": "`Launch surface` + `AI 字段`: the open-mode preference and the field registry the summarizer fills."
   },
   {
+    "file": "02a-native-menu-visibility.js",
+    "note": "Presentation-only hiding of DSH's native official-delete row for session menus, driven by the settings store."
+  },
+  {
     "file": "03-store-and-bridge.js",
     "note": "`Panel store`, `Bridge`, `Live session updates`: the tiny external store, the command bus to the detached window, and the host push subscription."
   },

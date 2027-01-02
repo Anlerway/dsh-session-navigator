@@ -139,12 +139,16 @@
 
     /** The sessions a trash write actually took out of DSH's tree: `/trash` answers the ids it moved
      * (`trashed`) and the refused ones (`skipped`), and only the first list left DSH's store — a write that
-     * threw never reaches here.
+     * threw never reaches here. A purge (including empty) reports what it really removed as `purged`; official
+     * cases especially need that answer because DSH itself performed the deletion.
      * @param {string} path
      * @param {any} body
      * @param {any} result
      * @returns {string[]} */
     function removedIdsOf(path, body, result) {
+      if (path === "/purge" || path === "/trash/empty") {
+        return (Array.isArray(result?.purged) ? result.purged : []).filter((id) => typeof id === "string" && id);
+      }
       if (path !== "/trash") return [];
       if (Array.isArray(result?.trashed)) return result.trashed.filter((id) => typeof id === "string" && id);
       const skipped = new Set(Array.isArray(result?.skipped) ? result.skipped : []);

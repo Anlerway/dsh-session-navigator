@@ -27,7 +27,17 @@
           const replaced = current;
           current = request;
           emit();
-          if (replaced) replaced.resolve?.(replaced.kind === "prompt" ? null : false);
+          if (replaced) {
+            replaced.resolve?.(
+              replaced.kind === "prompt"
+                ? null
+                : replaced.kind === "notice"
+                  ? undefined
+                  : replaced.directOption
+                    ? { confirmed: false, direct: false }
+                    : false,
+            );
+          }
         },
         /** Answer the pending request, if there still is one. */
         settle(value) {
@@ -60,6 +70,47 @@
       });
     }
 
+    /** Ask a deletion with an optional "skip the recycle bin" tick. React-free for the row menu, like askConfirm.
+     * @returns {Promise<{ confirmed: boolean, direct: boolean }>} dismiss/cancel is confirmed:false, never direct. */
+    function askDeleteConfirm(options) {
+      return new Promise((resolve) => {
+        dialogStore.open({
+          kind: "confirm",
+          title: options?.title ?? T("dialogs.confirm"),
+          message: options?.message ?? "",
+          confirmLabel: options?.confirmLabel ?? T("common.delete"),
+          cancelLabel: options?.cancelLabel ?? T("common.cancel"),
+          danger: true,
+          acknowledge: null,
+          directOption: options?.directOption ?? T("common.deleteDirectOption"),
+          directWarning: options?.directWarning ?? T("common.deleteDirectWarning"),
+          resolve,
+        });
+      });
+    }
+
+    /** Compose the delete question from localized sentences. Locale templates own the
+     * final question mark, so an interpolated sentence ending in its own period must
+     * lose that stop first; otherwise Chinese and English prompts read "。？" / ".?". */
+    function deleteConfirmationMessage(detail, warning = "") {
+      const questionDetail = String(detail).replace(/[.。!！?？]+$/u, "");
+      return T("mutations.delete", [questionDetail]) + warning;
+    }
+
+    /** Tell the user about a result that has no remaining surface of its own (a row menu closes before the write).
+     * @returns {Promise<void>} */
+    function askNotice(options) {
+      return new Promise((resolve) => {
+        dialogStore.open({
+          kind: "notice",
+          title: options?.title ?? T("dialogs.notice"),
+          message: options?.message ?? "",
+          confirmLabel: options?.confirmLabel ?? T("common.close"),
+          resolve,
+        });
+      });
+    }
+
     /** The panel's view of the same channel. */
     function useDialogs() {
       const dialog = useSyncExternalStore(
@@ -68,6 +119,7 @@
         dialogStore.getSnapshot,
       );
       const confirm = useCallback((options) => askConfirm(options), []);
+      const deleteConfirm = useCallback((options) => askDeleteConfirm(options), []);
 
       const ask = useCallback(
         (options) =>
@@ -92,7 +144,7 @@
       // host itself is DialogChannel's, mounted with the sidebar entry so a question outlives
       // whatever asked it. The object is memoised because callers put `dialogs` in dependency
       // arrays, and a fresh literal per render would rebuild every one of them.
-      return useMemo(() => ({ confirm, ask, open: dialog !== null }), [confirm, ask, dialog]);
+      return useMemo(() => ({ confirm, deleteConfirm, ask, open: dialog !== null }), [confirm, deleteConfirm, ask, dialog]);
     }
 
     /** The channel's own host, mounted beside the sidebar entry so it exists whether or not the
@@ -114,10 +166,52 @@
       ]);
     }
 
+    /** Borrow the host's own controls when it lends them. These return elements instead of wrapper
+     * components so a call site keeps its ordinary React tree (and the fallback stays inspectable).
+     * Passing an explicit type is deliberate: the primitives receive their stock variants, while the
+     * local fallback keeps the class names other dialogs already use. */
+    function isPrimitiveComponent(value) {
+      // forwardRef controls (Button, Checkbox) are objects, not functions. Their
+      // $$typeof is what tells a React component apart from a plain export.
+      return typeof value === "function" || (typeof value === "object" && value !== null && value.$$typeof != null);
+    }
+
+    function dialogButton(kit, options, content) {
+      const { variant = "ghost", size = "md", icon, className, ...rest } = options;
+      if (isPrimitiveComponent(kit?.Button)) {
+        return h(kit.Button, { ...rest, variant, size, icon, className: className || undefined }, content);
+      }
+      const buttonClass = ["act", variant === "primary" ? "primary" : variant === "outline" ? "outline" : "", size === "sm" ? "sm" : "", className || ""].filter(Boolean).join(" ");
+      return h("button", { ...rest, type: rest.type ?? "button", className: buttonClass }, ...(icon ? [h("span", { className: "se-dlg-fallback-icon" }, icon), content] : [content]));
+    }
+
+    /** Checkbox's public callback receives the next boolean; the fallback adapts the DOM event around it. */
+    function dialogCheckbox(kit, options) {
+      const { checked, onChange, label, title, disabled, className, modalAutofocus = false, ...rest } = options;
+      if (isPrimitiveComponent(kit?.Checkbox)) {
+        return h(kit.Checkbox, {
+          ...rest,
+          checked,
+          onChange,
+          label,
+          title,
+          disabled,
+          modalAutofocus,
+          className: ["se-dlg-check", className].filter(Boolean).join(" "),
+        });
+      }
+      return h(
+        "label",
+        { ...rest, title, className: ["se-dlg-ack", className].filter(Boolean).join(" ") },
+        h("input", { type: "checkbox", checked, disabled, autoFocus: modalAutofocus, onChange: (event) => onChange(event.target.checked) }),
+        h("span", null, label),
+      );
+    }
+
     /** One dialog frame, drawn by DSH's Modal (the app's mask, focus trap, Escape and stacking) or
      * else the local `.fmodal` layer; only the frame differs, the `.se-shell` wrapper is what lets
-     * both inherit the dialog rules and tokens. The footer stays right-aligned like the app's. @param {{ title: string, icon?: string, wide?: boolean, description?: string, onClose: () => void, footer?: any, children?: any, label?: string }} props */
-    function SeModal({ title, icon, wide, description, onClose, footer, children, label }) {
+     * both inherit the dialog rules and tokens. The footer stays right-aligned like the app's. @param {{ title: string, icon?: string, wide?: boolean, description?: string, onClose: () => void, footer?: any, children?: any, label?: string, tone?: string }} props */
+    function SeModal({ title, icon, wide, description, onClose, footer, children, label, tone }) {
       const kit = dshPrimitives();
       const Modal = kit?.Modal;
       /** Keep the plugin's class scope without adding a box to the layout. */
@@ -131,6 +225,7 @@
             title,
             closeLabel: T("common.close"),
             description,
+            tone,
             footer: footer == null ? undefined : scope(footer),
             className: "se-dsh-dialog" + (wide ? " wide" : ""),
           },
@@ -181,6 +276,7 @@
      * fallback for a host that exposes no primitives. */
     function DialogHost({ dialog, promptRef, onSettle }) {
       const [acknowledged, setAcknowledged] = useState(false);
+      const [directChoice, setDirectChoice] = useState(false);
       const [value, setValue] = useState("");
       const [error, setError] = useState("");
 
@@ -188,14 +284,28 @@
         // A new dialog always starts clean: a stale acknowledgement or a half-typed name must
         // never leak from the previous one.
         setAcknowledged(false);
+        setDirectChoice(false);
         setValue(dialog?.kind === "prompt" ? dialog.value ?? "" : "");
         setError("");
       }, [dialog]);
 
       if (!dialog) return null;
 
-      const close = () => onSettle(dialog.kind === "prompt" ? null : false);
+      const close = () =>
+        onSettle(
+          dialog.kind === "prompt"
+            ? null
+            : dialog.kind === "notice"
+              ? undefined
+              : dialog.directOption
+                ? { confirmed: false, direct: false }
+                : false,
+        );
       const submit = () => {
+        if (dialog.kind === "notice") {
+          onSettle(undefined);
+          return;
+        }
         if (dialog.kind === "prompt") {
           const text = value.trim();
           if (dialog.validate) {
@@ -208,7 +318,7 @@
           onSettle(text);
           return;
         }
-        onSettle(true);
+        onSettle(dialog.directOption ? { confirmed: true, direct: directChoice } : true);
       };
 
       const kit = dshPrimitives();
@@ -216,7 +326,7 @@
       // A destructive confirm that insists on a tick first *is* DSH's RiskConfirmation: the
       // warning row, the acknowledgement and the disabled confirm button are the app's own, so
       // this borrows them instead of drawing a lookalike in the panel's colours.
-      if (dialog.acknowledge && typeof kit?.RiskConfirmation === "function") {
+      if (dialog.acknowledge && !dialog.directOption && typeof kit?.RiskConfirmation === "function") {
         return h(kit.RiskConfirmation, {
           open: true,
           title: dialog.title,
@@ -232,8 +342,12 @@
         });
       }
 
+      // Ticking direct deletion replaces the ordinary confirmation sentence in the message slot itself; the tick
+      // label stays neutral and is never the warning. The class takes the destructive colour from the panel tokens.
+      const warnDirect = dialog.kind === "confirm" && dialog.directOption && directChoice === true && typeof dialog.directWarning === "string" && dialog.directWarning.length > 0;
+      const messageText = warnDirect ? dialog.directWarning : dialog.message;
       const body = [
-        dialog.message ? h("p", { key: "msg", className: "se-dlg-msg" }, dialog.message) : null,
+        dialog.message || warnDirect ? h("p", { key: "msg", className: warnDirect ? "se-dlg-msg is-warning" : "se-dlg-msg" }, messageText) : null,
         // A panel brings its own body: closing is the only verb this layer still owns, and the
         // body keeps its own buttons and state.
         dialog.kind === "panel" ? h("div", { key: "panel", className: "se-dlg-body" }, dialog.render?.()) : null,
@@ -260,6 +374,11 @@
             })
           : null,
         error ? h("p", { key: "err", className: "se-dlg-err" }, error) : null,
+        // An extra tick belongs to an ordinary destructive confirm; the native RiskConfirmation shape owns its
+        // acknowledgement and cannot host it, so a dialog carrying this choice uses the plugin's own body above.
+        dialog.directOption
+          ? dialogCheckbox(kit, { key: "direct", checked: directChoice, onChange: setDirectChoice, label: dialog.directOption, modalAutofocus: true })
+          : null,
         // Only reachable when the host lends no RiskConfirmation: the tick row then belongs to
         // this body, worded exactly as the app words it.
         dialog.acknowledge
@@ -277,16 +396,20 @@
       ];
 
       const footer =
-        dialog.kind === "panel"
-          ? h("button", { type: "button", className: "act", onClick: close }, dialog.closeLabel ?? T("common.close"))
+        dialog.kind === "panel" || dialog.kind === "notice"
+          ? h(
+              "button",
+              { key: "close", type: "button", className: dialog.kind === "notice" ? "act primary" : "act", onClick: close },
+              dialog.closeLabel ?? dialog.confirmLabel ?? T("common.close"),
+            )
           : [
-              h("button", { key: "cancel", type: "button", className: "act", onClick: close }, dialog.cancelLabel),
-              h(
-                "button",
+              dialogButton(kit, { key: "cancel", variant: "outline", onClick: close }, dialog.cancelLabel),
+              dialogButton(
+                kit,
                 {
                   key: "confirm",
-                  type: "button",
-                  className: "act" + (dialog.danger ? " danger-solid" : " primary"),
+                  variant: "primary",
+                  className: dialog.danger ? "se-dlg-danger" : undefined,
                   disabled: dialog.acknowledge ? !acknowledged : false,
                   onClick: submit,
                 },
@@ -294,5 +417,5 @@
               ),
             ];
 
-      return h(SeModal, { title: dialog.title, wide: dialog.wide, onClose: close, footer }, body);
+      return h(SeModal, { title: dialog.title, wide: dialog.wide, tone: dialog.kind === "confirm" && (dialog.danger || warnDirect) ? "warning" : undefined, onClose: close, footer }, body);
     }

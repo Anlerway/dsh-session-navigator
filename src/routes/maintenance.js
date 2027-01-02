@@ -1,7 +1,7 @@
 // routes group maintenance (7 routes)
 import { deleteWorkspace, renameSession } from "../host/actions.js";
 import { moveSessions } from "../host/move.js";
-import { emptyTrash, purgeSessions, restoreSessions, trashSessions } from "../host/trash.js";
+import { emptyTrash, purgeLiveSessions, purgeSessions, restoreSessions, trashSessions } from "../host/trash.js";
 import { assertStandalone, badRequest, trashClosure, withBoundChildren } from "../routes/shared.js";
 import { requireIdArray, requireText } from "../validate.js";
 
@@ -24,8 +24,10 @@ export const maintenanceRoutes = {
   /** Put them back. Ids that are not in the trash are skipped, not reported. */
   "POST /restore": async (api, req) => restoreSessions(api, await trashClosure(api, req.body?.ids)),
 
-  /** Delete the payload for good. */
-  "POST /purge": async (api, req) => purgeSessions(api, await trashClosure(api, req.body?.ids)),
+  /** Delete the payload for good. With `direct: true` the ids are live sessions: they are moved to the safety backup and purged immediately under one queue, so success never leaves them in the bin. Ordinary purge only addresses existing trash entries and expands their bound children. */
+  "POST /purge": async (api, req) => req.body?.direct === true
+    ? purgeLiveSessions(api, await withBoundChildren(api, req.body?.ids))
+    : purgeSessions(api, await trashClosure(api, req.body?.ids)),
 
   /** Empty the trash in one call. */
   "POST /trash/empty": async (api) => emptyTrash(api),

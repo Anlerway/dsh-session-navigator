@@ -395,6 +395,59 @@ export const ERROR_CODES = {
     en: "The delete did not finish; the session is in the bin and can be restored",
   },
 
+  // ── Official DSH deletion: the trash backup stays until DSH confirms removal ─
+  // These failures describe a recoverable state: the original trash entry is kept for retry, restoration or reconciliation.
+  "official-path-unsafe": {
+    status: 500,
+    zh: "回收站记录的原始会话位置不在 DSH 的会话目录内，已拒绝调用官方删除；回收站备份仍在",
+    en: "The recorded original session location is outside DSH\u2019s sessions folder, so official deletion was refused; the trash backup is still there",
+  },
+  "official-delete-busy": {
+    status: 409,
+    zh: "另一个删除操作正在处理这个回收站条目，请等它结束再试",
+    en: "Another deletion is already handling this trash entry; wait for it to finish and try again",
+  },
+  "official-copy-exists": {
+    status: 409,
+    zh: "DSH 的会话位置已有同名会话，没有调用删除；回收站备份仍在",
+    en: "DSH already has a stored session at that location, so it was not deleted; the trash backup is still there",
+  },
+  "official-staging-conflict": {
+    status: 409,
+    zh: "原会话位置已有冲突的暂存副本或标记，没有覆盖；回收站备份仍在",
+    en: "DSH\u2019s session location already has a conflicting staging copy or marker; nothing was overwritten and the trash backup is still there",
+  },
+  "official-staging-incomplete": {
+    status: 500,
+    zh: "暂存副本和回收站备份不一致，没有调用 DSH 删除；回收站备份仍在",
+    en: "The staged copy does not match the trash backup, so DSH deletion was not requested; the trash backup is still there",
+  },
+  "official-delete-failed": {
+    status: 500,
+    zh: "DSH 没有完成永久删除；回收站备份仍在，可以重试或恢复",
+    en: "DSH did not complete the permanent deletion; the trash backup is still there, so you can retry or restore it",
+  },
+  "official-delete-unconfirmed": {
+    status: 500,
+    zh: "DSH 没有确认删除根会话；回收站备份仍在，请重试或核对回收站",
+    en: "DSH did not confirm deleting the root session; the trash backup is still there, so retry or reconcile the trash",
+  },
+  "official-delete-pending": {
+    status: 409,
+    zh: "官方删除尚未确认完成；回收站备份、暂存副本和记录都已保留，请重试或核对回收站",
+    en: "DSH\u2019s deletion has not been confirmed; the trash backup, staged copy and journal were kept for retry or reconciliation",
+  },
+  "official-delete-journal": {
+    status: 500,
+    zh: "官方删除记录无法读取或写入；回收站备份仍在，请检查数据目录后重试或核对回收站",
+    en: "The official deletion receipt could not be read or written; the trash backup is still there. Check the data folder, then retry or reconcile the trash",
+  },
+  "official-backup-delete-failed": {
+    status: 500,
+    zh: "DSH 已删除会话，但回收站备份未能移除；请重试删除或核对回收站",
+    en: "DSH deleted the session, but its trash backup could not be removed; retry deletion or reconcile the trash entry",
+  },
+
   // ── 500: internal faults, named so they are not anonymous ────────────────
   // The store, the component manager and the changelog reader throw when the disk disagrees with them; they are in the
   // table so messageFor can say why in the user's language, and the contract tests can tell an unmapped bug from a
