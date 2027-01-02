@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { decorateTree } from "../src/domain/tree-rules.js";
-import { dialogPrimitives } from "./support/dialog-primitives.mjs";
+import { dialogPrimitives } from "./support/dialog-primitives.mjs"; import { checkSearchPriority } from "./support/search-priority-render.mjs";
 
 // A minimal class base, because PanelBoundary is the one class component in the
 // bundle (an error boundary has no hook equivalent).
@@ -927,7 +927,8 @@ if (!shortcutRow) throw new Error("the session shortcut must be searchable as a 
 shortcutRow.props.onClick({ type: "click" });
 shortcutRow.props.onClick({ type: "click" });
 if (shortcutPicked.at(-1) !== shortcutId || shortcutOpened.length !== 1 || shortcutOpened[0] !== session.id || shortcutRevealed.length !== 0) throw new Error("a double click on a session shortcut must open its target session");
-console.log("floating search results ok: evidence rows, session open, directory entry, session shortcut");
+
+checkSearchPriority({ listPaneWith, findAll, hasClass, session, tree, evidenceScopes });
 // The bin shows trashed sessions only: no containers to navigate out of.
 const trashList = listPaneWith({ scope: "f-trash" });
 if (findAll(trashList, hasClass("frow")).length !== 0) {

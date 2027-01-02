@@ -1064,6 +1064,36 @@
           rows: bandFolded("archived") ? null : rowsOf(archived),
         });
       }
+      // A search is one ranked list, not a stack of bands: pinned or archived results must not jump
+      // ahead of a folder, a title or a tag. Gather the rows the bands above built in their existing
+      // order, then stably sort the evidence by kind so results of one kind keep that order.
+      if (searching) {
+        const rows = [];
+        const gather = (entries) => {
+          for (const entry of Array.isArray(entries) ? entries : [entries]) {
+            if (Array.isArray(entry)) gather(entry);
+            else if (entry) rows.push(entry);
+          }
+        };
+        const pinnedContainers = orderedContainers.filter((node) => tree?.pins?.[node.id]);
+        gather(containerRows(pinnedContainers));
+        gather(rowsOf(pinned));
+        gather(containerRows(orderedContainers.filter((node) => !tree?.pins?.[node.id])));
+        gather(rowsOf(normal));
+        gather(rowsOf(archived));
+        const ranked = rows
+          .map((row, index) => ({ row, index, priority: searchResultPriorityOf(row.props?.result) }))
+          .sort((left, right) => left.priority - right.priority || left.index - right.index)
+          .map((entry) => entry.row);
+        groups.splice(0, groups.length, {
+          key: "found",
+          title: T("sidebar.searchResults"),
+          icon: "search",
+          count: ranked.length,
+          // The one band folds as a whole; a folded search costs no evidence rows.
+          rows: bandFolded("found") ? null : ranked,
+        });
+      }
       // Pane width: the stored column widths are dragged by hand and need not fit the
       // pane now — in the side rail the full widths make a row wider than the view, and
       // horizontal scroll leaves the header still while rows move. The name column yields (floor 110; checkbox 32, row padding 12, header sides 32 are fixed).

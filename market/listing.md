@@ -6,11 +6,11 @@
 | 项目 | 内容 |
 | --- | --- |
 | 包名 | `dsh-session-navigator`（npm） |
-| 版本 | 1.4.2 |
+| 版本 | 1.5.0 |
 | 仓库 | https://github.com/Anlerway/dsh-session-navigator |
 | 发行包 | [Releases 最新版](https://github.com/Anlerway/dsh-session-navigator/releases/latest) |
 | 许可 | MIT |
-| 运行要求 | Node `^22.15.0 \|\| >=24.0.0`；DSH `>=0.3.0-rc.1` |
+| 运行要求 | Node `^22.15.0 \|\| >=24.0.0`；DSH `>=0.4.0-rc.1` |
 
 ## 能做什么
 
@@ -43,16 +43,12 @@
 </p>
 <p align="center"><em>独立窗口：真正像资源管理器，树、列表、详情一起铺开</em></p>
 
-## 本版更新（1.4.2）
+## 本版更新（1.5.0）
 
-- 调整侧边栏树形列表的鼠标指针形态
-- 浮窗最大化时，拖动顶部标题栏即可还原为普通窗口
-- 标签页支持鼠标中键关闭
-- 侧边栏支持手动排序，并优化拖动到根目录时的显示效果
-- 修复侧边栏筛选按钮打不开的问题
-- 移除对 DSH 0.3.0 以下版本的兼容，并通过 0.4.0 兼容性测试
-- 修复会话跨工作区移动的异常
-- 更改 HOST 请求写法
+- 搜索功能大升级，结果展示更清晰，侧边栏搜索会话内容支持跳转到指定位置；现已支持文件夹、工作区、会话内容、会话标题、备注、标签、工作区路径混合搜索；会话内容现已接入官方索引（需要 DSH 0.4.0-rc.1 及以上）
+- 删除新增「直接删除」，可跳过回收站；永久删除调用 DSH 官方接口完成（需 0.4.1-alpha.2 及以上，这里提前适配了，0.4.0 版本兼容）
+- 部分界面 UI 调整，对齐官方样式
+- 一些接口改为官方调用，移除了对老版本的兼容
 
 ## 安装
 
@@ -79,12 +75,15 @@ Session Navigator manages DSH sessions the way Windows Explorer manages files: a
 per workspace, tags, notes, favourites and a recycle bin on top of the native session store.
 The "All sessions" view is cut into one band per workspace, each caption foldable.
 Session files never move — all state lives in `~/.dsh-session-navigator/`, a sibling of `~/.dsh`,
-so uninstalling means deleting one folder. Version 1.4.2 refines the mouse pointer in the sidebar
-tree and lets you restore a maximized floating window by dragging its title bar. Tabs can now be
-closed with the middle mouse button, and the sidebar supports manual sorting with improved display
-when dragging to the root directory. Fixes cover the sidebar filter failing to open and session
-moves between workspaces. Compatibility with DSH versions before 0.3.0 has been removed and
-compatibility testing on 0.4.0 passes; how HOST requests are written has changed.
+so uninstalling means deleting one folder. Version 1.5.0 is a major search and deletion upgrade.
+Search now blends folders, workspaces, session titles, tags, notes, and session content in a
+consistent priority order across the sidebar and floating panel. Sidebar content hits jump to the
+exact message, and content search now uses DSH's official index (requires DSH 0.4.0-rc.1 or newer).
+Deletion adds a “Delete directly” option that skips the trash and uses DSH's official
+permanent-delete API on DSH 0.4.1-alpha.2 or newer. The plugin's session-menu actions now use the
+host's native menu rows; a new setting hides DSH's own Delete item (requires DSH 0.4.1-alpha.2 or
+newer). Several interfaces now use official APIs, dropping compatibility with older DSH versions.
+UI details in several places now match DSH's official style.
 Zero runtime dependencies, MIT.
 
 ```bash

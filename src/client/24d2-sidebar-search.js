@@ -177,6 +177,38 @@
       return hits;
     }
 
+    // Search results are read top-down by what was matched, not by where its row lives in the tree:
+    // folders first, then workspaces, then a session's title, each tag, note and official content.
+    // A container reference counts as its target kind, and a session reference as its target session.
+    // Each surface expands its own evidence and then uses this one ordering, so both read alike.
+    const SEARCH_RESULT_PRIORITY = Object.freeze({ folder: 0, workspace: 1, title: 2, tags: 3, note: 4, content: 5 });
+
+    /** The evidence kind that decides one search result's display priority. */
+    function searchResultKindOf(result) {
+      if (!result) return 'folder';
+      const sessionLike = result.type === 'session' || (result.type === 'node' && result.shortcutKind === 'session');
+      if (sessionLike) {
+        const field = typeof result.field === 'string' ? result.field : '';
+        if (field === 'tags' || field === 'note') return field;
+        if (result.contentMatch === true || result.source === 'content') return 'content';
+        if (field !== '' && field !== 'title' && typeof result.snippet === 'string') return 'content';
+        // The session's own header row: a title match, or the plain row for an id/path/workspace match.
+        return 'title';
+      }
+      const workspace = result.type === 'workspace' || result.kind === 'workspace' || result.shortcutKind === 'workspace' || result.presentationKind === 'workspace';
+      return workspace ? 'workspace' : 'folder';
+    }
+
+    /** Display priority: smaller comes first. */
+    function searchResultPriorityOf(result) {
+      return SEARCH_RESULT_PRIORITY[searchResultKindOf(result)];
+    }
+
+    /** Stable sort by display priority, keeping the caller's order between results of one kind. */
+    function searchResultsByPriority(results) {
+      return (Array.isArray(results) ? results : []).slice().sort((left, right) => searchResultPriorityOf(left) - searchResultPriorityOf(right));
+    }
+
     /** Expand local matches into separately keyed rows: title, each tag, note and representative official content.
      * Metadata no longer masks body evidence or borrows its jump; only content lands on a message. Shortcuts and
      * their real session share one content row; content-only sessions follow in relevance order. */
@@ -238,7 +270,7 @@
         if (!emitted) rows.push(base);
       }
       for (const [id, row] of contentById) if (!emittedContent.has(id)) rows.push(row);
-      return rows;
+      return searchResultsByPriority(rows);
     }
 
     /** One flat search result: a marked title and a tagged evidence excerpt, a plain content excerpt, or a workspace/path label. The optional selection, checkbox and drag props let the floating panel use the same presentation without changing the sidebar's activation gesture. */

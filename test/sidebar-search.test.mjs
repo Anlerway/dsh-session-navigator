@@ -14,6 +14,7 @@ const { test: api } = loadClientBundle({
     "sidebarRowsOf", "SidebarRow", "sidebarPlainTitle", "sidebarQueryRanges", "sidebarMarkedText",
     "sidebarReadableSnippet", "sidebarLeadingMatch", "sidebarHighlightedSnippet", "sidebarContentHitOf",
     "sidebarSearchResultsOf", "SidebarSearchResult", "SidebarSearchSkeleton",
+    "searchResultKindOf", "searchResultPriorityOf", "searchResultsByPriority",
   ],
 });
 
@@ -206,22 +207,22 @@ test("each matching tag, the note, and official content each get their own highl
       contentHit("s-content", { match: { field: "response", snippet: "official gamma launch", highlights: [{ start: 14, end: 20 }] } }),
     ],
   });
-  assert.deepEqual(rows.map((row) => row.id), ["s-alpha", "s-alpha", "s-body-only", "s-body-only", "s-content"], "local metadata keeps its activity order, its body hit follows it, and content-only hits come last");
-  assert.deepEqual(rows.map((row) => row.field), ["tags", "prompt", "note", "response", "response"]);
+  assert.deepEqual(rows.map((row) => row.id), ["s-alpha", "s-body-only", "s-alpha", "s-body-only", "s-content"], "tags precede notes, and both precede official content; one kind keeps its previous relative order");
+  assert.deepEqual(rows.map((row) => row.field), ["tags", "note", "prompt", "response", "response"]);
   assert.equal(new Set(rows.map((row) => row.rowKey)).size, rows.length, "every separate hit needs its own stable key");
   assert.equal(rows[0].snippet, "Launch", "only the matching tag is evidence, not the whole tag list");
   assert.deepEqual(rows[0].highlights, [{ start: 0, end: 6 }]);
   assert.equal(rows[0].contentMatch, undefined, "a tag row is not a body hit");
   assert.equal(Object.hasOwn(rows[0], "jump"), false, "a tag row opens the session without pretending to locate a message");
-  assert.equal(rows[1].field, "prompt");
-  assert.equal(rows[1].snippet, "official alpha launch");
-  assert.equal(rows[1].source, "content");
-  assert.equal(rows[1].contentMatch, true);
-  assert.deepEqual(rows[1].jump, { seq: 3, field: "prompt" }, "the body row carries the official jump target");
-  assert.equal(rows[2].snippet, "Follow   the   launch checklist", "the raw note keeps offsets for the shared excerpt mapper");
-  assert.deepEqual(rows[2].highlights, [{ start: 15, end: 21 }]);
-  assert.equal(rows[2].contentMatch, undefined);
-  assert.equal(Object.hasOwn(rows[2], "jump"), false);
+  assert.equal(rows[2].field, "prompt");
+  assert.equal(rows[2].snippet, "official alpha launch");
+  assert.equal(rows[2].source, "content");
+  assert.equal(rows[2].contentMatch, true);
+  assert.deepEqual(rows[2].jump, { seq: 3, field: "prompt" }, "the body row carries the official jump target");
+  assert.equal(rows[1].snippet, "Follow   the   launch checklist", "the raw note keeps offsets for the shared excerpt mapper");
+  assert.deepEqual(rows[1].highlights, [{ start: 15, end: 21 }]);
+  assert.equal(rows[1].contentMatch, undefined);
+  assert.equal(Object.hasOwn(rows[1], "jump"), false);
   assert.equal(rows[3].field, "response");
   assert.equal(rows[3].source, "content");
   assert.deepEqual(rows[3].highlights, [{ start: 13, end: 19 }]);
@@ -235,7 +236,7 @@ test("each matching tag, the note, and official content each get their own highl
   assert.equal(byClass(tagResult, "se-sbtree-result-workspace").length, 0);
   assert.equal(byClass(tagResult, "se-sbtree-result-source").length, 0, "a tag value replaces the generic type badge");
   assert.equal(tagResult.props.className.includes("is-source-tags"), true);
-  const noteResult = api.SidebarSearchResult({ result: rows[2], query: "launch", activeId: "", onActivate() {} });
+  const noteResult = api.SidebarSearchResult({ result: rows[1], query: "launch", activeId: "", onActivate() {} });
   assert.equal(textOf(byClass(noteResult, "se-sbtree-result-snippet")[0]), "Follow the launch checklist", "note whitespace collapses like content excerpts");
   assert.deepEqual(markTexts(byClass(noteResult, "se-sbtree-result-snippet")[0]), ["launch"]);
   assert.equal(textOf(byClass(noteResult, "se-sbtree-result-source")[0]), "备注", "a note hit is labeled separately from tags and content");
@@ -405,6 +406,44 @@ test("local container results stay ahead of content-only sessions", () => {
   assert.deepEqual(resultsOf({ query: "   ", contentItems: [contentHit("s-body-only")] }), []);
 });
 
+test("search evidence ranks globally and keeps its relative order inside one rank", () => {
+  const original = [
+    { type: "session", id: "content", field: "response", snippet: "alpha" },
+    { type: "session", id: "note", field: "note", snippet: "alpha" },
+    { type: "node", id: "session-ref", shortcut: true, shortcutKind: "session", title: "Alpha" },
+    { type: "session", id: "tag", field: "tags", snippet: "alpha" },
+    { type: "node", id: "folder-ref", shortcut: true, shortcutKind: "folder", presentationKind: "folder" },
+    { type: "node", id: "workspace-ref", shortcut: true, shortcutKind: "workspace", presentationKind: "workspace" },
+    { type: "session", id: "title", title: "Alpha" },
+    { type: "node", id: "plain-folder", kind: "folder" },
+    { type: "node", id: "real-workspace", kind: "workspace" },
+    { type: "session", id: "content-2", contentMatch: true, field: "tool-call", snippet: "alpha" },
+  ];
+  const before = idsOf(original);
+  const ranked = api.searchResultsByPriority(original);
+  assert.deepEqual(idsOf(ranked), ["folder-ref", "plain-folder", "workspace-ref", "real-workspace", "session-ref", "title", "tag", "note", "content", "content-2"]);
+  assert.deepEqual(ranked.map(api.searchResultKindOf), ["folder", "folder", "workspace", "workspace", "title", "title", "tags", "note", "content", "content"]);
+  assert.deepEqual(ranked.map(api.searchResultPriorityOf), [0, 0, 1, 1, 2, 2, 3, 4, 5, 5]);
+  assert.deepEqual(idsOf(original), before, "sorting never reorders the caller's array");
+  assert.deepEqual(api.searchResultsByPriority(null), []);
+});
+
+test("sidebar search puts folders, workspaces, titles, tags, notes and content in that order", () => {
+  const data = contentFixture();
+  data.tree.nodes["f-drafts"].name = "alpha folder";
+  data.tree.nodes["w-lib"].name = "alpha workspace";
+  data.tree.nodes["w-other"].name = "Elsewhere";
+  const alpha = data.sessions.find((session) => session.id === "s-alpha");
+  Object.assign(alpha, { title: "Title alpha", displayTitle: "Title alpha", tags: [], note: "", home: "w-other", activityAt: 7_000_000 });
+  data.sessions.push(
+    { id: "s-tag", title: "Tag bearer", tags: ["alpha-tag"], home: "w-other", workspaceTitle: "Other", activityAt: 8_000_000 },
+    { id: "s-note", title: "Note bearer", note: "alpha note", home: "w-other", workspaceTitle: "Other", activityAt: 9_000_000 },
+  );
+  const rows = resultsOf({ data, contentItems: [contentHit("s-body-only")] });
+  // The old order put the workspace and folder first, then note/tag/title by activity, then content.
+  assert.deepEqual(rows.map((row) => row.id), ["f-drafts", "s-drafts", "w-lib", "s-alpha", "s-tag", "s-note", "s-body-only"]);
+  assert.deepEqual(rows.map(api.searchResultKindOf), ["folder", "folder", "workspace", "title", "tags", "note", "content"]);
+});
 test("official highlights are kept only when they address the returned excerpt", () => {
   const snippet = "0123456789";
   const row = api.sidebarContentHitOf({
